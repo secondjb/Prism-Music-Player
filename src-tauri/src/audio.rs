@@ -183,7 +183,7 @@ impl TrackDecoder {
             .map(|f| f as f64 / input_sample_rate as f64)
             .unwrap_or(0.0);
 
-        let mut valid_frames_remaining = total_frames.map(|n| n.saturating_sub(delay_frames as u64 + padding_frames));
+        let valid_frames_remaining = total_frames.map(|n| n.saturating_sub(delay_frames as u64 + padding_frames));
 
         let dec_opts: DecoderOptions = Default::default();
         let mut decoder = symphonia::default::get_codecs()
@@ -217,7 +217,6 @@ impl TrackDecoder {
             if seek_res.is_ok() {
                 initial_frames_emitted = (clamped_secs * input_sample_rate as f64) as u64;
                 actual_delay_frames = 0;
-                valid_frames_remaining = valid_frames_remaining.map(|n| n.saturating_sub(initial_frames_emitted));
             }
         }
 
@@ -1410,5 +1409,56 @@ mod tests {
             assert!(res.is_ok(), "Failed resampling from {} to {}", in_rate, out_rate);
             assert!(!dummy_output[0].is_empty(), "Output empty for {} to {}", in_rate, out_rate);
         }
+    }
+
+    #[test]
+    fn test_track_decoder_resume_past_halfway_plays_to_end() {
+        // Create a minimal 4-second 44100Hz 16-bit stereo PCM WAV in temp dir
+        let sample_rate: u32 = 44100;
+        let channels: u16 = 2;
+        let duration_secs: u32 = 4;
+        let total_frames = sample_rate * duration_secs;
+        let data_bytes = total_frames * channels as u32 * 2;
+        let mut wav = Vec::with_capacity(44 + data_bytes as usize);
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data_bytes).to_le_bytes());
+        wav.extend_from_slice(b"WAVE");
+        wav.extend_from_slice(b"fmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        wav.extend_from_slice(&channels.to_le_bytes());
+        wav.extend_from_slice(&sample_rate.to_le_bytes());
+        wav.extend_from_slice(&(sample_rate * channels as u32 * 2).to_le_bytes());
+        wav.extend_from_slice(&(channels * 2).to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data_bytes.to_le_bytes());
+        wav.resize(44 + data_bytes as usize, 0);
+
+        let wav_path = std::env::temp_dir().join(format!("prism_resume_test_{}.wav", std::process::id()));
+        std::fs::write(&wav_path, &wav).unwrap();
+
+        let mut decoder = TrackDecoder::open(
+            wav_path.to_str().unwrap(),
+            0.0,
+            Some(2.5), // Resume past 50% of 4.0s track
+            sample_rate,
+            channels as usize,
+        )
+        .unwrap();
+
+        let mut popped_samples = 0usize;
+        while decoder.pop_sample().is_some() {
+            popped_samples += 1;
+        }
+        let popped_frames = popped_samples / channels as usize;
+        let _ = std::fs::remove_file(&wav_path);
+
+        // Expect ~1.5 seconds (~66,150 frames) remaining, NOT 0 frames
+        assert!(
+            popped_frames >= 60_000,
+            "Expected >= 60000 remaining frames when resuming at 2.5s of 4.0s, got {}",
+            popped_frames
+        );
     }
 }

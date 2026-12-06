@@ -17,6 +17,7 @@ import { prismDarkTheme } from './theme/prismTheme';
 import { invoke } from '@tauri-apps/api/core';
 import { logListeningEvent } from './utils/stats';
 import { updateLogoGradientFromImage } from './utils/colorExtractor';
+import { hydratePlaybackFromDb } from './utils/playbackPersistence';
 
 // Code-split heavy views & modals for instant initial bundle loading
 const SettingsView = lazy(() =>
@@ -152,64 +153,26 @@ export const App: React.FC = () => {
             } catch {}
           }
 
-          if (savedTracks.length > 0) {
-            // Re-enrich hydrated store tracks with their full metadata (artist, title, album, art, lyrics, replaygain, key, bpm) from disk library
-            const trackMap = new Map<string, Track>(savedTracks.map((t: Track) => [t.id, t]));
-            const state = usePlayerStore.getState();
-            let needsUpdate = false;
-            let enrichedCurrentTrack = state.currentTrack;
-            if (state.currentTrack) {
-              const full = trackMap.get(state.currentTrack.id) || trackMap.get(state.currentTrack.path);
-              if (full) {
-                enrichedCurrentTrack = {
-                  ...state.currentTrack,
-                  title: full.title,
-                  artist: full.artist,
-                  album: full.album,
-                  embedded_art_base64: full.embedded_art_base64,
-                  unsynced_lyrics: full.unsynced_lyrics ?? state.currentTrack.unsynced_lyrics,
-                  replay_gain_db: full.replay_gain_db ?? state.currentTrack.replay_gain_db,
-                  replay_gain_peak: full.replay_gain_peak ?? state.currentTrack.replay_gain_peak,
-                  replay_gain_album_db: full.replay_gain_album_db ?? state.currentTrack.replay_gain_album_db,
-                  replay_gain_album_peak: full.replay_gain_album_peak ?? state.currentTrack.replay_gain_album_peak,
-                  key: full.key ?? state.currentTrack.key,
-                  bpm: full.bpm ?? state.currentTrack.bpm,
-                };
-                needsUpdate = true;
-              }
-            }
-            const enrichedQueue = state.queue.map((t) => {
-              const full = trackMap.get(t.id) || trackMap.get(t.path);
-              if (full) {
-                needsUpdate = true;
-                return {
-                  ...t,
-                  title: full.title,
-                  artist: full.artist,
-                  album: full.album,
-                  embedded_art_base64: full.embedded_art_base64,
-                  unsynced_lyrics: full.unsynced_lyrics ?? t.unsynced_lyrics,
-                  replay_gain_db: full.replay_gain_db ?? t.replay_gain_db,
-                  replay_gain_peak: full.replay_gain_peak ?? t.replay_gain_peak,
-                  replay_gain_album_db: full.replay_gain_album_db ?? t.replay_gain_album_db,
-                  replay_gain_album_peak: full.replay_gain_album_peak ?? t.replay_gain_album_peak,
-                  key: full.key ?? t.key,
-                  bpm: full.bpm ?? t.bpm,
-                };
-              }
-              return t;
-            });
-            if (needsUpdate) {
-              usePlayerStore.setState({
-                currentTrack: enrichedCurrentTrack,
-                queue: enrichedQueue,
-              });
-            }
-          } else {
+          if (savedTracks.length === 0) {
             const sampleTracks: any = await invoke('scan_sample_folder');
             if (sampleTracks && Array.isArray(sampleTracks) && sampleTracks.length > 0) {
+              savedTracks = sampleTracks;
               setTracks(sampleTracks);
             }
+          }
+
+          const hydrated = await hydratePlaybackFromDb(savedTracks);
+          if (hydrated && !usePlayerStore.getState().isPlaying) {
+            usePlayerStore.setState({
+              queue: hydrated.queue,
+              userQueue: hydrated.userQueue,
+              currentTrack: hydrated.currentTrack,
+              currentIndex: hydrated.currentIndex,
+              currentTime: hydrated.currentTime,
+              duration: hydrated.duration,
+              shuffleEnabled: hydrated.shuffleEnabled,
+              repeatMode: hydrated.repeatMode,
+            });
           }
 
           // Compact candidates in localStorage if bloated
@@ -230,15 +193,16 @@ export const App: React.FC = () => {
             }
           } catch {}
 
-          // Restore playback state
-          if (store.currentTrack) {
-            usePlayerStore.setState({ isPlaying: false });
+          // Restore playback state (skip if user already started playback during library load)
+          const latestStore = usePlayerStore.getState();
+          if (latestStore.currentTrack && !latestStore.isPlaying) {
             await invoke('play_audio', {
-              path: store.currentTrack.path,
-              replayGainDb: getEffectiveReplayGain(store.currentTrack, store.replayGainMode, savedTracks),
+              path: latestStore.currentTrack.path,
+              replayGainDb: getEffectiveReplayGain(latestStore.currentTrack, latestStore.replayGainMode, savedTracks),
               initPaused: true,
-              startPositionSecs: store.currentTime > 0 ? store.currentTime : undefined,
+              startPositionSecs: latestStore.currentTime > 0 ? latestStore.currentTime : undefined,
             });
+            latestStore.syncNextTrackToBackend();
           }
 
           if (store.autoCheckUpdates) {

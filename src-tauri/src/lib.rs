@@ -3,6 +3,7 @@ pub mod audio_analysis;
 pub mod commands;
 pub mod loudness;
 pub mod metadata;
+pub mod playback_state;
 pub mod stats;
 pub mod sync;
 #[cfg(target_os = "windows")]
@@ -127,6 +128,7 @@ pub fn run() {
             }
 
             stats::init_db(&app.handle());
+            playback_state::init_db(&app.handle());
 
             #[cfg(debug_assertions)]
             {
@@ -149,6 +151,10 @@ pub fn run() {
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { .. } = event {
                 if window.label() == "main" {
+                    playback_state::flush_engine_position_on_exit(
+                        &window.state::<playback_state::PlaybackStateDb>(),
+                        &window.state::<GlobalAudioEngine>(),
+                    );
                     std::process::exit(0);
                 }
             }
@@ -191,6 +197,9 @@ pub fn run() {
             stats::log_listening_event,
             stats::fetch_listening_events,
             stats::delete_listening_history,
+            playback_state::save_playback_queue,
+            playback_state::save_playback_position,
+            playback_state::load_playback_state,
             commands::open_lyrics_popout,
             commands::close_lyrics_popout,
             commands::toggle_lyrics_popout,

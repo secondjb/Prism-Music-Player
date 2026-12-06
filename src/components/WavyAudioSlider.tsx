@@ -514,16 +514,11 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
     let isLoopRunning = false;
 
     const loop = (now: number) => {
-      if (!activeRef.current) {
+      if (!activeRef.current || document.hidden) {
         isLoopRunning = false;
         return;
       }
-      
-      // CRITICAL OPTIMIZATION: Do not perform canvas rendering if minimized/hidden
-      if (!document.hidden) {
-        render(now);
-      }
-      
+      render(now);
       if (isPlayingRef.current || isDraggingRef.current) {
         animationFrameId = requestAnimationFrame(loop);
       } else {
@@ -532,13 +527,23 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
     };
 
     const requestTick = () => {
-      if (!activeRef.current) return;
+      if (!activeRef.current || document.hidden) return;
       if (!isLoopRunning) {
         isLoopRunning = true;
         lastTime = performance.now();
         animationFrameId = requestAnimationFrame(loop);
       }
     };
+
+    const handleVisibility = () => {
+      if (document.hidden) {
+        cancelAnimationFrame(animationFrameId);
+        isLoopRunning = false;
+      } else {
+        requestTick();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
 
     const resizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
@@ -557,6 +562,7 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
     return () => {
       cancelAnimationFrame(animationFrameId);
       resizeObserver.disconnect();
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, []);
 

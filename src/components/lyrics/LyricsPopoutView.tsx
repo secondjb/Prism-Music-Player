@@ -159,27 +159,53 @@ export const LyricsPopoutView: React.FC = () => {
     }
   };
 
-  // High-frequency audio position polling directly from Rust CPAL atomic clock
+  // High-frequency audio position polling directly from Rust CPAL atomic clock (paused when hidden)
   useEffect(() => {
     if (!isPlaying) return;
     let isCancelled = false;
+    let interval: ReturnType<typeof setInterval> | null = null;
 
-    const interval = setInterval(async () => {
+    const pollPosition = async () => {
+      if (document.hidden) return;
       if (typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__) {
         try {
           const res: any = await invoke('get_playback_position');
           const pos = Array.isArray(res) ? res[0] : res;
           if (!isCancelled && typeof pos === 'number' && !isNaN(pos) && pos >= 0) {
             setCurrentTimeSecs(pos);
-            usePlayerStore.setState({ currentTime: pos });
           }
         } catch {}
       }
-    }, 75);
+    };
+
+    const startPolling = () => {
+      if (interval || document.hidden) return;
+      pollPosition();
+      interval = setInterval(pollPosition, 75);
+    };
+
+    const stopPolling = () => {
+      if (interval) {
+        clearInterval(interval);
+        interval = null;
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.hidden) {
+        stopPolling();
+      } else {
+        startPolling();
+      }
+    };
+
+    startPolling();
+    document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
       isCancelled = true;
-      clearInterval(interval);
+      stopPolling();
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [isPlaying]);
 

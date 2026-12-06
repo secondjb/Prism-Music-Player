@@ -3,6 +3,7 @@ import { usePlayerStore } from '../store/usePlayerStore';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { broadcastStateSync, broadcastPlaylistsSync, broadcastLibraryManifest, broadcastTrackNotFound, sendP2pFile } from '../utils/p2pSync';
+import { scheduleSavePlaybackQueue, scheduleSavePlaybackPosition } from '../utils/playbackPersistence';
 
 interface UseAudioPlaybackOptions {
   trackArt?: string | null;
@@ -61,6 +62,21 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
       if (state.playlists !== prevState.playlists) {
         broadcastPlaylistsSync();
       }
+
+      if (
+        state.queue !== prevState.queue ||
+        state.userQueue !== prevState.userQueue ||
+        state.currentIndex !== prevState.currentIndex ||
+        state.currentTrack !== prevState.currentTrack ||
+        state.shuffleEnabled !== prevState.shuffleEnabled ||
+        state.repeatMode !== prevState.repeatMode
+      ) {
+        scheduleSavePlaybackQueue(state);
+      }
+
+      if (prevState.isPlaying && !state.isPlaying) {
+        scheduleSavePlaybackPosition(state.currentTime, state.duration, true);
+      }
     });
     return unsub;
   }, []);
@@ -78,6 +94,7 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
     });
 
     const checkDevice = async () => {
+      if (document.hidden) return;
       try {
         const details = await invoke<any>('get_audio_output_details', { forceRefresh: false });
         if (details && details.active_device_name) {
@@ -88,12 +105,20 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
       }
     };
 
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        checkDevice();
+      }
+    };
+
     checkDevice();
     const interval = setInterval(checkDevice, 1500);
+    document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
       unlisten?.();
       clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, []);
 
@@ -116,7 +141,14 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
     let accumulatedIpc = 0;
     let accumulatedUpdate = 0;
 
-    const interval = setInterval(async () => {
+    const pollTick = async () => {
+      if (document.hidden) {
+        // When minimized, only poll at 1s if a P2P companion is actively connected
+        const s = usePlayerStore.getState();
+        if (s.p2pConnectedClients === 0) return;
+        const now = performance.now();
+        if (now - lastTick < 950) return;
+      }
       const tickStart = performance.now();
       const intervalJitter = tickStart - lastTick - pollInterval;
       lastTick = tickStart;
@@ -151,6 +183,7 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
               ...(effectiveDur > 0 ? { duration: effectiveDur } : {}),
             });
           }
+          scheduleSavePlaybackPosition(pos, effectiveDur);
           const updateEnd = performance.now();
           const updateDuration = updateEnd - updateStart;
 
@@ -206,8 +239,19 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
       } catch (e) {
         // Ignored
       }
-    }, pollInterval);
-    return () => clearInterval(interval);
+    };
+
+    const interval = setInterval(pollTick, pollInterval);
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        pollTick();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [isPlaying, nextTrack, showLyricsFullscreen, activeTab]);
 
   // Sleep timer interval tick (runs globally)

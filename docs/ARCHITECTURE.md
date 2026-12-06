@@ -91,7 +91,8 @@ Playback is managed by `GlobalAudioEngine`:
 The entire application state is stored in a single Zustand store:
 - **Tracks & Library**: `tracks: Track[]`, `trackMap: Map<string, Track>`, `libraryDirectories: string[]`.
 - **Playback**: `currentTrack`, `queue`, `queueIndex`, `isPlaying`, `volume`, `currentTime`, `duration`, `shuffleEnabled`, `repeatMode` (`'off' | 'all' | 'one'`).
-- **Settings & Preferences**: Persisted to `localStorage` under `prism-player-storage` using Zustand's `partialize` (only user preferences are persisted; heavy runtime data is hydrated separately).
+- **Settings & Preferences**: Persisted to `localStorage` under `prism-music-player-store` using Zustand's `partialize` (lightweight user preferences only).
+- **Queue & Playback Position Persistence (`src-tauri/src/playback_state.rs` + `src/utils/playbackPersistence.ts`)**: Queue (`queue`, `userQueue`), `currentTrack`, `currentIndex`, `currentTime`, `duration`, `shuffleEnabled`, and `repeatMode` are persisted to `playback_state.db` (SQLite in WAL mode via `rusqlite`) rather than `localStorage`, avoiding WebView2's 5 MB quota and 4–13 Hz JSON serialization overhead. Position is flushed every 5s during playback, immediately on pause, and atomically from `GlobalAudioEngine` on `WindowEvent::CloseRequested`. On startup (`App.tsx`), `hydratePlaybackFromDb` restores the queue/position (with one-time migration from legacy `localStorage`) and calls `syncNextTrackToBackend()`.
 
 #### Performance Rules for Selectors:
 ```typescript
@@ -147,7 +148,7 @@ Prism utilizes `@revolist/react-datagrid` (RevoGrid) backed by Stencil web compo
 
 ### 4.1 Stencil / React Cell Templates
 - Cell contents (like Play button, Favorite Heart, Duration, and Track Title) use `createReactCellTemplate`.
-- To avoid memory leaks, each cell mounts an isolated `createRoot(el)` keyed by `${colProp}-${trackId}`.
+- To avoid memory leaks, each cell mounts an isolated `createRoot(el)` keyed by `${colProp}-${trackId}`, tracked in `mountedCellRoots` and unmounted asynchronously once detached (`!el.isConnected`) or when `TrackTableView` unmounts.
 - Native Stencil cells are used for simple text/metadata properties to minimize React root overhead.
 
 ### 4.2 Grid Sorting & Smooth Data Updates
@@ -158,7 +159,7 @@ Prism utilizes `@revolist/react-datagrid` (RevoGrid) backed by Stencil web compo
 
 ### 4.3 Album Art & Thumbnail High-Performance Pipeline
 - **Strict Per-Track Keying**: To prevent cross-track artwork pollution across tracks sharing flat directories or unknown albums, artwork and thumbnails are keyed strictly by each audio file's canonical `track.path`.
-- **Rust In-Memory Caching**: `extract_track_art` in `src-tauri/src/metadata.rs` caches extracted base64 artwork by file path in a thread-safe `OnceLock<Mutex<HashMap>>`, eliminating repeated disk I/O and tag parsing when scrolling, sorting, or re-rendering.
+- **Rust In-Memory Caching**: `extract_track_art` in `src-tauri/src/metadata.rs` caches extracted base64 artwork by file path in a bounded `BoundedArtCache` (`MAX_ART_CACHE_ENTRIES = 256` with FIFO eviction), eliminating repeated disk I/O without unbounded memory growth.
 - **Frontend Canvas Thumbnail Memoization**: In-memory `thumbnailCache` and `thumbPromiseCache` store downscaled thumbnails and prevent redundant HTML Canvas operations across component re-renders.
 
 ---
@@ -200,9 +201,8 @@ Prism utilizes `@revolist/react-datagrid` (RevoGrid) backed by Stencil web compo
 
 ### 5.4 Pop-Out Lyric Viewer & Multi-Window Overlay Architecture (`LyricsPopoutView.tsx`)
 - **Secondary Tauri Webview Window (`lyrics-popout`)**:
-  - Configured with `decorations: false`, `alwaysOnTop: true`, `transparent: true`, `resizable: true`, and `visible: false` in `tauri.conf.json`.
-  - Managed via Rust IPC commands: `open_lyrics_popout`, `close_lyrics_popout`, and `toggle_lyrics_popout` in `src-tauri/src/commands/playback.rs`.
-  - Dedicated entrypoint in `src/main.tsx` (`?window=lyrics-popout`), directly mounting `<LyricsPopoutView />` inside `ThemeProvider (prismDarkTheme)` and completely bypassing the main player scaffolding, RevoGrid tables, and audio device polling loops for minimal CPU/GPU overhead.
+  - Lazily spawned on demand via Rust IPC commands (`open_lyrics_popout`, `toggle_lyrics_popout` in `src-tauri/src/commands/playback.rs`) with `decorations: false`, `alwaysOnTop: true`, `transparent: true`, `resizable: true`, and `close_lyrics_popout` hiding the window.
+  - Dedicated entrypoint in `src/main.tsx` (`?window=lyrics-popout`), directly mounting `<LyricsPopoutView />` inside `ThemeProvider (prismDarkTheme)` and completely bypassing the main player scaffolding, RevoGrid tables, and audio device polling loops for minimal CPU/GPU overhead. Position polling pauses automatically when `document.hidden` is true.
 - **Cross-Window Synchronization Bus (`src/hooks/usePopoutSync.ts`)**:
   - Employs `BroadcastChannel('prism-popout-sync')` to synchronize track changes, volume levels, play/pause states, lyric animation styles, and user commands across windows.
   - The popout window polls `get_playback_position` directly from the Rust CPAL atomic clock at 75ms intervals and updates Zustand store `currentTime`, ensuring 60 FPS syllable synchronization and Lossless Glow/karaoke effects even when the main player window is minimized or occluded by fullscreen apps/games.

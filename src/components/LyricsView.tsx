@@ -16,6 +16,7 @@ import { LyricsSearchModal } from './lyrics/LyricsSearchModal';
 import { InterludeGap, buildLyricTimingIndex, computeActiveLyricState, getLineEndSecs } from './lyrics/types';
 import { calculateBalancedFontSize } from '../utils/lyricsTypography';
 import { usePrebakedBlur } from '../utils/usePrebakedBlur';
+import { smoothScrollTo30Fps } from '../utils/smoothScroll';
 
 const romanizer = createRomanizer({ japaneseDictPath: '/dict' });
 
@@ -538,6 +539,7 @@ export const LyricsView: React.FC = () => {
   const userInteractingRef = useRef(false);
   const userInteractionTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const programmaticScrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelSmoothScrollRef = useRef<(() => void) | null>(null);
 
   const lastScrolledMaxLineRef = useRef<number>(-1);
   const lastScrolledInterludeRef = useRef<string | null>(null);
@@ -643,14 +645,17 @@ export const LyricsView: React.FC = () => {
     if (programmaticScrollTimerRef.current) clearTimeout(programmaticScrollTimerRef.current);
 
     const isFarJump = Math.abs(containerEl.scrollTop - targetTop) > 650;
-    containerEl.scrollTo({
-      top: targetTop,
-      behavior: isFarJump ? 'auto' : 'smooth',
-    });
+    cancelSmoothScrollRef.current?.();
+    if (isFarJump) {
+      containerEl.scrollTop = targetTop;
+      cancelSmoothScrollRef.current = null;
+    } else {
+      cancelSmoothScrollRef.current = smoothScrollTo30Fps(containerEl, targetTop, 260);
+    }
 
     programmaticScrollTimerRef.current = setTimeout(() => {
       isProgrammaticScrollRef.current = false;
-    }, isFarJump ? 80 : 350);
+    }, isFarJump ? 80 : 300);
   }, [getSmartScrollTarget]);
 
   const handleSeek = useCallback(
@@ -672,15 +677,18 @@ export const LyricsView: React.FC = () => {
           lastScrolledMaxLineRef.current = targetIdx;
 
           const isFarJump = Math.abs(containerEl.scrollTop - targetTop) > 650;
-          containerEl.scrollTo({
-            top: targetTop,
-            behavior: isFarJump ? 'auto' : 'smooth',
-          });
+          cancelSmoothScrollRef.current?.();
+          if (isFarJump) {
+            containerEl.scrollTop = targetTop;
+            cancelSmoothScrollRef.current = null;
+          } else {
+            cancelSmoothScrollRef.current = smoothScrollTo30Fps(containerEl, targetTop, 260);
+          }
 
           if (programmaticScrollTimerRef.current) clearTimeout(programmaticScrollTimerRef.current);
           programmaticScrollTimerRef.current = setTimeout(() => {
             isProgrammaticScrollRef.current = false;
-          }, isFarJump ? 80 : 350);
+          }, isFarJump ? 80 : 300);
         }
       } else {
         lastScrolledMaxLineRef.current = -1;
@@ -700,6 +708,8 @@ export const LyricsView: React.FC = () => {
     if (!el) return;
 
     const markUserInteracting = () => {
+      cancelSmoothScrollRef.current?.();
+      cancelSmoothScrollRef.current = null;
       userInteractingRef.current = true;
       if (userInteractionTimeoutRef.current) clearTimeout(userInteractionTimeoutRef.current);
       userInteractionTimeoutRef.current = setTimeout(() => {
@@ -742,6 +752,7 @@ export const LyricsView: React.FC = () => {
       if (scrollbarTimerRef.current) clearTimeout(scrollbarTimerRef.current);
       if (userInteractionTimeoutRef.current) clearTimeout(userInteractionTimeoutRef.current);
       if (programmaticScrollTimerRef.current) clearTimeout(programmaticScrollTimerRef.current);
+      cancelSmoothScrollRef.current?.();
     };
   }, [getSmartScrollTarget]);
 

@@ -678,7 +678,7 @@ body.is-popout {
 /* Direct-DOM rAF Karaoke Syllable States */
 .prism-syl {
   display: inline-block;
-  transition: transform 200ms ease-out, opacity 200ms ease-out, color 200ms ease-out;
+  transition: transform 110ms ease-out;
   transform: none;
   opacity: 0.45;
   color: rgba(255, 255, 255, 0.45);
@@ -702,7 +702,7 @@ body.is-popout {
 
 .prism-syl-sub {
   display: inline-block;
-  transition: transform 150ms ease-out, color 150ms ease-out;
+  transition: transform 100ms ease-out;
   transform: none;
   font-weight: 400;
   color: rgba(255, 255, 255, 0.45);
@@ -727,7 +727,7 @@ body.is-popout {
   display: inline-block;
   white-space: nowrap;
   margin-right: 0.28em;
-  transition: transform 150ms ease-out, color 150ms ease-out;
+  transition: transform 100ms ease-out;
   transform: none;
   font-weight: 400;
   color: color-mix(in srgb, var(--color-stop-1, #6366f1) 15%, rgba(255, 255, 255, 0.45));

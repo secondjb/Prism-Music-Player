@@ -1,22 +1,62 @@
 import { useEffect, useState } from 'react';
 
-const CANVAS_SIZE = 256;
+export const PREBAKED_BLUR_CANVAS_SIZE = 128;
+
+export function computeScaledBlur(blurPx: number): number {
+  if (blurPx <= 0) return 0;
+  return Math.min(24, Math.max(1, Math.round(blurPx * 0.14)));
+}
 
 /**
- * Pre-renders an image with a blur filter onto a small 256x256 offscreen canvas
+ * Synchronously pre-renders an already-loaded HTMLImageElement onto a 128x128
+ * offscreen canvas with a blur filter and returns a compact JPEG data URL.
+ */
+export function prebakeBlurDataUrl(img: HTMLImageElement, blurPx: number): string | null {
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = PREBAKED_BLUR_CANVAS_SIZE;
+    canvas.height = PREBAKED_BLUR_CANVAS_SIZE;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    const scaledBlur = computeScaledBlur(blurPx);
+    const pad = scaledBlur * 2;
+    ctx.filter = scaledBlur > 0 ? `blur(${scaledBlur}px)` : 'none';
+    ctx.drawImage(
+      img,
+      -pad,
+      -pad,
+      PREBAKED_BLUR_CANVAS_SIZE + pad * 2,
+      PREBAKED_BLUR_CANVAS_SIZE + pad * 2
+    );
+
+    return canvas.toDataURL('image/jpeg', 0.8);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Pre-renders an image with a blur filter onto a 128x128 offscreen canvas
  * once per (src, blurPx) change, eliminating continuous 4K CSS `filter: blur()`
  * shader passes during WebView2/DWM compositing.
+ *
+ * Keeps the previous blurred URL visible while a new track's image bakes so
+ * rapid skipping never flashes an unblurred image.
  */
 export function usePrebakedBlur(
   src: string | null | undefined,
   blurPx: number,
   enabled: boolean = true
 ): string | null {
-  const [bakedUrl, setBakedUrl] = useState<string | null>(src || null);
+  const [bakedUrl, setBakedUrl] = useState<string | null>(() => {
+    if (!enabled || !src) return null;
+    return blurPx <= 0 ? src : null;
+  });
 
   useEffect(() => {
     if (!enabled || !src) {
-      setBakedUrl(src || null);
+      setBakedUrl(null);
       return;
     }
 
@@ -26,50 +66,21 @@ export function usePrebakedBlur(
     }
 
     let cancelled = false;
-    let objectUrl: string | null = null;
     const img = new Image();
     img.crossOrigin = 'anonymous';
 
     const bake = () => {
       if (cancelled) return;
-      try {
-        const canvas = document.createElement('canvas');
-        canvas.width = CANVAS_SIZE;
-        canvas.height = CANVAS_SIZE;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          setBakedUrl(src);
-          return;
-        }
-
-        // Scale CSS blur radius to the 256px canvas so visual softness matches fullscreen
-        const scaledBlur = Math.min(48, Math.max(1, Math.round(blurPx * 0.22)));
-        const pad = scaledBlur * 2;
-        ctx.filter = `blur(${scaledBlur}px)`;
-        ctx.drawImage(img, -pad, -pad, CANVAS_SIZE + pad * 2, CANVAS_SIZE + pad * 2);
-
-        canvas.toBlob(
-          (blob) => {
-            if (cancelled) return;
-            if (blob) {
-              objectUrl = URL.createObjectURL(blob);
-              setBakedUrl(objectUrl);
-            } else {
-              setBakedUrl(src);
-            }
-          },
-          'image/jpeg',
-          0.85
-        );
-      } catch {
-        // Fallback to original src if canvas is tainted (e.g. external custom photo)
-        if (!cancelled) setBakedUrl(src);
+      const dataUrl = prebakeBlurDataUrl(img, blurPx);
+      if (!cancelled) {
+        // Only fall back to src if canvas is tainted (e.g. external file), never before load
+        setBakedUrl(dataUrl ?? src);
       }
     };
 
     img.onload = bake;
     img.onerror = () => {
-      if (!cancelled) setBakedUrl(src);
+      if (!cancelled) setBakedUrl(null);
     };
     img.src = src;
     if (img.complete && img.naturalWidth > 0) {
@@ -78,9 +89,6 @@ export function usePrebakedBlur(
 
     return () => {
       cancelled = true;
-      if (objectUrl) {
-        URL.revokeObjectURL(objectUrl);
-      }
     };
   }, [src, blurPx, enabled]);
 

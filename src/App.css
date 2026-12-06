@@ -688,12 +688,10 @@ body.is-popout {
   opacity: 1;
   color: #ffffff;
   transform: translate3d(0, var(--syl-lift, -2.5px), 0) scale(var(--syl-scale, 1.09));
-  position: relative;
-  z-index: 35;
 }
 
 .prism-syl[data-syl-state='active'][data-syl-glow='true'] {
-  text-shadow: 0 0 12px var(--color-stop-1, #6366f1), 0 0 24px var(--color-stop-2, #818cf8);
+  text-shadow: 0 0 16px var(--color-stop-1, #6366f1);
 }
 
 .prism-syl[data-syl-state='past'] {
@@ -714,7 +712,7 @@ body.is-popout {
   color: #ffffff;
   font-weight: 700;
   transform: translate3d(0, -1px, 0) scale(1.06);
-  text-shadow: 0 0 10px rgba(255, 255, 255, 0.6), 0 0 18px var(--color-stop-1, #6366f1);
+  text-shadow: 0 0 12px var(--color-stop-1, #6366f1);
 }
 
 .prism-syl-sub[data-syl-state='past'] {
@@ -739,7 +737,7 @@ body.is-popout {
   color: color-mix(in srgb, var(--color-stop-1, #6366f1) 25%, #ffffff);
   font-weight: 700;
   transform: translate3d(0, -1px, 0) scale(1.06);
-  text-shadow: 0 0 10px rgba(255, 255, 255, 0.6), 0 0 18px var(--color-stop-1, #6366f1);
+  text-shadow: 0 0 12px var(--color-stop-1, #6366f1);
 }
 
 .prism-syl-trans[data-syl-state='past'] {

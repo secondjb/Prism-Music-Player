@@ -54,13 +54,18 @@ export const InterludeIndicator: React.FC<InterludeIndicatorProps> = React.memo(
     }
 
     let rafId = 0;
-    const loop = () => {
+    let lastRenderPerf = 0;
+    const TARGET_FRAME_MS = 1000 / 30;
+    const loop = (now: number) => {
       if (isAppHidden()) {
         rafId = 0;
         return;
       }
-      const elapsedSecs = (performance.now() - syncRef.current.perf) / 1000;
-      setAnimTime(syncRef.current.time + elapsedSecs);
+      if (lastRenderPerf === 0 || now - lastRenderPerf >= TARGET_FRAME_MS - 1) {
+        lastRenderPerf = now;
+        const elapsedSecs = (now - syncRef.current.perf) / 1000;
+        setAnimTime(syncRef.current.time + elapsedSecs);
+      }
       rafId = requestAnimationFrame(loop);
     };
 

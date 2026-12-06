@@ -15,6 +15,7 @@ import { LyricsCenteredLayout } from './lyrics/LyricsCenteredLayout';
 import { LyricsSearchModal } from './lyrics/LyricsSearchModal';
 import { InterludeGap, buildLyricTimingIndex, computeActiveLyricState, getLineEndSecs } from './lyrics/types';
 import { calculateBalancedFontSize } from '../utils/lyricsTypography';
+import { usePrebakedBlur } from '../utils/usePrebakedBlur';
 
 const romanizer = createRomanizer({ japaneseDictPath: '/dict' });
 
@@ -153,6 +154,16 @@ export const LyricsView: React.FC = () => {
 
   const trackArt = useTrackArt(currentTrack);
   const bgTrackArt = useTrackArt(currentTrack, { thumbnail: true, maxSize: 128 });
+  const prebakedArtBg = usePrebakedBlur(
+    bgTrackArt || trackArt,
+    backgroundType === 'dynamic_glow' ? 90 : bgBlurAmount,
+    backgroundType === 'album_art_blur' || backgroundType === 'dynamic_glow'
+  );
+  const prebakedCustomBg = usePrebakedBlur(
+    customBgPath,
+    bgBlurAmount,
+    backgroundType === 'custom_photo'
+  );
 
   const [rawLrc, setRawLrc] = useState<string>('');
   const [lines, setLines] = useState<ParsedLyricLine[]>([]);
@@ -917,12 +928,11 @@ export const LyricsView: React.FC = () => {
           className="absolute inset-0 -z-10 pointer-events-none overflow-hidden bg-[#09090b]"
           style={{ contain: 'strict', transform: 'translate3d(0, 0, 0)', willChange: 'transform' }}
         >
-          {(bgTrackArt || trackArt) && (
+          {(prebakedArtBg || bgTrackArt || trackArt) && (
             <div
-              className="absolute inset-0 bg-cover bg-center transition-all duration-700 scale-110"
+              className="absolute inset-0 bg-cover bg-center transition-opacity duration-700 scale-110"
               style={{
-                backgroundImage: `url(${bgTrackArt || trackArt})`,
-                filter: `blur(${bgBlurAmount}px)`,
+                backgroundImage: `url(${prebakedArtBg || bgTrackArt || trackArt})`,
               }}
             />
           )}
@@ -938,12 +948,11 @@ export const LyricsView: React.FC = () => {
           className="absolute inset-0 -z-10 pointer-events-none overflow-hidden bg-[#09090b]"
           style={{ contain: 'strict', transform: 'translate3d(0, 0, 0)', willChange: 'transform' }}
         >
-          {customBgPath && (
+          {(prebakedCustomBg || customBgPath) && (
             <div
-              className="absolute inset-0 bg-cover bg-center transition-all duration-700 scale-105"
+              className="absolute inset-0 bg-cover bg-center transition-opacity duration-700 scale-105"
               style={{
-                backgroundImage: `url(${customBgPath})`,
-                filter: `blur(${bgBlurAmount}px)`,
+                backgroundImage: `url(${prebakedCustomBg || customBgPath})`,
               }}
             />
           )}
@@ -959,10 +968,10 @@ export const LyricsView: React.FC = () => {
           className="absolute inset-0 pointer-events-none -z-10 overflow-hidden bg-[#09090b]"
           style={{ contain: 'strict', transform: 'translate3d(0, 0, 0)', willChange: 'transform' }}
         >
-          {(bgTrackArt || trackArt) ? (
+          {(prebakedArtBg || bgTrackArt || trackArt) ? (
             <div
-              className="absolute inset-0 pointer-events-none opacity-25 blur-[90px] scale-110 bg-cover bg-center transition-all duration-1000"
-              style={{ backgroundImage: `url(${bgTrackArt || trackArt})` }}
+              className="absolute inset-0 pointer-events-none opacity-25 scale-110 bg-cover bg-center transition-opacity duration-1000"
+              style={{ backgroundImage: `url(${prebakedArtBg || bgTrackArt || trackArt})` }}
             />
           ) : (
             <>

@@ -540,8 +540,7 @@ export const LyricLineRow = React.memo<LyricLineRowProps>(
           <div
             className="absolute inset-0 rounded-2xl pointer-events-none -z-10"
             style={{
-              backgroundColor: 'rgba(255, 255, 255, 0.08)',
-              backdropFilter: 'blur(20px)',
+              backgroundColor: 'rgba(24, 24, 32, 0.72)',
               boxShadow: '0 12px 32px -4px rgba(0, 0, 0, 0.5)',
               border: '1px solid rgba(255, 255, 255, 0.15)',
             }}

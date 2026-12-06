@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { usePlayerStore } from '../store/usePlayerStore';
+import { isAppHidden, subscribeAppVisibility } from '../utils/windowVisibility';
 
 interface WavyAudioSliderProps {
   value: number;
@@ -514,7 +515,7 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
     let isLoopRunning = false;
 
     const loop = (now: number) => {
-      if (!activeRef.current || document.hidden) {
+      if (!activeRef.current || isAppHidden()) {
         isLoopRunning = false;
         return;
       }
@@ -527,7 +528,7 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
     };
 
     const requestTick = () => {
-      if (!activeRef.current || document.hidden) return;
+      if (!activeRef.current || isAppHidden()) return;
       if (!isLoopRunning) {
         isLoopRunning = true;
         lastTime = performance.now();
@@ -535,15 +536,15 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
       }
     };
 
-    const handleVisibility = () => {
-      if (document.hidden) {
+    const handleVisibility = (hidden: boolean) => {
+      if (hidden) {
         cancelAnimationFrame(animationFrameId);
         isLoopRunning = false;
       } else {
         requestTick();
       }
     };
-    document.addEventListener('visibilitychange', handleVisibility);
+    const unsubVis = subscribeAppVisibility(handleVisibility);
 
     const resizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
@@ -562,7 +563,7 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
     return () => {
       cancelAnimationFrame(animationFrameId);
       resizeObserver.disconnect();
-      document.removeEventListener('visibilitychange', handleVisibility);
+      unsubVis();
     };
   }, []);
 

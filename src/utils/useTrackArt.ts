@@ -7,7 +7,7 @@ export interface UseTrackArtOptions {
   maxSize?: number;
 }
 
-const MAX_FULL_ART_CACHE = 100;
+const MAX_FULL_ART_CACHE = 32;
 const MAX_THUMB_CACHE = 4000;
 
 const fullArtCache = new Map<string, string>();

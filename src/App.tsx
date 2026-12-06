@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useMemo, useCallback, useDeferredValue, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback, useDeferredValue, lazy, Suspense } from 'react';
 import { usePlayerStore, getEffectiveReplayGain } from './store/usePlayerStore';
 import { Track, LibraryChunkResponse } from './types/player';
 import { useTrackArt, invalidateTrackArtCache } from './utils/useTrackArt';
@@ -18,6 +18,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { logListeningEvent } from './utils/stats';
 import { updateLogoGradientFromImage } from './utils/colorExtractor';
 import { hydratePlaybackFromDb } from './utils/playbackPersistence';
+import { isAppHidden, subscribeAppVisibility } from './utils/windowVisibility';
 
 // Code-split heavy views & modals for instant initial bundle loading
 const SettingsView = lazy(() =>
@@ -75,17 +76,13 @@ export const App: React.FC = () => {
   const isPairingModalOpen = usePlayerStore((s) => s.isPairingModalOpen);
   const setIsPairingModalOpen = usePlayerStore((s) => s.setIsPairingModalOpen);
 
-  const silentAudioRef = useRef<HTMLAudioElement | null>(null);
+  const [isMinimized, setIsMinimized] = useState(() => isAppHidden());
 
   useEffect(() => {
-    if (silentAudioRef.current) {
-      if (isPlaying) {
-        silentAudioRef.current.play().catch(() => {});
-      } else {
-        silentAudioRef.current.pause();
-      }
-    }
-  }, [isPlaying]);
+    return subscribeAppVisibility((hidden) => {
+      setIsMinimized(hidden);
+    });
+  }, []);
 
   const trackArt = useTrackArt(currentTrack);
   const ambientArt = useTrackArt(currentTrack, { thumbnail: true, maxSize: 128 });
@@ -299,7 +296,16 @@ export const App: React.FC = () => {
   }, [tracks, deferredSearchQuery, activeTab, likedTrackIds]);
 
   const listeningMsRef = useRef(0);
+  const playStartTimestampRef = useRef<number | null>(null);
   const currentTrackRef = useRef(currentTrack);
+
+  const flushListeningMs = useCallback(() => {
+    if (playStartTimestampRef.current !== null) {
+      listeningMsRef.current += Math.max(0, Date.now() - playStartTimestampRef.current);
+      playStartTimestampRef.current = isPlaying && isStatsCollectionEnabled ? Date.now() : null;
+    }
+    return listeningMsRef.current;
+  }, [isPlaying, isStatsCollectionEnabled]);
 
   const commitListeningEvent = useCallback((track: Track | null, ms: number) => {
     if (!track || !isStatsCollectionEnabled) return;
@@ -313,24 +319,26 @@ export const App: React.FC = () => {
     }
   }, [isStatsCollectionEnabled]);
 
-  // Accumulate actual listening time when playing
+  // Track listening time via timestamps (zero timer wakeups while playing or minimized)
   useEffect(() => {
-    let interval: number;
     if (isPlaying && isStatsCollectionEnabled) {
-      interval = window.setInterval(() => {
-        listeningMsRef.current += 1000;
-      }, 1000);
+      if (playStartTimestampRef.current === null) {
+        playStartTimestampRef.current = Date.now();
+      }
+    } else if (playStartTimestampRef.current !== null) {
+      listeningMsRef.current += Math.max(0, Date.now() - playStartTimestampRef.current);
+      playStartTimestampRef.current = null;
     }
-    return () => window.clearInterval(interval);
   }, [isPlaying, isStatsCollectionEnabled]);
 
   // When a track completes naturally or loops via repeat-one
   useEffect(() => {
     if (trackFinishCount > 0 && currentTrackRef.current) {
-      commitListeningEvent(currentTrackRef.current, listeningMsRef.current);
+      const totalMs = flushListeningMs();
+      commitListeningEvent(currentTrackRef.current, totalMs);
       listeningMsRef.current = 0;
     }
-  }, [trackFinishCount, commitListeningEvent]);
+  }, [trackFinishCount, flushListeningMs, commitListeningEvent]);
 
   // Log listening event when current track changes (e.g. manual skip) if sufficient time was spent
   useEffect(() => {
@@ -338,22 +346,24 @@ export const App: React.FC = () => {
       currentTrackRef.current &&
       currentTrackRef.current.id !== currentTrack?.id
     ) {
-      commitListeningEvent(currentTrackRef.current, listeningMsRef.current);
+      const totalMs = flushListeningMs();
+      commitListeningEvent(currentTrackRef.current, totalMs);
       listeningMsRef.current = 0;
     }
     currentTrackRef.current = currentTrack;
-  }, [currentTrack?.id, commitListeningEvent]);
+  }, [currentTrack?.id, flushListeningMs, commitListeningEvent]);
 
   // Flush in-progress play on window close / unload
   useEffect(() => {
     const handleBeforeUnload = () => {
       if (currentTrackRef.current) {
-        commitListeningEvent(currentTrackRef.current, listeningMsRef.current);
+        const totalMs = flushListeningMs();
+        commitListeningEvent(currentTrackRef.current, totalMs);
       }
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [commitListeningEvent]);
+  }, [flushListeningMs, commitListeningEvent]);
 
   const renderContent = () => {
     if (infoModalTrack) {
@@ -424,16 +434,8 @@ export const App: React.FC = () => {
   return (
     <ThemeProvider theme={prismDarkTheme}>
       <div className="w-screen h-screen flex flex-col bg-zinc-950 text-zinc-100 overflow-hidden relative">
-        {/* Hidden audio element for Windows Taskbar Thumbnail Toolbar & MediaSession sync */}
-        <audio
-          ref={silentAudioRef}
-          src="data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA"
-          loop
-          style={{ display: 'none' }}
-        />
-
-        {/* Dynamic Ambient Background Glows */}
-        {!isLyricsActive && (
+        {/* Dynamic Ambient Background Glows (paused/unmounted when minimized to save GPU) */}
+        {!isLyricsActive && !isMinimized && (
           <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden">
             {ambientArt || trackArt ? (
               <div

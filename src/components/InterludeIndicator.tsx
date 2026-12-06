@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Music } from 'lucide-react';
 import { usePlayerStore } from '../store/usePlayerStore';
+import { isAppHidden, subscribeAppVisibility } from '../utils/windowVisibility';
 
 export interface InterludeIndicatorProps {
   id?: string;
@@ -54,7 +55,7 @@ export const InterludeIndicator: React.FC<InterludeIndicatorProps> = React.memo(
 
     let rafId = 0;
     const loop = () => {
-      if (document.hidden) {
+      if (isAppHidden()) {
         rafId = 0;
         return;
       }
@@ -63,8 +64,8 @@ export const InterludeIndicator: React.FC<InterludeIndicatorProps> = React.memo(
       rafId = requestAnimationFrame(loop);
     };
 
-    const handleVisibility = () => {
-      if (document.hidden) {
+    const handleVisibility = (hidden: boolean) => {
+      if (hidden) {
         if (rafId) {
           cancelAnimationFrame(rafId);
           rafId = 0;
@@ -74,13 +75,13 @@ export const InterludeIndicator: React.FC<InterludeIndicatorProps> = React.memo(
       }
     };
 
-    if (!document.hidden) {
+    if (!isAppHidden()) {
       rafId = requestAnimationFrame(loop);
     }
-    document.addEventListener('visibilitychange', handleVisibility);
+    const unsubVis = subscribeAppVisibility(handleVisibility);
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
-      document.removeEventListener('visibilitychange', handleVisibility);
+      unsubVis();
     };
   }, [isActive, isPlaying, currentTime]);
 

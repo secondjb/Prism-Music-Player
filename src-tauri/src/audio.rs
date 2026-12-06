@@ -139,21 +139,8 @@ impl TrackDecoder {
         target_channels: usize,
     ) -> Result<Self, String> {
         let p = Path::new(path_str);
-        let metadata = std::fs::metadata(p).ok();
-        let file_len = metadata.as_ref().map(|m| m.len()).unwrap_or(0);
-        let source_box: Box<dyn symphonia::core::io::MediaSource> =
-            if file_len > 0 && file_len <= 150 * 1024 * 1024 {
-                match std::fs::read(p) {
-                    Ok(bytes) => Box::new(std::io::Cursor::new(bytes)),
-                    Err(_) => {
-                        let f = File::open(p).map_err(|e| format!("Failed to open file '{}': {}", path_str, e))?;
-                        Box::new(f)
-                    }
-                }
-            } else {
-                let f = File::open(p).map_err(|e| format!("Failed to open file '{}': {}", path_str, e))?;
-                Box::new(f)
-            };
+        let f = File::open(p).map_err(|e| format!("Failed to open file '{}': {}", path_str, e))?;
+        let source_box: Box<dyn symphonia::core::io::MediaSource> = Box::new(f);
 
         let mss = MediaSourceStream::new(source_box, Default::default());
         let mut hint = Hint::new();
@@ -222,21 +209,7 @@ impl TrackDecoder {
 
         let chunk_size = 1024;
         let (resampler, resampler_in_buffer, resampler_out_buffer) = if input_sample_rate != target_sample_rate {
-            let resample_ratio = target_sample_rate as f64 / input_sample_rate as f64;
-            let params = InterpolationParameters {
-                sinc_len: 64,
-                f_cutoff: 0.95,
-                interpolation: InterpolationType::Linear,
-                oversampling_factor: 128,
-                window: WindowFunction::Blackman2,
-            };
-            let r = SincFixedIn::<f32>::new(
-                resample_ratio,
-                2.0,
-                params,
-                chunk_size,
-                target_channels,
-            ).map_err(|e| format!("Failed to create resampler: {:?}", e))?;
+            let r = Self::build_resampler(input_sample_rate, target_sample_rate, chunk_size, target_channels)?;
             let in_buf = vec![Vec::with_capacity(chunk_size * 2); target_channels];
             let out_buf = r.output_buffer_allocate();
             (Some(r), in_buf, out_buf)
@@ -268,27 +241,36 @@ impl TrackDecoder {
         })
     }
 
+    fn build_resampler(
+        in_rate: u32,
+        out_rate: u32,
+        chunk_size: usize,
+        channels: usize,
+    ) -> Result<SincFixedIn<f32>, String> {
+        let resample_ratio = out_rate as f64 / in_rate as f64;
+        let params = InterpolationParameters {
+            sinc_len: 128,
+            f_cutoff: 0.95,
+            interpolation: InterpolationType::Cubic,
+            oversampling_factor: 256,
+            window: WindowFunction::BlackmanHarris2,
+        };
+        SincFixedIn::<f32>::new(resample_ratio, 2.0, params, chunk_size, channels)
+            .map_err(|e| format!("Failed to create resampler: {:?}", e))
+    }
+
     pub fn reconfigure_target(&mut self, new_sample_rate: u32, new_channels: usize) -> Result<(), String> {
         self.target_sample_rate = new_sample_rate;
         self.target_channels = new_channels;
         self.ready_samples.clear();
 
         if self.input_sample_rate != new_sample_rate {
-            let resample_ratio = new_sample_rate as f64 / self.input_sample_rate as f64;
-            let params = InterpolationParameters {
-                sinc_len: 64,
-                f_cutoff: 0.95,
-                interpolation: InterpolationType::Linear,
-                oversampling_factor: 128,
-                window: WindowFunction::Blackman2,
-            };
-            let r = SincFixedIn::<f32>::new(
-                resample_ratio,
-                2.0,
-                params,
+            let r = Self::build_resampler(
+                self.input_sample_rate,
+                new_sample_rate,
                 self.resampler_chunk_size,
                 new_channels,
-            ).map_err(|e| format!("Failed to reconfigure resampler: {:?}", e))?;
+            )?;
             self.resampler_in_buffer = vec![Vec::with_capacity(self.resampler_chunk_size * 2); new_channels];
             self.resampler_out_buffer = r.output_buffer_allocate();
             self.resampler = Some(r);
@@ -393,14 +375,18 @@ impl TrackDecoder {
             }
 
             while resampler_in_buffer[0].len() >= chunk_size {
-                let mut chunk_views: Vec<Vec<f32>> = Vec::with_capacity(target_channels);
-                for c in 0..target_channels {
-                    let remaining = resampler_in_buffer[c].split_off(chunk_size);
-                    let chunk = std::mem::replace(&mut resampler_in_buffer[c], remaining);
-                    chunk_views.push(chunk);
+                let res_ok = {
+                    let chunk_slices: Vec<&[f32]> = resampler_in_buffer
+                        .iter()
+                        .map(|ch| &ch[..chunk_size])
+                        .collect();
+                    res.process_into_buffer(&chunk_slices, resampler_out_buffer, None).is_ok()
+                };
+                for ch in resampler_in_buffer.iter_mut() {
+                    ch.drain(..chunk_size);
                 }
 
-                if res.process_into_buffer(&chunk_views, resampler_out_buffer, None).is_ok() {
+                if res_ok {
                     let out_len = resampler_out_buffer[0].len();
                     for f in 0..out_len {
                         for c in 0..target_channels {
@@ -961,7 +947,7 @@ fn run_audio_engine(
     let flush_counter = Arc::new(AtomicU64::new(0));
     let device_changed = Arc::new(AtomicBool::new(false));
 
-    let (current_stream_init, mut producer, mut active_dev_name, mut target_sample_rate, mut target_channels, _) =
+    let (current_stream_init, mut producer, mut active_dev_name, mut target_sample_rate, mut target_channels, active_fmt_init) =
         match create_cpal_stream(None, Arc::clone(&flush_counter), Arc::clone(&device_changed)) {
             Ok(res) => (Some(res.0), Some(res.1), res.2, res.3, res.4, res.5),
             Err(e) => {
@@ -970,13 +956,25 @@ fn run_audio_engine(
             }
         };
     let mut _current_stream = current_stream_init;
+    // Start paused until playback begins so WASAPI doesn't render silence while idle
+    if let Some(ref stream) = _current_stream {
+        let _ = stream.pause();
+    }
+    let mut stream_is_playing = false;
 
-    {
+    let (is_playing_atomic, pos_ms_atomic, dur_ms_atomic, selected_device_name_arc) = {
         let s = state.lock();
         *s.active_device_name.lock() = active_dev_name.clone();
         *s.active_sample_rate.lock() = target_sample_rate;
         *s.active_channels.lock() = target_channels as u16;
-    }
+        *s.active_format.lock() = active_fmt_init;
+        (
+            Arc::clone(&s.is_playing),
+            Arc::clone(&s.current_position_ms),
+            Arc::clone(&s.current_duration_ms),
+            Arc::clone(&s.selected_device_name),
+        )
+    };
 
     let mut current_track: Option<TrackDecoder> = None;
     let mut incoming_track: Option<TrackDecoder> = None;
@@ -1028,10 +1026,10 @@ fn run_audio_engine(
                                 }
                                 if !init_paused {
                                     is_playing = true;
-                                    state.lock().is_playing.store(true, Ordering::SeqCst);
+                                    is_playing_atomic.store(true, Ordering::SeqCst);
                                 } else {
                                     is_playing = false;
-                                    state.lock().is_playing.store(false, Ordering::SeqCst);
+                                    is_playing_atomic.store(false, Ordering::SeqCst);
                                 }
                                 incoming_track = None;
                                 crossfade_state = None;
@@ -1049,22 +1047,20 @@ fn run_audio_engine(
                         match TrackDecoder::open(&path, replay_gain_db, start_position_secs, target_sample_rate, target_channels) {
                             Ok(t) => {
                                 let dur_ms = (t.total_duration_secs * 1000.0) as u64;
-                                let s = state.lock();
-                                s.current_duration_ms.store(dur_ms, Ordering::Relaxed);
+                                dur_ms_atomic.store(dur_ms, Ordering::Relaxed);
                                 let start_pos_ms = if t.input_sample_rate > 0 {
                                     (t.frames_emitted as f64 / t.input_sample_rate as f64 * 1000.0) as u64
                                 } else {
                                     start_position_secs.map(|sec| (sec * 1000.0) as u64).unwrap_or(0)
                                 };
-                                s.current_position_ms.store(start_pos_ms, Ordering::Relaxed);
-                                drop(s);
+                                pos_ms_atomic.store(start_pos_ms, Ordering::Relaxed);
                                 current_track = Some(t);
                                 if !init_paused {
                                     is_playing = true;
-                                    state.lock().is_playing.store(true, Ordering::SeqCst);
+                                    is_playing_atomic.store(true, Ordering::SeqCst);
                                 } else {
                                     is_playing = false;
-                                    state.lock().is_playing.store(false, Ordering::SeqCst);
+                                    is_playing_atomic.store(false, Ordering::SeqCst);
                                 }
                             }
                             Err(e) => eprintln!("Failed to open track: {}", e),
@@ -1081,7 +1077,7 @@ fn run_audio_engine(
                     AudioCommand::Pause => {
                         flush_counter.fetch_add(1, Ordering::SeqCst);
                         is_playing = false;
-                        state.lock().is_playing.store(false, Ordering::SeqCst);
+                        is_playing_atomic.store(false, Ordering::SeqCst);
                         if let Some(ref mut cur) = current_track {
                             cur.ready_samples.clear();
                             for b in &mut cur.resampler_in_buffer {
@@ -1091,7 +1087,7 @@ fn run_audio_engine(
                     }
                     AudioCommand::Resume => {
                         is_playing = true;
-                        state.lock().is_playing.store(true, Ordering::SeqCst);
+                        is_playing_atomic.store(true, Ordering::SeqCst);
                     }
                     AudioCommand::Stop => {
                         flush_counter.fetch_add(1, Ordering::SeqCst);
@@ -1100,10 +1096,9 @@ fn run_audio_engine(
                         incoming_track = None;
                         crossfade_state = None;
                         pending_next = None;
-                        let s = state.lock();
-                        s.is_playing.store(false, Ordering::SeqCst);
-                        s.current_position_ms.store(0, Ordering::Relaxed);
-                        s.current_duration_ms.store(0, Ordering::Relaxed);
+                        is_playing_atomic.store(false, Ordering::SeqCst);
+                        pos_ms_atomic.store(0, Ordering::Relaxed);
+                        dur_ms_atomic.store(0, Ordering::Relaxed);
                     }
                     AudioCommand::Seek { position_secs } => {
                         flush_counter.fetch_add(1, Ordering::SeqCst);
@@ -1112,7 +1107,7 @@ fn run_audio_engine(
                         if let Some(ref mut cur) = current_track {
                             let _ = cur.seek(position_secs);
                             let pos_ms = (cur.current_position_secs() * 1000.0) as u64;
-                            state.lock().current_position_ms.store(pos_ms, Ordering::Relaxed);
+                            pos_ms_atomic.store(pos_ms, Ordering::Relaxed);
                         }
                     }
                     AudioCommand::SetVolume { volume } => {
@@ -1135,11 +1130,19 @@ fn run_audio_engine(
                                 active_dev_name = res.2;
                                 target_sample_rate = res.3;
                                 target_channels = res.4;
+                                stream_is_playing = true;
+                                if !is_playing {
+                                    if let Some(ref stream) = _current_stream {
+                                        let _ = stream.pause();
+                                    }
+                                    stream_is_playing = false;
+                                }
 
                                 let s = state.lock();
                                 *s.active_device_name.lock() = active_dev_name.clone();
                                 *s.active_sample_rate.lock() = target_sample_rate;
                                 *s.active_channels.lock() = target_channels as u16;
+                                *s.active_format.lock() = res.5;
 
                                 if let Some(ref mut cur) = current_track {
                                     let _ = cur.reconfigure_target(target_sample_rate, target_channels);
@@ -1162,13 +1165,13 @@ fn run_audio_engine(
 
         // Automatic device migration detection (CPAL error, OS default swap, or hardware disconnect)
         let dev_err = device_changed.swap(false, Ordering::SeqCst);
-        let is_system_default = state.lock().selected_device_name.lock().is_none();
+        let is_system_default = selected_device_name_arc.lock().is_none();
         let mut need_auto_switch = dev_err;
 
         let device_check_interval = if is_playing {
-            Duration::from_millis(150)
+            Duration::from_millis(1000)
         } else {
-            Duration::from_millis(750)
+            Duration::from_millis(2500)
         };
         if !need_auto_switch && is_system_default && last_device_check.elapsed() >= device_check_interval {
             last_device_check = std::time::Instant::now();
@@ -1182,7 +1185,7 @@ fn run_audio_engine(
         }
 
         if need_auto_switch {
-            let sel_name = state.lock().selected_device_name.lock().clone();
+            let sel_name = selected_device_name_arc.lock().clone();
             _current_stream = None;
             producer = None;
             flush_counter.fetch_add(1, Ordering::SeqCst);
@@ -1194,11 +1197,19 @@ fn run_audio_engine(
                     active_dev_name = res.2;
                     target_sample_rate = res.3;
                     target_channels = res.4;
+                    stream_is_playing = true;
+                    if !is_playing {
+                        if let Some(ref stream) = _current_stream {
+                            let _ = stream.pause();
+                        }
+                        stream_is_playing = false;
+                    }
 
                     let s = state.lock();
                     *s.active_device_name.lock() = active_dev_name.clone();
                     *s.active_sample_rate.lock() = target_sample_rate;
                     *s.active_channels.lock() = target_channels as u16;
+                    *s.active_format.lock() = res.5;
 
                     if let Some(ref mut cur) = current_track {
                         let _ = cur.reconfigure_target(target_sample_rate, target_channels);
@@ -1218,9 +1229,22 @@ fn run_audio_engine(
             }
         }
 
-        // Idle when paused or stopped
+        // Idle when paused or stopped; pause CPAL stream to stop WASAPI audio thread wakeups
         if !is_playing || current_track.is_none() || producer.is_none() {
+            if stream_is_playing {
+                if let Some(ref stream) = _current_stream {
+                    let _ = stream.pause();
+                }
+                stream_is_playing = false;
+            }
             continue;
+        }
+
+        if !stream_is_playing {
+            if let Some(ref stream) = _current_stream {
+                let _ = stream.play();
+            }
+            stream_is_playing = true;
         }
 
         let cur = current_track.as_mut().unwrap();
@@ -1246,7 +1270,7 @@ fn run_audio_engine(
                 });
                 if let Some(ref inc) = incoming_track {
                     let dur_ms = (inc.total_duration_secs * 1000.0) as u64;
-                    state.lock().current_duration_ms.store(dur_ms, Ordering::Relaxed);
+                    dur_ms_atomic.store(dur_ms, Ordering::Relaxed);
                 }
                 if let Some(app) = app_handle.lock().as_ref() {
                     let _ = app.emit("track-transitioned", ());
@@ -1264,6 +1288,14 @@ fn run_audio_engine(
 
         let frames_to_generate = (slots / target_channels).min(512);
         let mut track_ended = false;
+        let cur_gain_precomputed = current_track
+            .as_ref()
+            .map(|t| 10.0f32.powf(t.replay_gain_db / 20.0))
+            .unwrap_or(1.0);
+        let inc_gain_precomputed = incoming_track
+            .as_ref()
+            .map(|t| 10.0f32.powf(t.replay_gain_db / 20.0))
+            .unwrap_or(1.0);
 
         for _ in 0..frames_to_generate {
             if let Some(ref mut xfade) = crossfade_state {
@@ -1272,12 +1304,9 @@ fn run_audio_engine(
                 let g_a = theta.cos();
                 let g_b = theta.sin();
 
-                let cur_gain = 10.0f32.powf(current_track.as_ref().unwrap().replay_gain_db / 20.0);
-                let inc_gain = 10.0f32.powf(incoming_track.as_ref().unwrap().replay_gain_db / 20.0);
-
                 for _ in 0..target_channels {
-                    let s_a = current_track.as_mut().unwrap().pop_sample().unwrap_or(0.0) * cur_gain * g_a;
-                    let s_b = incoming_track.as_mut().unwrap().pop_sample().unwrap_or(0.0) * inc_gain * g_b;
+                    let s_a = current_track.as_mut().unwrap().pop_sample().unwrap_or(0.0) * cur_gain_precomputed * g_a;
+                    let s_b = incoming_track.as_mut().unwrap().pop_sample().unwrap_or(0.0) * inc_gain_precomputed * g_b;
                     let mixed = ((s_a + s_b) * master_volume).clamp(-1.0, 1.0);
                     let _ = prod.push(mixed);
                 }
@@ -1288,18 +1317,17 @@ fn run_audio_engine(
                     crossfade_state = None;
                     current_track = incoming_track.take();
                     let new_dur_ms = (current_track.as_ref().unwrap().total_duration_secs * 1000.0) as u64;
-                    state.lock().current_duration_ms.store(new_dur_ms, Ordering::Relaxed);
+                    dur_ms_atomic.store(new_dur_ms, Ordering::Relaxed);
                     break;
                 }
             } else {
                 let cur_trk = current_track.as_mut().unwrap();
-                let gain = 10.0f32.powf(cur_trk.replay_gain_db / 20.0);
 
                 let mut eof_in_frame = false;
                 for _ in 0..target_channels {
                     match cur_trk.pop_sample() {
                         Some(s) => {
-                            let out = (s * gain * master_volume).clamp(-1.0, 1.0);
+                            let out = (s * cur_gain_precomputed * master_volume).clamp(-1.0, 1.0);
                             let _ = prod.push(out);
                         }
                         None => {
@@ -1314,10 +1342,11 @@ fn run_audio_engine(
                         // True Gapless Transition on the immediate frame!
                         current_track = incoming_track.take();
                         let new_dur_ms = (current_track.as_ref().unwrap().total_duration_secs * 1000.0) as u64;
-                        state.lock().current_duration_ms.store(new_dur_ms, Ordering::Relaxed);
+                        dur_ms_atomic.store(new_dur_ms, Ordering::Relaxed);
                         if let Some(app) = app_handle.lock().as_ref() {
                             let _ = app.emit("track-transitioned", ());
                         }
+                        break;
                     } else {
                         track_ended = true;
                         break;
@@ -1329,17 +1358,23 @@ fn run_audio_engine(
         if crossfade_state.is_some() {
             if let Some(ref inc) = incoming_track {
                 let pos_ms = (inc.current_position_secs() * 1000.0) as u64;
-                state.lock().current_position_ms.store(pos_ms, Ordering::Relaxed);
+                pos_ms_atomic.store(pos_ms, Ordering::Relaxed);
             }
         } else if let Some(ref cur_active) = current_track {
             let pos_ms = (cur_active.current_position_secs() * 1000.0) as u64;
-            state.lock().current_position_ms.store(pos_ms, Ordering::Relaxed);
+            pos_ms_atomic.store(pos_ms, Ordering::Relaxed);
         }
 
         if track_ended {
             current_track = None;
             is_playing = false;
-            state.lock().is_playing.store(false, Ordering::SeqCst);
+            is_playing_atomic.store(false, Ordering::SeqCst);
+            if stream_is_playing {
+                if let Some(ref stream) = _current_stream {
+                    let _ = stream.pause();
+                }
+                stream_is_playing = false;
+            }
             if let Some(app) = app_handle.lock().as_ref() {
                 let _ = app.emit("track-finished", ());
             }

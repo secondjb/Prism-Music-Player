@@ -1,6 +1,7 @@
-import React, { useRef, useEffect, useState, useCallback } from 'react';
+import React, { useRef, useEffect, useState, useCallback, useMemo, useId } from 'react';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { isAppHidden, subscribeAppVisibility } from '../utils/windowVisibility';
+import { buildWaveTilePath } from '../utils/wavySliderPath';
 
 interface WavyAudioSliderProps {
   value: number;
@@ -18,7 +19,17 @@ interface WavyAudioSliderProps {
   subscribeToCurrentTime?: boolean;
 }
 
-// Convert CSS hex or rgb string to [r, g, b] in 0-255
+interface ThemePalette {
+  layer1Light: string;
+  layer1Dark: string;
+  layer2Dark: string;
+  layer2Light: string;
+  layer3Light: string;
+  layer3Dark: string;
+  thumbGlowColor: string;
+  thumbSolidColor: string;
+}
+
 function parseRgb(colorStr: string, fallback: [number, number, number] = [99, 102, 241]): [number, number, number] {
   try {
     const s = colorStr.trim();
@@ -85,12 +96,47 @@ function hsvToRgb(h: number, s: number, v: number): [number, number, number] {
   return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
 }
 
-function shiftTonalRgba(rgb: [number, number, number], lightnessDelta: number, saturationScale: number = 1.0, alpha: number = 1.0): string {
+function shiftTonalRgba(rgb: [number, number, number], lightnessDelta: number, saturationScale = 1.0, alpha = 1.0): string {
   const [h, s, v] = rgbToHsv(rgb[0], rgb[1], rgb[2]);
   const newS = Math.max(0.15, Math.min(1.0, s * saturationScale));
   const newV = Math.max(0.15, Math.min(1.0, v + lightnessDelta));
   const [outR, outG, outB] = hsvToRgb(h, newS, newV);
   return `rgba(${outR}, ${outG}, ${outB}, ${alpha.toFixed(3)})`;
+}
+
+function computeThemePalette(): ThemePalette {
+  let rawColor1 = '';
+  let rawColor2 = '';
+  if (typeof document !== 'undefined') {
+    rawColor1 = document.documentElement.style.getPropertyValue('--color-stop-1')?.trim() || '';
+    rawColor2 = document.documentElement.style.getPropertyValue('--color-stop-2')?.trim() || '';
+    if (!rawColor1 || !rawColor2) {
+      try {
+        const rootStyle = getComputedStyle(document.documentElement);
+        rawColor1 = rawColor1 || rootStyle.getPropertyValue('--color-stop-1').trim();
+        rawColor2 = rawColor2 || rootStyle.getPropertyValue('--color-stop-2').trim();
+      } catch {
+        // fallback
+      }
+    }
+  }
+  if (!rawColor1 || rawColor1.startsWith('var(')) rawColor1 = '#6366f1';
+  if (!rawColor2 || rawColor2.startsWith('var(')) rawColor2 = '#818cf8';
+
+  const primaryRgb = parseRgb(rawColor1, [99, 102, 241]);
+  const secondaryRgb = parseRgb(rawColor2, [129, 140, 248]);
+  const tertiaryRgb = secondaryRgb;
+
+  return {
+    layer1Light: shiftTonalRgba(tertiaryRgb, +0.18, 0.85, 0.42),
+    layer1Dark: shiftTonalRgba(tertiaryRgb, -0.15, 1.30, 0.30),
+    layer2Dark: shiftTonalRgba(secondaryRgb, -0.16, 1.30, 0.68),
+    layer2Light: shiftTonalRgba(secondaryRgb, +0.18, 0.85, 0.58),
+    layer3Light: shiftTonalRgba(primaryRgb, +0.20, 0.90, 0.98),
+    layer3Dark: shiftTonalRgba(primaryRgb, -0.14, 1.35, 0.90),
+    thumbGlowColor: shiftTonalRgba(primaryRgb, -0.10, 1.25, 0.32),
+    thumbSolidColor: shiftTonalRgba(primaryRgb, +0.15, 0.95, 1.0),
+  };
 }
 
 export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
@@ -107,77 +153,129 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
   active = true,
   subscribeToCurrentTime = false,
 }) => {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const uid = useId().replace(/:/g, '');
+  const clipId = `wavy-clip-${uid}`;
+  const grad1Id = `wavy-g1-${uid}`;
+  const grad2Id = `wavy-g2-${uid}`;
+  const grad3Id = `wavy-g3-${uid}`;
+
   const containerRef = useRef<HTMLDivElement>(null);
-  const [isHovered, setIsHovered] = useState(false);
-  const [isDragging, setIsDragging] = useState(false);
-  const [hoverVal, setHoverVal] = useState<number | null>(null);
-  const [tooltipX, setTooltipX] = useState<number>(0);
-  const isPlaying = usePlayerStore((s) => s.isPlaying);
-
-  const activeRef = useRef(active);
-  activeRef.current = active;
-  const requestTickRef = useRef<(() => void) | null>(null);
-
-  // Persistent references so the animation and interpolation loops NEVER restart when props update
-  const isPlayingRef = useRef(isPlaying);
-  isPlayingRef.current = isPlaying;
-
-  const isDraggingRef = useRef(isDragging);
-  isDraggingRef.current = isDragging;
-
-  const hoverValRef = useRef(hoverVal);
-  hoverValRef.current = hoverVal;
-
-  const minRef = useRef(min);
-  minRef.current = min;
-
-  const maxRef = useRef(max);
-  maxRef.current = max;
-
-  const sizeRef = useRef(size);
-  sizeRef.current = size;
+  const clipRectRef = useRef<SVGRectElement>(null);
+  const baseLineRef = useRef<SVGLineElement>(null);
+  const thumbGroupRef = useRef<SVGGElement>(null);
+  const wave1Ref = useRef<SVGGElement>(null);
+  const wave2Ref = useRef<SVGGElement>(null);
+  const wave3Ref = useRef<SVGGElement>(null);
+  const animsRef = useRef<Animation[]>([]);
 
   const tooltipRef = useRef<HTMLDivElement>(null);
   const tooltipTextRef = useRef<HTMLSpanElement>(null);
 
-  const syncRef = useRef({ val: value, timestamp: performance.now() });
+  const [isHovered, setIsHovered] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const [hoverVal, setHoverVal] = useState<number | null>(null);
+  const [tooltipX, setTooltipX] = useState<number>(0);
+  const [dims, setDims] = useState<{ width: number; height: number }>({ width: 300, height: 24 });
+  const [palette, setPalette] = useState<ThemePalette>(() => computeThemePalette());
+  const [isHidden, setIsHidden] = useState(() => isAppHidden());
+
+  const isPlaying = usePlayerStore((s) => s.isPlaying);
+
+  const { baseAmp1, baseAmp2, baseAmp3, trackThickness, thumbRadius } = useMemo(() => {
+    if (size === 'lg') {
+      return { baseAmp1: 12.0, baseAmp2: 9.0, baseAmp3: 6.5, trackThickness: 4.5, thumbRadius: 7.0 };
+    }
+    if (size === 'sm') {
+      return { baseAmp1: 6.5, baseAmp2: 4.8, baseAmp3: 3.5, trackThickness: 3.5, thumbRadius: 5.0 };
+    }
+    return { baseAmp1: 9.5, baseAmp2: 7.0, baseAmp3: 5.0, trackThickness: 4.0, thumbRadius: 6.0 };
+  }, [size]);
+
+  const paddingX = thumbRadius + 4;
+  const centerY = dims.height / 2;
+  const activeTrackWidth = Math.max(1, dims.width - 2 * paddingX);
+
+  const dimsRef = useRef(dims);
+  dimsRef.current = dims;
+  const minRef = useRef(min);
+  minRef.current = min;
+  const maxRef = useRef(max);
+  maxRef.current = max;
+  const paddingXRef = useRef(paddingX);
+  paddingXRef.current = paddingX;
+  const isDraggingRef = useRef(isDragging);
+  isDraggingRef.current = isDragging;
+  const hoverValRef = useRef(hoverVal);
+  hoverValRef.current = hoverVal;
+
+  // Imperative DOM position sync (zero React re-renders, zero rAF)
+  const applyProgressPosition = useCallback((val: number) => {
+    const cMin = minRef.current || 0;
+    const cMax = maxRef.current || 1;
+    const percent = Math.max(0, Math.min(1, (val - cMin) / (cMax - cMin || 1)));
+    const pX = paddingXRef.current;
+    const trackW = Math.max(1, dimsRef.current.width - 2 * pX);
+    const thumbX = pX + percent * trackW;
+
+    if (clipRectRef.current) {
+      clipRectRef.current.setAttribute('width', String(Math.max(0, thumbX - pX + trackThickness)));
+    }
+    if (baseLineRef.current) {
+      baseLineRef.current.setAttribute('x2', String(thumbX));
+    }
+    if (thumbGroupRef.current) {
+      thumbGroupRef.current.style.transform = `translate3d(${thumbX}px, 0, 0)`;
+      thumbGroupRef.current.style.display = thumbX > pX ? '' : 'none';
+    }
+  }, [trackThickness]);
+
   useEffect(() => {
-    syncRef.current = { val: value, timestamp: performance.now() };
-    requestTickRef.current?.();
-  }, [value]);
+    if (!isDragging) {
+      applyProgressPosition(value);
+    }
+  }, [value, dims, min, max, isDragging, applyProgressPosition]);
 
   useEffect(() => {
     if (!subscribeToCurrentTime) return;
-    syncRef.current = { val: usePlayerStore.getState().currentTime, timestamp: performance.now() };
+    applyProgressPosition(usePlayerStore.getState().currentTime);
     const unsub = usePlayerStore.subscribe((state, prev) => {
-      if (state.currentTime !== prev.currentTime) {
-        syncRef.current = { val: state.currentTime, timestamp: performance.now() };
-        requestTickRef.current?.();
+      if (state.currentTime !== prev.currentTime && !isDraggingRef.current) {
+        applyProgressPosition(state.currentTime);
       }
     });
     return unsub;
-  }, [subscribeToCurrentTime]);
+  }, [subscribeToCurrentTime, applyProgressPosition]);
 
+  // Measure container size via ResizeObserver
   useEffect(() => {
-    requestTickRef.current?.();
-  }, [isPlaying, isDragging, active]);
-
-  const currentTrackId = usePlayerStore((s) => s.currentTrack?.id);
-
-  // Re-draw immediately when current track changes
-  useEffect(() => {
-    requestTickRef.current?.();
-  }, [currentTrackId]);
-
-  // Re-draw immediately when theme colors update or style changes on documentElement
-  useEffect(() => {
-    const onThemeChange = () => {
-      requestTickRef.current?.();
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const updateSize = (w: number, h: number) => {
+      const nextW = Math.max(1, Math.round(w));
+      const nextH = Math.max(1, Math.round(h));
+      setDims((prev) => (prev.width === nextW && prev.height === nextH ? prev : { width: nextW, height: nextH }));
     };
+    updateSize(el.clientWidth || 300, el.clientHeight || 24);
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.contentRect) {
+          updateSize(entry.contentRect.width, entry.contentRect.height);
+        }
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
+  // Track app visibility to pause compositor animations when minimized
+  useEffect(() => {
+    return subscribeAppVisibility((hidden) => setIsHidden(hidden));
+  }, []);
+
+  // Refresh theme palette on theme updates
+  useEffect(() => {
+    const onThemeChange = () => setPalette(computeThemePalette());
     window.addEventListener('prism-theme-colors-updated', onThemeChange);
-
     const observer = new MutationObserver((mutations) => {
       for (const m of mutations) {
         if (m.type === 'attributes' && m.attributeName === 'style') {
@@ -186,20 +284,63 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
         }
       }
     });
-
     observer.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ['style'],
     });
-
     return () => {
       window.removeEventListener('prism-theme-colors-updated', onThemeChange);
       observer.disconnect();
     };
   }, []);
 
-  const thumbRadius = size === 'sm' ? 5.0 : size === 'lg' ? 7.0 : 6.0;
-  const paddingX = thumbRadius + 4;
+  // Precompute periodic wave tile paths once per size change
+  const { path1, path2, path3 } = useMemo(() => {
+    return {
+      path1: buildWaveTilePath(160, baseAmp1, activeTrackWidth + 160, centerY),
+      path2: buildWaveTilePath(125, baseAmp2, activeTrackWidth + 125, centerY),
+      path3: buildWaveTilePath(95, baseAmp3, activeTrackWidth + 95, centerY),
+    };
+  }, [activeTrackWidth, baseAmp1, baseAmp2, baseAmp3, centerY]);
+
+  // Attach compositor-driven Web Animations API (WAAPI) timelines once
+  useEffect(() => {
+    const specs: Array<{ el: SVGGElement | null; wavelength: number; duration: number }> = [
+      { el: wave1Ref.current, wavelength: 160, duration: 2400 },
+      { el: wave2Ref.current, wavelength: 125, duration: 1800 },
+      { el: wave3Ref.current, wavelength: 95, duration: 1300 },
+    ];
+    const created: Animation[] = [];
+    for (const { el, wavelength, duration } of specs) {
+      if (el && typeof el.animate === 'function') {
+        const anim = el.animate(
+          [
+            { transform: `translate3d(${-wavelength}px, 0, 0)` },
+            { transform: 'translate3d(0px, 0, 0)' },
+          ],
+          { duration, iterations: Infinity, easing: 'linear' }
+        );
+        created.push(anim);
+      }
+    }
+    animsRef.current = created;
+    return () => {
+      for (const anim of created) anim.cancel();
+      animsRef.current = [];
+    };
+  }, []);
+
+  // Pause/resume WAAPI animations cleanly on play/pause/drag/minimize
+  useEffect(() => {
+    const shouldAnimate = isPlaying && !isDragging && active && !isHidden;
+    for (const anim of animsRef.current) {
+      if (shouldAnimate) {
+        if (anim.playState !== 'running') anim.play();
+      } else {
+        if (anim.playState === 'running') anim.pause();
+      }
+    }
+  }, [isPlaying, isDragging, active, isHidden]);
 
   const formatDisplay = useCallback(
     (val: number) => {
@@ -214,17 +355,14 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
       if (!containerRef.current) return;
       const rect = containerRef.current.getBoundingClientRect();
       const clickX = clientX - rect.left - paddingX;
-      const availableWidth = Math.max(1, rect.width - 2 * paddingX);
-      const ratio = Math.max(0, Math.min(1, clickX / availableWidth));
-      
-      // Continuous precision during dragging for fluid analog movement
+      const availWidth = Math.max(1, rect.width - 2 * paddingX);
+      const ratio = Math.max(0, Math.min(1, clickX / availWidth));
       const rawVal = min + ratio * (max - min);
       const clampedVal = Math.max(min, Math.min(max, rawVal));
 
       const rawCursorX = clientX - rect.left;
       const clampedCursorX = Math.max(0, Math.min(rect.width, rawCursorX));
 
-      // Synchronous, zero-latency DOM updates for instantaneous cursor tracking
       if (tooltipRef.current) {
         tooltipRef.current.style.left = `${clampedCursorX}px`;
       }
@@ -232,6 +370,7 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
         tooltipTextRef.current.textContent = formatDisplay(clampedVal);
       }
 
+      applyProgressPosition(clampedVal);
       setHoverVal(clampedVal);
       setTooltipX(clampedCursorX);
       onChange(clampedVal);
@@ -240,7 +379,7 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
         onChangeCommitted(clampedVal);
       }
     },
-    [min, max, paddingX, formatDisplay, onChange, onChangeCommitted]
+    [min, max, paddingX, formatDisplay, onChange, onChangeCommitted, applyProgressPosition]
   );
 
   const handleMouseMove = useCallback(
@@ -248,8 +387,8 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
       if (!containerRef.current) return;
       const rect = containerRef.current.getBoundingClientRect();
       const clickX = e.clientX - rect.left - paddingX;
-      const availableWidth = Math.max(1, rect.width - 2 * paddingX);
-      const ratio = Math.max(0, Math.min(1, clickX / availableWidth));
+      const availWidth = Math.max(1, rect.width - 2 * paddingX);
+      const ratio = Math.max(0, Math.min(1, clickX / availWidth));
       const rawVal = min + ratio * (max - min);
       const clampedVal = Math.max(min, Math.min(max, rawVal));
 
@@ -267,10 +406,11 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
       setTooltipX(clampedCursorX);
 
       if (isDragging) {
+        applyProgressPosition(clampedVal);
         onChange(clampedVal);
       }
     },
-    [min, max, paddingX, isDragging, formatDisplay, onChange]
+    [min, max, paddingX, isDragging, formatDisplay, onChange, applyProgressPosition]
   );
 
   const handleMouseLeave = useCallback(() => {
@@ -316,319 +456,13 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
     }
   }, [isDragging, handleGlobalMouseMove, handleMouseUp]);
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    let animationFrameId: number;
-    let lastTime = performance.now();
-    let accumulatedWaveTime = 0;
-    let cachedWidth = Math.max(1, canvas.clientWidth || 300);
-    let cachedHeight = Math.max(1, canvas.clientHeight || 24);
-
-    const computeThemePalette = () => {
-      let rawColor1 = document.documentElement.style.getPropertyValue('--color-stop-1')?.trim();
-      let rawColor2 = document.documentElement.style.getPropertyValue('--color-stop-2')?.trim();
-      if (!rawColor1 || !rawColor2) {
-        try {
-          const rootStyle = getComputedStyle(document.documentElement);
-          rawColor1 = rawColor1 || rootStyle.getPropertyValue('--color-stop-1').trim();
-          rawColor2 = rawColor2 || rootStyle.getPropertyValue('--color-stop-2').trim();
-        } catch {
-          // fallback
-        }
-      }
-      if (!rawColor1 || rawColor1.startsWith('var(')) rawColor1 = '#6366f1';
-      if (!rawColor2 || rawColor2.startsWith('var(')) rawColor2 = '#818cf8';
-
-      const primaryRgb = parseRgb(rawColor1, [99, 102, 241]);
-      const secondaryRgb = parseRgb(rawColor2, [129, 140, 248]);
-      const tertiaryRgb = secondaryRgb;
-
-      return {
-        layer1Light: shiftTonalRgba(tertiaryRgb, +0.18, 0.85, 0.42),
-        layer1Dark: shiftTonalRgba(tertiaryRgb, -0.15, 1.30, 0.30),
-        layer2Dark: shiftTonalRgba(secondaryRgb, -0.16, 1.30, 0.68),
-        layer2Light: shiftTonalRgba(secondaryRgb, +0.18, 0.85, 0.58),
-        layer3Light: shiftTonalRgba(primaryRgb, +0.20, 0.90, 0.98),
-        layer3Dark: shiftTonalRgba(primaryRgb, -0.14, 1.35, 0.90),
-        thumbGlowColor: shiftTonalRgba(primaryRgb, -0.10, 1.25, 0.32),
-        thumbSolidColor: shiftTonalRgba(primaryRgb, +0.15, 0.95, 1.0),
-      };
-    };
-
-    let cachedPalette = computeThemePalette();
-
-    const smootherstep = (t: number) => {
-      const c = Math.max(0, Math.min(1, t));
-      return c * c * c * (c * (c * 6 - 15) + 10);
-    };
-
-    const render = (now: number) => {
-      const dt = Math.min(100, Math.max(0, now - lastTime));
-      lastTime = now;
-      if (isPlayingRef.current && !isDraggingRef.current) {
-        accumulatedWaveTime += dt;
-      }
-
-      const dpr = window.devicePixelRatio || 1;
-      const targetW = Math.round(cachedWidth * dpr);
-      const targetH = Math.round(cachedHeight * dpr);
-      if (canvas.width !== targetW || canvas.height !== targetH) {
-        canvas.width = targetW;
-        canvas.height = targetH;
-      }
-      ctx.resetTransform?.();
-      ctx.scale(dpr, dpr);
-
-      const width = cachedWidth;
-      const height = cachedHeight;
-      const centerY = height / 2;
-      const currentSize = sizeRef.current;
-
-      let baseAmp1: number;
-      let baseAmp2: number;
-      let baseAmp3: number;
-      let trackThickness: number;
-      let currentThumbRadius: number;
-
-      if (currentSize === 'lg') {
-        baseAmp1 = 12.0;
-        baseAmp2 = 9.0;
-        baseAmp3 = 6.5;
-        trackThickness = 4.5;
-        currentThumbRadius = 7.0;
-      } else if (currentSize === 'sm') {
-        baseAmp1 = 6.5;
-        baseAmp2 = 4.8;
-        baseAmp3 = 3.5;
-        trackThickness = 3.5;
-        currentThumbRadius = 5.0;
-      } else {
-        baseAmp1 = 9.5;
-        baseAmp2 = 7.0;
-        baseAmp3 = 5.0;
-        trackThickness = 4.0;
-        currentThumbRadius = 6.0;
-      }
-
-      const currentPaddingX = currentThumbRadius + 4;
-
-      // Smooth continuous position interpolation across all screen refresh rates
-      let currentVal = syncRef.current.val;
-      if (isDraggingRef.current && hoverValRef.current !== null) {
-        currentVal = hoverValRef.current;
-      } else if (isPlayingRef.current) {
-        const elapsedSec = (now - syncRef.current.timestamp) / 1000;
-        const currentMax = maxRef.current || 1;
-        const currentMin = minRef.current || 0;
-        currentVal = Math.min(currentMax, Math.max(currentMin, syncRef.current.val + elapsedSec));
-      }
-
-      const currentMax = maxRef.current || 1;
-      const currentMin = minRef.current || 0;
-      const percent = Math.max(0, Math.min(1, (currentVal - currentMin) / (currentMax - currentMin || 1)));
-
-      const activeTrackWidth = Math.max(1, width - 2 * currentPaddingX);
-      const thumbX = currentPaddingX + percent * activeTrackWidth;
-
-      const {
-        layer1Light,
-        layer1Dark,
-        layer2Dark,
-        layer2Light,
-        layer3Light,
-        layer3Dark,
-        thumbGlowColor,
-        thumbSolidColor,
-      } = cachedPalette;
-
-      // LastWave-native continuous wave phases (2400ms, 1800ms, 1300ms)
-      const phase1 = ((accumulatedWaveTime % 2400) / 2400) * 2 * Math.PI + 2.2;
-      const phase2 = ((accumulatedWaveTime % 1800) / 1800) * 2 * Math.PI + 1.2;
-      const phase3 = ((accumulatedWaveTime % 1300) / 1300) * 2 * Math.PI;
-
-      ctx.clearRect(0, 0, width, height);
-
-      // 1. Inactive background track
-      ctx.beginPath();
-      ctx.moveTo(currentPaddingX, centerY);
-      ctx.lineTo(width - currentPaddingX, centerY);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-      ctx.lineWidth = trackThickness;
-      ctx.lineCap = 'round';
-      ctx.stroke();
-
-      // 2. Active Waves
-      if (thumbX > currentPaddingX) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(currentPaddingX - trackThickness, 0, thumbX - currentPaddingX + 2 * trackThickness, height);
-        ctx.clip();
-
-        const activeSpan = thumbX - currentPaddingX;
-        const transitionLength = Math.min(44, activeSpan * 0.48);
-        const invTransition = transitionLength > 0 ? 1 / transitionLength : 0;
-
-        const populateWave = (
-          wavelength: number,
-          amplitude: number,
-          phase: number,
-          strokeColor1: string,
-          strokeColor2: string,
-          strokeWidth: number
-        ) => {
-          ctx.beginPath();
-          ctx.moveTo(currentPaddingX, centerY);
-
-          const invWavelength2Pi = (2 * Math.PI) / wavelength;
-          for (let x = currentPaddingX; x <= thumbX; x += 3) {
-            const relX = x - currentPaddingX;
-            const startEnv = invTransition > 0 ? smootherstep(relX * invTransition) : 1;
-            const endEnv = invTransition > 0 ? smootherstep((activeSpan - relX) * invTransition) : 1;
-            const envelope = startEnv * endEnv;
-
-            const angle = relX * invWavelength2Pi - phase;
-            const waveHeight = (0.5 + 0.5 * Math.sin(angle)) * amplitude * envelope;
-            const y = centerY - waveHeight;
-            ctx.lineTo(x, y);
-          }
-          ctx.lineTo(thumbX, centerY);
-
-          const grad = ctx.createLinearGradient(currentPaddingX, centerY, thumbX, centerY);
-          grad.addColorStop(0, strokeColor1);
-          grad.addColorStop(1, strokeColor2);
-
-          ctx.strokeStyle = grad;
-          ctx.lineWidth = strokeWidth;
-          ctx.lineCap = 'round';
-          ctx.lineJoin = 'round';
-          ctx.stroke();
-        };
-
-        const amp1 = isDraggingRef.current ? 1.5 : baseAmp1;
-        const amp2 = isDraggingRef.current ? 1.5 : baseAmp2;
-        const amp3 = isDraggingRef.current ? 1.5 : baseAmp3;
-
-        populateWave(160, amp1, phase1, layer1Light, layer1Dark, currentSize === 'sm' ? 1.0 : 1.2);
-        populateWave(125, amp2, phase2, layer2Dark, layer2Light, currentSize === 'sm' ? 1.2 : 1.5);
-        populateWave(95, amp3, phase3, layer3Light, layer3Dark, currentSize === 'sm' ? 1.6 : 2.0);
-
-        // 3. Crisp Baseline Bar
-        const baseGrad = ctx.createLinearGradient(currentPaddingX, centerY, thumbX, centerY);
-        baseGrad.addColorStop(0, layer3Light);
-        baseGrad.addColorStop(1, layer3Dark);
-        ctx.beginPath();
-        ctx.moveTo(currentPaddingX, centerY);
-        ctx.lineTo(thumbX, centerY);
-        ctx.strokeStyle = baseGrad;
-        ctx.lineWidth = trackThickness;
-        ctx.lineCap = 'round';
-        ctx.stroke();
-
-        ctx.restore();
-
-        // 4. Leading Thumb Indicator
-        ctx.beginPath();
-        ctx.arc(thumbX, centerY, currentThumbRadius + 3.5, 0, Math.PI * 2);
-        ctx.fillStyle = thumbGlowColor;
-        ctx.fill();
-
-        ctx.beginPath();
-        ctx.arc(thumbX, centerY, currentThumbRadius, 0, Math.PI * 2);
-        ctx.fillStyle = thumbSolidColor;
-        ctx.fill();
-      }
-    };
-
-    let isLoopRunning = false;
-    let lastRenderTime = 0;
-    const TARGET_FRAME_MS = 1000 / 30; // 30 FPS cap to avoid 240Hz DWM/GPU compositing overhead
-
-    const loop = (now: number) => {
-      if (!activeRef.current || isAppHidden()) {
-        isLoopRunning = false;
-        return;
-      }
-      if (isDraggingRef.current || lastRenderTime === 0 || now - lastRenderTime >= TARGET_FRAME_MS - 1) {
-        lastRenderTime = now;
-        render(now);
-      }
-      if (isPlayingRef.current || isDraggingRef.current) {
-        animationFrameId = requestAnimationFrame(loop);
-      } else {
-        isLoopRunning = false;
-      }
-    };
-
-    const requestTick = () => {
-      if (!activeRef.current || isAppHidden()) return;
-      lastRenderTime = 0;
-      if (!isLoopRunning) {
-        isLoopRunning = true;
-        lastTime = performance.now();
-        animationFrameId = requestAnimationFrame(loop);
-      }
-    };
-
-    const handleVisibility = (hidden: boolean) => {
-      if (hidden) {
-        cancelAnimationFrame(animationFrameId);
-        isLoopRunning = false;
-      } else {
-        requestTick();
-      }
-    };
-    const unsubVis = subscribeAppVisibility(handleVisibility);
-
-    const resizeObserver = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        if (entry.contentRect) {
-          cachedWidth = Math.max(1, Math.round(entry.contentRect.width));
-          cachedHeight = Math.max(1, Math.round(entry.contentRect.height));
-          requestTick();
-        }
-      }
-    });
-    resizeObserver.observe(canvas);
-
-    const onThemeRefresh = () => {
-      cachedPalette = computeThemePalette();
-      requestTick();
-    };
-    window.addEventListener('prism-theme-colors-updated', onThemeRefresh);
-    const themeObserver = new MutationObserver((mutations) => {
-      for (const m of mutations) {
-        if (m.type === 'attributes' && m.attributeName === 'style') {
-          onThemeRefresh();
-          break;
-        }
-      }
-    });
-    themeObserver.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['style'],
-    });
-
-    requestTickRef.current = requestTick;
-    requestTick();
-
-    return () => {
-      cancelAnimationFrame(animationFrameId);
-      resizeObserver.disconnect();
-      unsubVis();
-      window.removeEventListener('prism-theme-colors-updated', onThemeRefresh);
-      themeObserver.disconnect();
-    };
-  }, []);
-
   const displayTooltipVal =
     isDragging && hoverVal !== null ? hoverVal : isHovered && hoverVal !== null ? hoverVal : value;
   const initialTooltipText = formatDisplay(displayTooltipVal);
-
   const containerHeightClass = size === 'sm' ? 'h-5' : size === 'lg' ? 'h-8' : 'h-6';
+
+  const initialPercent = Math.max(0, Math.min(1, (value - min) / (max - min || 1)));
+  const initialThumbX = paddingX + initialPercent * activeTrackWidth;
 
   return (
     <div
@@ -640,7 +474,6 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
       className={`relative flex items-center group cursor-pointer select-none ${containerHeightClass} ${className}`}
       title={title}
     >
-      {/* Floating Hover/Drag Tooltip - Zero Latency Hardware/DOM Sync */}
       {(isHovered || isDragging) && (
         <div
           ref={tooltipRef}
@@ -654,7 +487,124 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
         </div>
       )}
 
-      <canvas ref={canvasRef} className="w-full h-full block" />
+      <svg
+        width={dims.width}
+        height={dims.height}
+        className="w-full h-full block overflow-visible"
+      >
+        <defs>
+          <clipPath id={clipId}>
+            <rect
+              ref={clipRectRef}
+              x={paddingX - trackThickness}
+              y={0}
+              width={Math.max(0, initialThumbX - paddingX + trackThickness)}
+              height={dims.height}
+            />
+          </clipPath>
+          <linearGradient id={grad1Id} x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor={palette.layer1Light} />
+            <stop offset="100%" stopColor={palette.layer1Dark} />
+          </linearGradient>
+          <linearGradient id={grad2Id} x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor={palette.layer2Dark} />
+            <stop offset="100%" stopColor={palette.layer2Light} />
+          </linearGradient>
+          <linearGradient id={grad3Id} x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor={palette.layer3Light} />
+            <stop offset="100%" stopColor={palette.layer3Dark} />
+          </linearGradient>
+        </defs>
+
+        {/* 1. Inactive background track */}
+        <line
+          x1={paddingX}
+          y1={centerY}
+          x2={Math.max(paddingX, dims.width - paddingX)}
+          y2={centerY}
+          stroke="rgba(255, 255, 255, 0.14)"
+          strokeWidth={trackThickness}
+          strokeLinecap="round"
+        />
+
+        {/* 2. Clipped Active Waves & Baseline */}
+        <g clipPath={`url(#${clipId})`}>
+          <g transform={`translate(${paddingX}, 0)`}>
+            <g
+              ref={wave1Ref}
+              style={{
+                opacity: isDragging ? 0.35 : 1,
+                willChange: active && isPlaying ? 'transform' : 'auto',
+              }}
+            >
+              <path
+                d={path1}
+                fill="none"
+                stroke={`url(#${grad1Id})`}
+                strokeWidth={size === 'sm' ? 1.0 : 1.2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </g>
+            <g
+              ref={wave2Ref}
+              style={{
+                opacity: isDragging ? 0.35 : 1,
+                willChange: active && isPlaying ? 'transform' : 'auto',
+              }}
+            >
+              <path
+                d={path2}
+                fill="none"
+                stroke={`url(#${grad2Id})`}
+                strokeWidth={size === 'sm' ? 1.2 : 1.5}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </g>
+            <g
+              ref={wave3Ref}
+              style={{
+                opacity: isDragging ? 0.35 : 1,
+                willChange: active && isPlaying ? 'transform' : 'auto',
+              }}
+            >
+              <path
+                d={path3}
+                fill="none"
+                stroke={`url(#${grad3Id})`}
+                strokeWidth={size === 'sm' ? 1.6 : 2.0}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </g>
+          </g>
+
+          {/* 3. Crisp Baseline Bar */}
+          <line
+            ref={baseLineRef}
+            x1={paddingX}
+            y1={centerY}
+            x2={initialThumbX}
+            y2={centerY}
+            stroke={`url(#${grad3Id})`}
+            strokeWidth={trackThickness}
+            strokeLinecap="round"
+          />
+        </g>
+
+        {/* 4. Leading Thumb Indicator */}
+        <g
+          ref={thumbGroupRef}
+          style={{
+            transform: `translate3d(${initialThumbX}px, 0, 0)`,
+            display: initialThumbX > paddingX ? '' : 'none',
+          }}
+        >
+          <circle cx={0} cy={centerY} r={thumbRadius + 3.5} fill={palette.thumbGlowColor} />
+          <circle cx={0} cy={centerY} r={thumbRadius} fill={palette.thumbSolidColor} />
+        </g>
+      </svg>
     </div>
   );
 };

@@ -928,11 +928,11 @@ export const LyricsView: React.FC = () => {
           className="absolute inset-0 -z-10 pointer-events-none overflow-hidden bg-[#09090b]"
           style={{ contain: 'strict', transform: 'translate3d(0, 0, 0)', willChange: 'transform' }}
         >
-          {(prebakedArtBg || bgTrackArt || trackArt) && (
+          {(bgBlurAmount > 0 ? prebakedArtBg : bgTrackArt || trackArt) && (
             <div
               className="absolute inset-0 bg-cover bg-center transition-opacity duration-700 scale-110"
               style={{
-                backgroundImage: `url(${prebakedArtBg || bgTrackArt || trackArt})`,
+                backgroundImage: `url(${bgBlurAmount > 0 ? prebakedArtBg : bgTrackArt || trackArt})`,
               }}
             />
           )}
@@ -948,11 +948,11 @@ export const LyricsView: React.FC = () => {
           className="absolute inset-0 -z-10 pointer-events-none overflow-hidden bg-[#09090b]"
           style={{ contain: 'strict', transform: 'translate3d(0, 0, 0)', willChange: 'transform' }}
         >
-          {(prebakedCustomBg || customBgPath) && (
+          {(bgBlurAmount > 0 ? prebakedCustomBg : customBgPath) && (
             <div
               className="absolute inset-0 bg-cover bg-center transition-opacity duration-700 scale-105"
               style={{
-                backgroundImage: `url(${prebakedCustomBg || customBgPath})`,
+                backgroundImage: `url(${bgBlurAmount > 0 ? prebakedCustomBg : customBgPath})`,
               }}
             />
           )}
@@ -968,10 +968,10 @@ export const LyricsView: React.FC = () => {
           className="absolute inset-0 pointer-events-none -z-10 overflow-hidden bg-[#09090b]"
           style={{ contain: 'strict', transform: 'translate3d(0, 0, 0)', willChange: 'transform' }}
         >
-          {(prebakedArtBg || bgTrackArt || trackArt) ? (
+          {prebakedArtBg ? (
             <div
               className="absolute inset-0 pointer-events-none opacity-25 scale-110 bg-cover bg-center transition-opacity duration-1000"
-              style={{ backgroundImage: `url(${prebakedArtBg || bgTrackArt || trackArt})` }}
+              style={{ backgroundImage: `url(${prebakedArtBg})` }}
             />
           ) : (
             <>

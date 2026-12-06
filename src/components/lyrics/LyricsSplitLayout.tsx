@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import IconButton from '@mui/material/IconButton';
@@ -121,6 +121,14 @@ export const LyricsSplitLayout: React.FC<LyricsSplitLayoutProps> = ({
   onOpenSearch,
 }) => {
   const [artAspectRatio, setArtAspectRatio] = useState<number | null>(null);
+
+  const interludeByInsertIndex = useMemo(() => {
+    const map = new Map<number, InterludeGap>();
+    for (const item of interludeList) {
+      map.set(item.insertIndex, item);
+    }
+    return map;
+  }, [interludeList]);
 
   const handlePopout = () => {
     if (typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__) {
@@ -474,7 +482,7 @@ export const LyricsSplitLayout: React.FC<LyricsSplitLayoutProps> = ({
             const distance = Math.min(2, rawDistance);
 
             const interludeBefore = !isUnsynced
-              ? interludeList.find((item) => item.insertIndex === idx)
+              ? interludeByInsertIndex.get(idx) ?? null
               : null;
 
             return (

@@ -1,4 +1,4 @@
-import React, { useState, memo } from 'react';
+import React, { useState, useCallback, memo } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { usePlayerStore } from '../../store/usePlayerStore';
@@ -29,10 +29,21 @@ export const LyricsSeekbar: React.FC<LyricsSeekbarProps> = memo(({
   active = true,
   size = 'md',
 }) => {
-  const currentTime = usePlayerStore((s) => s.currentTime);
+  // Re-render only once per second (when the displayed second changes) instead of every 150ms tick
+  const currentSec = usePlayerStore((s) => Math.floor(s.currentTime || 0));
   const [dragSeekVal, setDragSeekVal] = useState<number | null>(null);
 
-  const displayTime = dragSeekVal !== null ? dragSeekVal : currentTime;
+  const displayTime = dragSeekVal !== null ? dragSeekVal : currentSec;
+
+  const handleChange = useCallback((val: number) => setDragSeekVal(val), []);
+  const handleChangeCommitted = useCallback(
+    (val: number) => {
+      onSeek(val);
+      setDragSeekVal(null);
+    },
+    [onSeek]
+  );
+  const handleFormatTooltip = useCallback((val: number) => formatTime(val), []);
 
   return (
     <Box
@@ -75,15 +86,13 @@ export const LyricsSeekbar: React.FC<LyricsSeekbarProps> = memo(({
             min={0}
             max={duration || 100}
             step={0.1}
-            onChange={(val) => setDragSeekVal(val)}
-            onChangeCommitted={(val) => {
-              onSeek(val);
-              setDragSeekVal(null);
-            }}
+            onChange={handleChange}
+            onChangeCommitted={handleChangeCommitted}
             size={size}
             className="flex-1"
-            formatTooltip={(val) => formatTime(val)}
+            formatTooltip={handleFormatTooltip}
             active={active}
+            subscribeToCurrentTime={dragSeekVal === null}
           />
         ) : (
           <AudioSlider
@@ -91,14 +100,11 @@ export const LyricsSeekbar: React.FC<LyricsSeekbarProps> = memo(({
             min={0}
             max={duration || 100}
             step={0.1}
-            onChange={(val) => setDragSeekVal(val)}
-            onChangeCommitted={(val) => {
-              onSeek(val);
-              setDragSeekVal(null);
-            }}
+            onChange={handleChange}
+            onChangeCommitted={handleChangeCommitted}
             size={size}
             className="flex-1"
-            formatTooltip={(val) => formatTime(val)}
+            formatTooltip={handleFormatTooltip}
           />
         )}
       </Box>

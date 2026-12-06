@@ -62,41 +62,82 @@ export const getLineEndSecs = (line: ParsedLyricLine): number => {
   return line.startSecs + estimatedSecs;
 };
 
+export interface LyricTimingIndex {
+  lineEndSecs: number[];
+  interludeByInsertIndex: Map<number, InterludeGap>;
+}
+
+export function buildLyricTimingIndex(
+  lines: ParsedLyricLine[],
+  interludeList: InterludeGap[]
+): LyricTimingIndex {
+  const interludeByInsertIndex = new Map<number, InterludeGap>();
+  for (let i = 0; i < interludeList.length; i++) {
+    interludeByInsertIndex.set(interludeList[i].insertIndex, interludeList[i]);
+  }
+  const lineEndSecs = new Array<number>(lines.length);
+  for (let i = 0; i < lines.length; i++) {
+    let endSecs = getLineEndSecs(lines[i]);
+    const interludeAfter = interludeByInsertIndex.get(i + 1);
+    if (interludeAfter) {
+      endSecs = Math.min(endSecs, interludeAfter.startSecs);
+    }
+    lineEndSecs[i] = endSecs;
+  }
+  return { lineEndSecs, interludeByInsertIndex };
+}
+
 export function computeActiveLyricState(
   currentTime: number,
   lines: ParsedLyricLine[],
-  interludeList: InterludeGap[]
+  interludeList: InterludeGap[],
+  timingIndex?: LyricTimingIndex
 ): ActiveLyricState {
-  const activeInterlude =
-    interludeList.find((item) => currentTime >= item.startSecs && currentTime < item.endSecs) || null;
+  let activeInterlude: InterludeGap | null = null;
+  for (let i = 0; i < interludeList.length; i++) {
+    const item = interludeList[i];
+    if (currentTime >= item.startSecs && currentTime < item.endSecs) {
+      activeInterlude = item;
+      break;
+    }
+  }
 
   let activeIndex = -1;
-  const activeLineIndices = new Set<number>();
+  let activeLinesKey = '';
   let isCurrentLinePassed = false;
 
   if (lines.length > 0 && lines[0].startSecs !== -1) {
+    const precomputedEnds = timingIndex?.lineEndSecs;
+    const interludeMap = timingIndex?.interludeByInsertIndex;
+    const activeIndices: number[] = [];
+
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
       if (line.startSecs <= currentTime) {
         activeIndex = i;
       }
-      let endSecs = getLineEndSecs(line);
-      const interludeAfter = interludeList.find((item) => item.insertIndex === i + 1);
-      if (interludeAfter) {
-        endSecs = Math.min(endSecs, interludeAfter.startSecs);
+      let endSecs: number;
+      if (precomputedEnds) {
+        endSecs = precomputedEnds[i];
+      } else {
+        endSecs = getLineEndSecs(line);
+        const interludeAfter = interludeMap
+          ? interludeMap.get(i + 1)
+          : interludeList.find((item) => item.insertIndex === i + 1);
+        if (interludeAfter) {
+          endSecs = Math.min(endSecs, interludeAfter.startSecs);
+        }
       }
-      if (currentTime >= line.startSecs && currentTime < endSecs) {
-        activeLineIndices.add(i);
+      if (!activeInterlude && currentTime >= line.startSecs && currentTime < endSecs) {
+        activeIndices.push(i);
       }
     }
 
-    if (activeInterlude) {
-      activeLineIndices.clear();
-    } else if (activeLineIndices.size === 0 && activeIndex !== -1) {
+    if (!activeInterlude && activeIndices.length === 0 && activeIndex !== -1) {
       const currentLine = lines[activeIndex];
       const endSecs = getLineEndSecs(currentLine);
       if (currentTime < endSecs + 1.2) {
-        activeLineIndices.add(activeIndex);
+        activeIndices.push(activeIndex);
       }
     }
 
@@ -104,9 +145,13 @@ export function computeActiveLyricState(
       const curLine = lines[activeIndex];
       isCurrentLinePassed = currentTime >= getLineEndSecs(curLine);
     }
-  }
 
-  const activeLinesKey = Array.from(activeLineIndices).sort((a, b) => a - b).join(',');
+    if (activeIndices.length === 1) {
+      activeLinesKey = String(activeIndices[0]);
+    } else if (activeIndices.length > 1) {
+      activeLinesKey = activeIndices.join(',');
+    }
+  }
 
   return {
     activeIndex,

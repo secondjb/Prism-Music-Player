@@ -160,34 +160,6 @@ const ActiveSyllableWords: React.FC<{
   );
 };
 
-const StaticSyllableWords: React.FC<{
-  line: ParsedLyricLine;
-  showTrans: boolean;
-  translationMode: string;
-  showRom: boolean;
-  romanizationMode: string;
-  wordGroups: WordGroup[];
-  lyricsAnimationStyle: string;
-  isPast: boolean;
-}> = ({ line, showTrans, translationMode, showRom, romanizationMode, wordGroups, lyricsAnimationStyle, isPast }) => {
-  const { hasLosslessGlow } = getSyllableAnimationMetrics(lyricsAnimationStyle);
-  if (showTrans && translationMode === 'replace' && line.translation) {
-    const transWords = line.translation.trim().split(/\s+/).filter(Boolean);
-    const wordDur = line.durationMs / Math.max(1, transWords.length);
-    return <>{renderSyllableTransWords(transWords, wordDur, line, isPast, hasLosslessGlow)}</>;
-  }
-  if (showRom && romanizationMode === 'replace' && line.romanized) {
-    const hasSylRom = wordGroups.some((g) => g.syllables.some(({ syl }) => syl.romanizedText));
-    if (hasSylRom) {
-      return <>{renderSyllableGroups(wordGroups, line, isPast, hasLosslessGlow, true)}</>;
-    }
-    const romWords = line.romanized.trim().split(/\s+/).filter(Boolean);
-    const wordDur = line.durationMs / Math.max(1, romWords.length);
-    return <>{renderSyllableTransWords(romWords, wordDur, line, isPast, hasLosslessGlow)}</>;
-  }
-  return <>{renderSyllableGroups(wordGroups, line, isPast, hasLosslessGlow)}</>;
-};
-
 const renderSubRomGroups = (
   wordGroups: WordGroup[],
   line: ParsedLyricLine,
@@ -250,15 +222,6 @@ const ActiveSubRomWords: React.FC<{
   );
 };
 
-const StaticSubRomWords: React.FC<{
-  line: ParsedLyricLine;
-  wordGroups: WordGroup[];
-  inactiveFontSize: number;
-  isPast: boolean;
-}> = ({ line, wordGroups, inactiveFontSize, isPast }) => {
-  return <>{renderSubRomGroups(wordGroups, line, isPast, inactiveFontSize)}</>;
-};
-
 const renderSubTransWords = (
   subTrans: string,
   line: ParsedLyricLine,
@@ -311,15 +274,6 @@ const ActiveSubTransWords: React.FC<{
       {renderSubTransWords(subTrans, line, isPast, inactiveFontSize)}
     </span>
   );
-};
-
-const StaticSubTransWords: React.FC<{
-  line: ParsedLyricLine;
-  subTrans: string;
-  inactiveFontSize: number;
-  isPast: boolean;
-}> = ({ line, subTrans, inactiveFontSize, isPast }) => {
-  return <>{renderSubTransWords(subTrans, line, isPast, inactiveFontSize)}</>;
 };
 
 export interface LyricLineRowProps {
@@ -480,7 +434,7 @@ export const LyricLineRow = React.memo<LyricLineRowProps>(
     }
 
     const wordGroups: WordGroup[] = useMemo(() => {
-      if (!line.syllables || line.syllables.length === 0) return [];
+      if (!isActive || !line.syllables || line.syllables.length === 0) return [];
       const groups: WordGroup[] = [];
       let currentGroup: SyllableItem[] = [];
 
@@ -512,7 +466,7 @@ export const LyricLineRow = React.memo<LyricLineRowProps>(
       }
 
       return groups;
-    }, [line.syllables]);
+    }, [isActive, line.syllables]);
 
     const lineMaxWidth =
       compact
@@ -551,7 +505,7 @@ export const LyricLineRow = React.memo<LyricLineRowProps>(
           opacity: opacityTarget,
           transform: `translate3d(${transXTarget}px, ${transYTarget}px, 0) scale(${effectiveScale})`,
           filter: blurAmount,
-          willChange: 'transform, opacity',
+          willChange: isActive || distance <= 1 ? 'transform, opacity' : 'auto',
           transition: 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease-out',
           position: 'relative',
           zIndex: isLosslessGlowActive ? 30 : isActive && !isUnsynced ? 25 : 1,
@@ -601,16 +555,12 @@ export const LyricLineRow = React.memo<LyricLineRowProps>(
                 isPast={isPast}
               />
             ) : (
-              <StaticSyllableWords
-                line={line}
-                showTrans={showTrans}
-                translationMode={translationMode}
-                showRom={showRom}
-                romanizationMode={romanizationMode}
-                wordGroups={wordGroups}
-                lyricsAnimationStyle={lyricsAnimationStyle}
-                isPast={isPast}
-              />
+              <span
+                className="prism-syl break-words [text-wrap:balance]"
+                data-syl-state={isPast ? 'past' : 'idle'}
+              >
+                {mainText}
+              </span>
             )}
           </div>
         ) : (
@@ -651,12 +601,13 @@ export const LyricLineRow = React.memo<LyricLineRowProps>(
                   isPast={isPast}
                 />
               ) : (
-                <StaticSubRomWords
-                  line={line}
-                  wordGroups={wordGroups}
-                  inactiveFontSize={inactiveFontSize}
-                  isPast={isPast}
-                />
+                <span
+                  className={`prism-syl-sub ${isPast ? 'prism-syl-sub--dim' : ''}`}
+                  data-syl-state={isPast ? 'past' : 'idle'}
+                  style={{ fontSize: `${Math.max(12, inactiveFontSize * 0.65)}px` }}
+                >
+                  {subRom}
+                </span>
               )}
             </div>
           ) : (
@@ -684,12 +635,13 @@ export const LyricLineRow = React.memo<LyricLineRowProps>(
                   isPast={isPast}
                 />
               ) : (
-                <StaticSubTransWords
-                  line={line}
-                  subTrans={subTrans}
-                  inactiveFontSize={inactiveFontSize}
-                  isPast={isPast}
-                />
+                <span
+                  className={`prism-syl-trans ${isPast ? 'prism-syl-trans--dim' : ''}`}
+                  data-syl-state={isPast ? 'past' : 'idle'}
+                  style={{ fontSize: `${Math.max(12, inactiveFontSize * 0.65)}px`, marginRight: 0 }}
+                >
+                  {subTrans}
+                </span>
               )}
             </div>
           ) : (

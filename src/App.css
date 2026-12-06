@@ -743,3 +743,17 @@ body.is-popout {
 .prism-syl-trans--dim[data-syl-state='past'] {
   color: color-mix(in srgb, var(--color-stop-1, #6366f1) 15%, rgba(255, 255, 255, 0.45));
 }
+
+/* 15 FPS stepped SVG wave animations for WavyAudioSlider (zero 239Hz VSync wakeups) */
+@keyframes prismWaveSlide160 {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-160px, 0, 0); }
+}
+@keyframes prismWaveSlide125 {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-125px, 0, 0); }
+}
+@keyframes prismWaveSlide95 {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-95px, 0, 0); }
+}

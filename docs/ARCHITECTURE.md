@@ -196,10 +196,11 @@ Prism utilizes `@revolist/react-datagrid` (RevoGrid) backed by Stencil web compo
   - `side_by_side`: Displays original script with romanized pronunciation above/below.
   - `replace`: Replaces script directly with romanized text (both full line and syllable view).
 
-### 5.3 Rendering & Smooth Auto-Scrolling
+### 5.3 Rendering, Direct-DOM `rAF` Syllable Animation & Smooth Auto-Scrolling
 - Pre-calculates interlude breaks (>4 seconds of instrumental) with animated countdown dots (`InterludeIndicator.tsx`).
 - Smooth centering scroll runs with custom CSS `transform: translateY(...)` or virtual scroll offsets.
 - Fast seek jumps are debounced to prevent scroll bounce glitches.
+- **Direct-DOM `rAF` Syllable Animator (`src/utils/syllableAnimator.ts` + `LyricLineRow.tsx`)**: Active lines never subscribe to `currentTime` in React. Instead, `LyricLineRow.tsx` renders syllable `<span>` elements once with `data-syl-start` / `data-syl-end` attributes, and `attachSyllableTimeline` interpolates playback time at 60–120 FPS between Rust IPC ticks, updating `data-syl-state` (`idle` / `active` / `past`) only on transitioning syllables and pausing automatically when paused or minimized (`isAppHidden()`).
 
 ### 5.4 Pop-Out Lyric Viewer & Multi-Window Overlay Architecture (`LyricsPopoutView.tsx`)
 - **Secondary Tauri Webview Window (`lyrics-popout`)**:

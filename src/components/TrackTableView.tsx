@@ -121,7 +121,7 @@ import {
 
 import { Track } from '../types/player';
 import { usePlayerStore, TrackColumnId, GridSortState } from '../store/usePlayerStore';
-import { useTrackArt } from '../utils/useTrackArt';
+import { getCachedTrackThumb, loadTrackThumb } from '../utils/useTrackArt';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   useTrackTableState,
@@ -568,6 +568,244 @@ const createQueueActionCellTemplate = (mode: 'playNext' | 'addToQueue') => (h: a
   ]);
 };
 
+const SVG_LINK2: Array<[string, Record<string, string>]> = [
+  ['path', { d: 'M9 17H7A5 5 0 0 1 7 7h2' }],
+  ['path', { d: 'M15 7h2a5 5 0 1 1 0 10h-2' }],
+  ['line', { x1: '8', x2: '16', y1: '12', y2: '12' }],
+];
+const SVG_MUSIC: Array<[string, Record<string, string>]> = [
+  ['path', { d: 'M9 18V5l12-2v13' }],
+  ['circle', { cx: '6', cy: '18', r: '3' }],
+  ['circle', { cx: '18', cy: '16', r: '3' }],
+];
+
+const ART_SIZE_CLASSES: Record<string, string> = {
+  compact: 'w-6 h-6 rounded',
+  normal: 'w-10 h-10 rounded-md',
+  large: 'w-12 h-12 rounded-lg',
+  'extra-large': 'w-14 h-14 rounded-xl',
+  huge: 'w-20 h-20 rounded-xl',
+  massive: 'w-24 h-24 rounded-2xl',
+};
+const ART_ICON_CLASSES: Record<string, string> = {
+  compact: 'w-3 h-3',
+  normal: 'w-4 h-4',
+  large: 'w-5 h-5',
+  'extra-large': 'w-6 h-6',
+  huge: 'w-8 h-8',
+  massive: 'w-10 h-10',
+};
+
+const createTrackArtCellTemplate = () => (h: any, p: any) => {
+  if (!h) return null;
+  const model = p?.model;
+  const track = (model || {}) as Track;
+  if (!track.id || model?.__isSpacer) return null;
+
+  const density = usePlayerStore.getState().trackGridDensity;
+  const sizeClass = ART_SIZE_CLASSES[density] || ART_SIZE_CLASSES.normal;
+  const iconClass = ART_ICON_CLASSES[density] || ART_ICON_CLASSES.normal;
+  const cachedArt = getCachedTrackThumb(track.path, 96);
+
+  return h(
+    'div',
+    {
+      draggable: true,
+      onDragStart: (e: any) => handleTrackDragStart(e, track),
+      onClick: (e: any) => handleCellClick(e, track),
+      onContextMenu: (e: any) => handleCellContextMenu(e, track),
+      onDblClick: () => dispatchPlayTrack(track),
+      class: 'w-full h-full flex items-center justify-center cursor-grab active:cursor-grabbing',
+    },
+    [
+      h(
+        'div',
+        {
+          class: `${sizeClass} overflow-hidden shrink-0 bg-zinc-800 border border-white/10 shadow-sm flex items-center justify-center pointer-events-none`,
+          ref: (container: HTMLElement | null) => {
+            if (!container || cachedArt) return;
+            const trackPath = track.path;
+            container.dataset.artPath = trackPath;
+            loadTrackThumb(trackPath, 96).then((art) => {
+              if (!art || !container.isConnected || container.dataset.artPath !== trackPath) return;
+              container.innerHTML = '';
+              const img = document.createElement('img');
+              img.src = art;
+              img.alt = track.title || '';
+              img.className = 'w-full h-full object-cover';
+              container.appendChild(img);
+            });
+          },
+        },
+        cachedArt
+          ? [h('img', { src: cachedArt, alt: track.title || '', class: 'w-full h-full object-cover', loading: 'lazy' })]
+          : [
+              h(
+                'div',
+                {
+                  class: 'w-full h-full flex items-center justify-center',
+                  style: {
+                    background:
+                      'linear-gradient(135deg, color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, #18181b), color-mix(in srgb, var(--color-stop-2, #8b5cf6) 20%, #09090b))',
+                    color: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 75%, white)',
+                  },
+                },
+                [stencilSvg(h, iconClass, SVG_MUSIC)]
+              ),
+            ]
+      ),
+    ]
+  );
+};
+
+const createTitleCellTemplate = () => (h: any, p: any) => {
+  if (!h) return null;
+  const model = p?.model;
+  const track = (model || {}) as Track & { __matchedLyricSnippet?: string | null };
+  const title = track.title || (typeof p?.value === 'string' ? p.value : '');
+  if (!title || !title.trim() || model?.__isSpacer) return null;
+
+  const store = usePlayerStore.getState();
+  const isCurrentPlaying = store.currentTrack?.id === track.id;
+  const showSubArtistUnderTitle = store.showSubArtistUnderTitle;
+  const trackGridDensity = store.trackGridDensity;
+  const linkedTracks = store.linkedTracks;
+  const isLinked = Boolean(
+    (linkedTracks[track.id] && linkedTracks[track.id].length > 0) ||
+      Object.values(linkedTracks).some((targets) => targets.includes(track.id))
+  );
+  const hasSubArtistLink = Boolean(
+    showSubArtistUnderTitle && track.artist && track.artist !== 'Unknown Artist'
+  );
+  const matchedLyricSnippet = model?.__matchedLyricSnippet || null;
+
+  const titleSizeClass =
+    trackGridDensity === 'massive'
+      ? 'text-xl'
+      : trackGridDensity === 'huge'
+      ? 'text-lg'
+      : trackGridDensity === 'extra-large'
+      ? 'text-base'
+      : 'text-sm';
+  const subSizeClass =
+    trackGridDensity === 'massive'
+      ? 'text-sm'
+      : trackGridDensity === 'huge'
+      ? 'text-xs'
+      : 'text-[11px]';
+
+  const children: any[] = [];
+  if (matchedLyricSnippet) {
+    children.push(
+      h(
+        'span',
+        {
+          class: 'text-[10px] text-zinc-400 font-medium tracking-tight truncate leading-tight select-none mb-0.5',
+          title: `Lyrics match: "${matchedLyricSnippet}"`,
+        },
+        'Lyrics match'
+      )
+    );
+  }
+
+  const titleRowChildren: any[] = [
+    h(
+      'span',
+      {
+        title,
+        class: `truncate font-medium min-w-0 leading-snug pb-0.5 ${titleSizeClass}`,
+        style: isCurrentPlaying
+          ? { color: 'var(--color-stop-1, #6366f1)', fontWeight: '700' }
+          : track.missing_since
+          ? { color: '#a1a1aa' }
+          : { color: '#ffffff' },
+      },
+      title
+    ),
+  ];
+
+  if (isLinked) {
+    titleRowChildren.push(
+      h(
+        'span',
+        {
+          class: 'inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-bold border shrink-0 leading-tight gap-1',
+          style: {
+            backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
+            borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 40%, transparent)',
+            color: 'var(--color-stop-1, #6366f1)',
+          },
+          title: 'Linked song pair (queues together in shuffle & transitions gaplessly)',
+        },
+        [stencilSvg(h, 'w-2.5 h-2.5', SVG_LINK2), h('span', {}, 'Linked')]
+      )
+    );
+  }
+
+  if (track.missing_since) {
+    titleRowChildren.push(
+      h(
+        'span',
+        {
+          class: 'inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-bold border shrink-0 leading-tight',
+          style: {
+            backgroundColor: 'color-mix(in srgb, var(--color-stop-3, #ec4899) 20%, transparent)',
+            borderColor: 'color-mix(in srgb, var(--color-stop-3, #ec4899) 40%, transparent)',
+            color: 'var(--color-stop-3, #ec4899)',
+          },
+          title: 'Audio file is currently missing on disk (retained for 24h before automatic deletion)',
+        },
+        'Missing'
+      )
+    );
+  }
+
+  children.push(h('div', { class: 'flex items-center gap-1.5 min-w-0' }, titleRowChildren));
+
+  if (showSubArtistUnderTitle) {
+    children.push(
+      h('div', { class: 'flex items-center min-w-0 leading-none -mt-0.5' }, [
+        hasSubArtistLink
+          ? h(
+              'span',
+              {
+                title: track.artist,
+                onClick: (e: any) => {
+                  e.stopPropagation();
+                  usePlayerStore.getState().navigateToArtist(track.artist);
+                },
+                class: `text-zinc-400 truncate hover:underline hover:text-indigo-400 cursor-pointer min-w-0 max-w-full leading-tight ${subSizeClass}`,
+              },
+              track.artist
+            )
+          : h(
+              'span',
+              {
+                class: `text-zinc-500 truncate leading-tight ${subSizeClass}`,
+              },
+              track.artist
+            ),
+      ])
+    );
+  }
+
+  return h(
+    'div',
+    {
+      draggable: true,
+      onDragStart: (e: any) => handleTrackDragStart(e, track),
+      onClick: (e: any) => handleCellClick(e, track),
+      onContextMenu: (e: any) => handleCellContextMenu(e, track),
+      onDblClick: (e: any) => {
+        if ((e.target as HTMLElement)?.closest('a') || (e.target as HTMLElement)?.closest('button')) return;
+        dispatchPlayTrack(track);
+      },
+      class: 'flex flex-col justify-center h-full min-w-0 pr-2 w-full select-none cursor-grab active:cursor-grabbing',
+    },
+    children
+  );
+};
+
 const createContextActionCellTemplate = (openPlaylistSubmenu: boolean) => (h: any, p: any) => {
   if (!h) return null;
   const track = (p?.model || {}) as Track;
@@ -695,222 +933,7 @@ const ColumnHeader: React.FC<any> = (props) => {
   );
 };
 
-const TrackArtCell: React.FC<any> = ({ model }) => {
-  const track = (model || {}) as Track;
-  if (!track.id || (model as any)?.__isSpacer) return null;
-  const density = usePlayerStore((s) => s.trackGridDensity);
-  const art = useTrackArt(track, { thumbnail: true, maxSize: 96 });
-
-  const artSizes: Record<string, string> = {
-    compact: 'w-6 h-6 rounded',
-    normal: 'w-10 h-10 rounded-md',
-    large: 'w-12 h-12 rounded-lg',
-    'extra-large': 'w-14 h-14 rounded-xl',
-    huge: 'w-20 h-20 rounded-xl',
-    massive: 'w-24 h-24 rounded-2xl',
-  };
-  const iconSizes: Record<string, string> = {
-    compact: 'w-3 h-3',
-    normal: 'w-4 h-4',
-    large: 'w-5 h-5',
-    'extra-large': 'w-6 h-6',
-    huge: 'w-8 h-8',
-    massive: 'w-10 h-10',
-  };
-  const sizeClass = artSizes[density] || artSizes.normal;
-  const iconClass = iconSizes[density] || iconSizes.normal;
-
-  return (
-    <div
-      draggable={Boolean(track.id)}
-      onDragStart={(e) => handleTrackDragStart(e, track)}
-      onClick={(e) => handleCellClick(e, track)}
-      onContextMenu={(e) => handleCellContextMenu(e, track)}
-      className="w-full h-full flex items-center justify-center cursor-grab active:cursor-grabbing"
-      onDoubleClick={(e) => {
-        const evt = new CustomEvent('prism-play-track', {
-          bubbles: true,
-          detail: { track },
-        });
-        e.currentTarget.dispatchEvent(evt);
-      }}
-    >
-      <div
-        className={`${sizeClass} overflow-hidden shrink-0 bg-zinc-800 border border-white/10 shadow-sm flex items-center justify-center pointer-events-none`}
-      >
-        {art ? (
-          <img src={art} alt={track.title || ''} className="w-full h-full object-cover" loading="lazy" />
-        ) : (
-          <div
-            className="w-full h-full flex items-center justify-center"
-            style={{
-              background: 'linear-gradient(135deg, color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, #18181b), color-mix(in srgb, var(--color-stop-2, #8b5cf6) 20%, #09090b))',
-              color: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 75%, white)',
-            }}
-          >
-            <Music className={iconClass} />
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
-
-const TitleCell: React.FC<any> = ({ model, value }) => {
-  const track = (model || {}) as Track;
-  const currentTrack = usePlayerStore((s) => s.currentTrack);
-  const showSubArtistUnderTitle = usePlayerStore((s) => s.showSubArtistUnderTitle);
-  const trackGridDensity = usePlayerStore((s) => s.trackGridDensity);
-  const linkedTracks = usePlayerStore((s) => s.linkedTracks);
-
-  const title = track.title || (typeof value === 'string' ? value : '');
-  if (!title || !title.trim() || (model as any)?.__isSpacer) return null;
-  const isCurrentPlaying = currentTrack?.id === track.id;
-  const isLinked = Boolean(
-    (linkedTracks[track.id] && linkedTracks[track.id].length > 0) ||
-    Object.values(linkedTracks).some((targets) => targets.includes(track.id))
-  );
-
-  const hasSubArtistLink = Boolean(
-    showSubArtistUnderTitle && track.artist && track.artist !== 'Unknown Artist'
-  );
-
-  const searchQuery = usePlayerStore((s) => s.searchQuery);
-
-  const matchedLyricSnippet = useMemo(() => {
-    if (!searchQuery || !searchQuery.trim() || !track.unsynced_lyrics) return null;
-    const q = searchQuery.trim().toLowerCase();
-    // Do not brand with lyrics match if the song title, artist, or album matches the query
-    if (track.title?.toLowerCase().includes(q)) return null;
-    if (track.artist?.toLowerCase().includes(q)) return null;
-    if (track.album?.toLowerCase().includes(q)) return null;
-
-    const lines = track.unsynced_lyrics.split(/\r?\n/);
-    for (const rawLine of lines) {
-      const clean = rawLine.replace(/\[\d+:\d+(\.\d+)?\]/g, '').trim();
-      if (clean && clean.toLowerCase().includes(q)) {
-        return clean;
-      }
-    }
-    return null;
-  }, [searchQuery, track.unsynced_lyrics, track.title, track.artist, track.album]);
-
-  return (
-    <div
-      draggable={Boolean(track.id)}
-      onDragStart={(e) => handleTrackDragStart(e, track)}
-      onClick={(e) => handleCellClick(e, track)}
-      onContextMenu={(e) => handleCellContextMenu(e, track)}
-      className="flex flex-col justify-center h-full min-w-0 pr-2 w-full select-none cursor-grab active:cursor-grabbing"
-      onDoubleClick={(e) => {
-        if ((e.target as HTMLElement)?.closest('a') || (e.target as HTMLElement)?.closest('button')) return;
-        const evt = new CustomEvent('prism-play-track', {
-          bubbles: true,
-          detail: { track },
-        });
-        e.currentTarget.dispatchEvent(evt);
-      }}
-    >
-      {matchedLyricSnippet && (
-        <span
-          className="text-[10px] text-zinc-400 font-medium tracking-tight truncate leading-tight select-none mb-0.5"
-          title={`Lyrics match: "${matchedLyricSnippet}"`}
-        >
-          Lyrics match
-        </span>
-      )}
-
-      <div className="flex items-center gap-1.5 min-w-0">
-        <span
-          title={title}
-          className={`truncate font-medium min-w-0 leading-snug pb-0.5 ${
-            trackGridDensity === 'massive'
-              ? 'text-xl'
-              : trackGridDensity === 'huge'
-              ? 'text-lg'
-              : trackGridDensity === 'extra-large'
-              ? 'text-base'
-              : 'text-sm'
-          }`}
-          style={
-            isCurrentPlaying
-              ? {
-                  color: 'var(--color-stop-1, #6366f1)',
-                  fontWeight: 700,
-                }
-              : track.missing_since
-              ? { color: '#a1a1aa' }
-              : { color: '#ffffff' }
-          }
-        >
-          {title}
-        </span>
-        {isLinked && (
-          <span
-            className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-bold border shrink-0 leading-tight gap-1"
-            style={{
-              backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
-              borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 40%, transparent)',
-              color: 'var(--color-stop-1, #6366f1)',
-            }}
-            title="Linked song pair (queues together in shuffle & transitions gaplessly)"
-          >
-            <Link2 className="w-2.5 h-2.5" />
-            <span>Linked</span>
-          </span>
-        )}
-        {track.missing_since && (
-          <span
-            className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-bold border shrink-0 leading-tight"
-            style={{
-              backgroundColor: 'color-mix(in srgb, var(--color-stop-3, #ec4899) 20%, transparent)',
-              borderColor: 'color-mix(in srgb, var(--color-stop-3, #ec4899) 40%, transparent)',
-              color: 'var(--color-stop-3, #ec4899)',
-            }}
-            title="Audio file is currently missing on disk (retained for 24h before automatic deletion)"
-          >
-            Missing
-          </span>
-        )}
-      </div>
-
-      {showSubArtistUnderTitle && (
-        <div className="flex items-center min-w-0 leading-none -mt-0.5">
-          {hasSubArtistLink ? (
-            <span
-              title={track.artist}
-              onClick={(e) => {
-                e.stopPropagation();
-                usePlayerStore.getState().navigateToArtist(track.artist);
-              }}
-              className={`text-zinc-400 truncate hover:underline hover:text-indigo-400 cursor-pointer min-w-0 max-w-full leading-tight ${
-                trackGridDensity === 'massive'
-                  ? 'text-sm'
-                  : trackGridDensity === 'huge'
-                  ? 'text-xs'
-                  : 'text-[11px]'
-              }`}
-            >
-              {track.artist}
-            </span>
-          ) : (
-            <span
-              className={`text-zinc-500 truncate leading-tight ${
-                trackGridDensity === 'massive'
-                  ? 'text-sm'
-                  : trackGridDensity === 'huge'
-                  ? 'text-xs'
-                  : 'text-[11px]'
-              }`}
-            >
-              {track.artist}
-            </span>
-          )}
-        </div>
-      )}
-    </div>
-  );
-};
+const lastScrollTopMap = new Map<string, number>();
 
 export const TrackTableView: React.FC<TrackTableViewProps> = ({
   tracks,
@@ -1410,8 +1433,8 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
 
   // Cell Template instances memoized (native Stencil VNodes avoid per-cell React Fiber roots)
   const orderCellTemplate = useMemo(() => createOrderCellTemplate(), []);
-  const artCellTemplate = useMemo(() => createReactCellTemplate(TrackArtCell), []);
-  const titleCellTemplate = useMemo(() => createReactCellTemplate(TitleCell), []);
+  const artCellTemplate = useMemo(() => createTrackArtCellTemplate(), []);
+  const titleCellTemplate = useMemo(() => createTitleCellTemplate(), []);
   const artistCellTemplate = useMemo(() => createNavLinkCellTemplate('artist'), []);
   const albumCellTemplate = useMemo(() => createNavLinkCellTemplate('album'), []);
   const dateCellTemplate = useMemo(() => createTextCellTemplate((t) => (t.year ? String(t.year) : '—'), { isMono: true }), []);
@@ -1690,17 +1713,79 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
     }
   }, [isPlaying, likedTrackIds, currentTrack?.id, trackGridDensity]);
 
+  // Save & restore RevoGrid vertical scroll offset across unmount/remount
+  const scrollCacheKey = playlistId || activeTab || 'library';
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const getScroller = (): HTMLElement | null =>
+      container.querySelector('revogr-viewport-scroll.rgVertical') ||
+      container.querySelector('revogr-viewport-scroll');
+
+    const saved = lastScrollTopMap.get(scrollCacheKey);
+    let restoreTimer: ReturnType<typeof setTimeout> | null = null;
+    if (saved && saved > 0) {
+      restoreTimer = setTimeout(() => {
+        const scroller = getScroller();
+        if (scroller) scroller.scrollTop = saved;
+      }, 30);
+    }
+
+    const handleScroll = (e: Event) => {
+      const target = e.target as HTMLElement | null;
+      if (target && typeof target.scrollTop === 'number') {
+        lastScrollTopMap.set(scrollCacheKey, target.scrollTop);
+      }
+    };
+    container.addEventListener('scroll', handleScroll, true);
+
+    return () => {
+      if (restoreTimer) clearTimeout(restoreTimer);
+      container.removeEventListener('scroll', handleScroll, true);
+      const scroller = getScroller();
+      if (scroller && scroller.scrollTop > 0) {
+        lastScrollTopMap.set(scrollCacheKey, scroller.scrollTop);
+      }
+    };
+  }, [scrollCacheKey]);
+
   // Data source for RevoGrid with current-playing row classes and bottom padding spacer rows
+  // Strips heavy unsynced_lyrics & embedded_art_base64 from cloned RevoGrid rows
   const source = useMemo(() => {
     if (sortedTracks.length === 0) return [];
-    const baseSource = sortedTracks.map((track, idx) => ({
-      ...track,
-      order: originalIndexMap.get(track.id) ?? (idx + 1),
-      rowIndex: idx,
-      rowClass: `group/row select-none ${currentTrack?.id === track.id ? 'is-current-playing' : ''} ${
-        selectedTrackIds.includes(track.id) ? 'is-selected-row' : ''
-      }`,
-    }));
+    const selectedSet = new Set(selectedTrackIds);
+    const trimmedQ = searchQuery?.trim().toLowerCase() || '';
+
+    const baseSource = sortedTracks.map((track, idx) => {
+      const { unsynced_lyrics, embedded_art_base64: _omitArt, ...slimTrack } = track;
+      let matchedLyricSnippet: string | null = null;
+      if (
+        trimmedQ &&
+        unsynced_lyrics &&
+        !track.title?.toLowerCase().includes(trimmedQ) &&
+        !track.artist?.toLowerCase().includes(trimmedQ) &&
+        !track.album?.toLowerCase().includes(trimmedQ)
+      ) {
+        const lines = unsynced_lyrics.split(/\r?\n/);
+        for (let i = 0; i < lines.length; i++) {
+          const clean = lines[i].replace(/\[\d+:\d+(\.\d+)?\]/g, '').trim();
+          if (clean && clean.toLowerCase().includes(trimmedQ)) {
+            matchedLyricSnippet = clean;
+            break;
+          }
+        }
+      }
+      return {
+        ...slimTrack,
+        __matchedLyricSnippet: matchedLyricSnippet,
+        order: originalIndexMap.get(track.id) ?? (idx + 1),
+        rowIndex: idx,
+        rowClass: `group/row select-none ${currentTrack?.id === track.id ? 'is-current-playing' : ''} ${
+          selectedSet.has(track.id) ? 'is-selected-row' : ''
+        }`,
+      };
+    });
 
     if (autoHeight) {
       return baseSource;
@@ -1738,7 +1823,7 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
     ];
 
     return [...baseSource, ...spacerRows];
-  }, [sortedTracks, originalIndexMap, tracks.length, currentTrack?.id, selectedTrackIds, autoHeight]);
+  }, [sortedTracks, originalIndexMap, tracks.length, currentTrack?.id, selectedTrackIds, autoHeight, searchQuery]);
 
   // Handle column resizing with strict "brick wall" right boundary constraint
   const onAfterColumnResize = useCallback(

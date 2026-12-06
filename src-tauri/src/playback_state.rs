@@ -36,6 +36,7 @@ pub fn init_connection(conn: &Connection) -> Result<(), rusqlite::Error> {
     conn.execute_batch(
         "PRAGMA journal_mode=WAL;
          PRAGMA synchronous=NORMAL;
+         PRAGMA wal_checkpoint(TRUNCATE);
          CREATE TABLE IF NOT EXISTS playback_meta (
              id INTEGER PRIMARY KEY CHECK (id = 1),
              current_track_id TEXT,

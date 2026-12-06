@@ -1,28 +1,110 @@
 import { useState, useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Track } from '../types/player';
+import { subscribeAppVisibility } from './windowVisibility';
 
 export interface UseTrackArtOptions {
   thumbnail?: boolean;
   maxSize?: number;
 }
 
-const MAX_FULL_ART_CACHE = 32;
-const MAX_THUMB_CACHE = 4000;
+const MAX_FULL_ART_CACHE = 4;
+const MAX_THUMB_CACHE = 500;
 
 const fullArtCache = new Map<string, string>();
 const thumbnailCache = new Map<string, string>();
 const thumbPromiseCache = new Map<string, Promise<string>>();
 const pendingRequests = new Map<string, Promise<string | null>>();
 
-function setFullArt(path: string, art: string) {
-  if (fullArtCache.has(path)) {
-    fullArtCache.delete(path);
-  } else if (fullArtCache.size >= MAX_FULL_ART_CACHE) {
-    const oldestKey = fullArtCache.keys().next().value;
-    if (oldestKey) fullArtCache.delete(oldestKey);
+function revokeIfBlobUrl(url: string | undefined) {
+  if (url && url.startsWith('blob:') && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {}
   }
-  fullArtCache.set(path, art);
+}
+
+function dataUrlToBlobUrl(dataUrl: string): string {
+  if (
+    !dataUrl.startsWith('data:') ||
+    typeof URL === 'undefined' ||
+    typeof URL.createObjectURL !== 'function' ||
+    typeof Blob === 'undefined'
+  ) {
+    return dataUrl;
+  }
+  try {
+    const commaIdx = dataUrl.indexOf(',');
+    if (commaIdx === -1) return dataUrl;
+    const header = dataUrl.slice(5, commaIdx);
+    const mime = header.split(';')[0] || 'image/jpeg';
+    const b64 = dataUrl.slice(commaIdx + 1);
+    const binStr = atob(b64);
+    const bytes = new Uint8Array(binStr.length);
+    for (let i = 0; i < binStr.length; i++) {
+      bytes[i] = binStr.charCodeAt(i);
+    }
+    return URL.createObjectURL(new Blob([bytes], { type: mime }));
+  } catch {
+    return dataUrl;
+  }
+}
+
+function setFullArt(path: string, art: string): string {
+  const existing = fullArtCache.get(path);
+  if (existing) {
+    fullArtCache.delete(path);
+    fullArtCache.set(path, existing);
+    return existing;
+  }
+  if (fullArtCache.size >= MAX_FULL_ART_CACHE) {
+    const oldestKey = fullArtCache.keys().next().value;
+    if (oldestKey) {
+      revokeIfBlobUrl(fullArtCache.get(oldestKey));
+      fullArtCache.delete(oldestKey);
+    }
+  }
+  const stored = dataUrlToBlobUrl(art);
+  fullArtCache.set(path, stored);
+  return stored;
+}
+
+if (typeof window !== 'undefined') {
+  subscribeAppVisibility((hidden) => {
+    if (hidden) {
+      thumbnailCache.clear();
+    }
+  });
+}
+
+export function getCachedTrackThumb(path: string, maxSize = 96): string | null {
+  if (!path) return null;
+  return thumbnailCache.get(`${path}_thumb_${maxSize}`) ?? null;
+}
+
+export async function loadTrackThumb(path: string, maxSize = 96): Promise<string | null> {
+  if (!path) return null;
+  const thumbKey = `${path}_thumb_${maxSize}`;
+  const cached = thumbnailCache.get(thumbKey);
+  if (cached) return cached;
+
+  if (typeof window === 'undefined' || !window.__TAURI_INTERNALS__) return null;
+  let req = pendingRequests.get(thumbKey);
+  if (!req) {
+    req = invoke<string | null>('get_track_art', { path, maxSize });
+    pendingRequests.set(thumbKey, req);
+  }
+  try {
+    const art = await req;
+    pendingRequests.delete(thumbKey);
+    if (art) {
+      setThumbnail(thumbKey, art);
+    }
+    return art;
+  } catch {
+    pendingRequests.delete(thumbKey);
+    return null;
+  }
 }
 
 function setThumbnail(key: string, thumb: string) {
@@ -37,6 +119,7 @@ function setThumbnail(key: string, thumb: string) {
 
 export function invalidateTrackArtCache(path?: string) {
   if (path) {
+    revokeIfBlobUrl(fullArtCache.get(path));
     fullArtCache.delete(path);
     pendingRequests.delete(path);
     for (const k of Array.from(thumbnailCache.keys())) {
@@ -45,6 +128,9 @@ export function invalidateTrackArtCache(path?: string) {
       }
     }
   } else {
+    for (const url of fullArtCache.values()) {
+      revokeIfBlobUrl(url);
+    }
     fullArtCache.clear();
     thumbnailCache.clear();
     thumbPromiseCache.clear();
@@ -143,8 +229,8 @@ export function useTrackArt(
 
     if (!isThumbnail) {
       if (track.embedded_art_base64) {
-        setArt(track.embedded_art_base64);
-        setFullArt(track.path, track.embedded_art_base64);
+        const stored = setFullArt(track.path, track.embedded_art_base64);
+        setArt(stored);
         return;
       }
       if (fullArtCache.has(track.path)) {
@@ -190,10 +276,11 @@ export function useTrackArt(
           }
           if (isThumbnail) {
             setThumbnail(thumbKey, fetchedArt);
+            setArt(fetchedArt);
           } else {
-            setFullArt(track.path, fetchedArt);
+            const stored = setFullArt(track.path, fetchedArt);
+            setArt(stored);
           }
-          setArt(fetchedArt);
         })
         .catch(() => {
           pendingRequests.delete(requestKey);

@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useTrackArt } from '../utils/useTrackArt';
 import { fetchLrclibLyrics } from '../utils/lrclibFetcher';
 import { parseRichLyrics, ParsedLyricLine, hasExplicitWordSync } from '../utils/lyricsParser';
-import { detectLyricsScript, enrichLineWithRomanization, getSharedRomanizer } from '../utils/japaneseRomanizer';
+import { enrichLyricsWithCache } from '../utils/japaneseRomanizer';
 import { ensureLyricsFontsLoaded } from '../utils/lyricsFonts';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -513,18 +513,17 @@ export const LyricsView: React.FC = () => {
     const processRomanization = async () => {
       let processed = formatted;
 
-      try {
-        const allContents = processed.map((l) => l.content);
-        const [trackScript, romanizer] = await Promise.all([
-          detectLyricsScript(allContents),
-          getSharedRomanizer(),
-        ]);
-
-        processed = await Promise.all(
-          processed.map((line) => enrichLineWithRomanization(line, trackScript, romanizer))
-        );
-      } catch (e) {
-        console.warn('Romanization enrichment failed:', e);
+      if (isRomanizationEnabled) {
+        try {
+          processed = await enrichLyricsWithCache(
+            currentTrack?.id || currentTrack?.path || 'unknown',
+            rawLrc,
+            formatted,
+            inferWordSyncedLyrics
+          );
+        } catch (e) {
+          console.warn('Romanization enrichment failed:', e);
+        }
       }
 
       if (!isCancelled) {
@@ -537,7 +536,7 @@ export const LyricsView: React.FC = () => {
     return () => {
       isCancelled = true;
     };
-  }, [rawLrc, inferWordSyncedLyrics]);
+  }, [rawLrc, inferWordSyncedLyrics, isRomanizationEnabled, currentTrack?.id, currentTrack?.path]);
 
   const isProgrammaticScrollRef = useRef(false);
   const userInteractingRef = useRef(false);

@@ -23,6 +23,13 @@ pub extern "C" fn __cxa_pure_virtual() {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "windows")]
+    if std::env::var_os("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_none() {
+        std::env::set_var(
+            "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+            "--js-flags=--optimize-for-size",
+        );
+    }
     // Limit Rayon's global thread pool to leave at least 1-2 CPU cores free
     // for the OS and the frontend WebView, preventing system UI stutter.
     let total_cores = std::thread::available_parallelism()
@@ -158,6 +165,21 @@ pub fn run() {
                             let prev = main_minimized_state.swap(minimized, std::sync::atomic::Ordering::Relaxed);
                             if prev != minimized {
                                 let _ = window.emit("window-minimized-changed", minimized);
+                                if minimized {
+                                    if let Some(db_state) = window.try_state::<playback_state::PlaybackStateDb>() {
+                                        if let Ok(guard) = db_state.db.lock() {
+                                            if let Some(ref conn) = *guard {
+                                                let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+                                            }
+                                        }
+                                    }
+                                    #[cfg(target_os = "windows")]
+                                    unsafe {
+                                        use windows::Win32::System::ProcessStatus::K32EmptyWorkingSet;
+                                        use windows::Win32::System::Threading::GetCurrentProcess;
+                                        let _ = K32EmptyWorkingSet(GetCurrentProcess());
+                                    }
+                                }
                             }
                         }
                     }
@@ -185,6 +207,11 @@ pub fn run() {
             commands::clear_art_cache,
             commands::get_track_lyrics,
             commands::embed_lyrics,
+            commands::get_cached_romanized_lyrics,
+            commands::save_cached_romanized_lyrics,
+            commands::get_cached_album_palette,
+            commands::save_cached_album_palette,
+            commands::search_tracks_by_lyrics,
             commands::play_audio,
             commands::set_next_track,
             commands::pause_audio,

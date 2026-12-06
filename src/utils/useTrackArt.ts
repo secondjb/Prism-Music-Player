@@ -158,20 +158,10 @@ export function useTrackArt(
 
     let isMounted = true;
 
-    const processArt = async (rawArt: string) => {
-      setFullArt(track.path, rawArt);
-      if (isThumbnail) {
-        const thumb = await createThumbnail(rawArt, maxSize);
-        setThumbnail(thumbKey, thumb);
-        if (isMounted) setArt(thumb);
-      } else {
-        if (isMounted) setArt(rawArt);
-      }
-    };
+    const requestKey = isThumbnail ? thumbKey : track.path;
 
-    if (isThumbnail && (track.embedded_art_base64 || fullArtCache.has(track.path))) {
-      const source = track.embedded_art_base64 || fullArtCache.get(track.path)!;
-      createThumbnail(source, maxSize).then((thumb) => {
+    if (isThumbnail && track.embedded_art_base64) {
+      createThumbnail(track.embedded_art_base64, maxSize).then((thumb) => {
         setThumbnail(thumbKey, thumb);
         if (isMounted) setArt(thumb);
       });
@@ -181,24 +171,32 @@ export function useTrackArt(
     }
 
     if (window.__TAURI_INTERNALS__) {
-      let req = pendingRequests.get(track.path);
+      let req = pendingRequests.get(requestKey);
       if (!req) {
-        req = invoke<string | null>('get_track_art', { path: track.path });
-        pendingRequests.set(track.path, req);
+        req = invoke<string | null>('get_track_art', {
+          path: track.path,
+          maxSize: isThumbnail ? (maxSize ?? 128) : null,
+        });
+        pendingRequests.set(requestKey, req);
       }
 
       req
-        .then(async (fetchedArt) => {
-          pendingRequests.delete(track.path);
+        .then((fetchedArt) => {
+          pendingRequests.delete(requestKey);
           if (!isMounted) return;
           if (!fetchedArt) {
             setArt(null);
             return;
           }
-          await processArt(fetchedArt);
+          if (isThumbnail) {
+            setThumbnail(thumbKey, fetchedArt);
+          } else {
+            setFullArt(track.path, fetchedArt);
+          }
+          setArt(fetchedArt);
         })
         .catch(() => {
-          pendingRequests.delete(track.path);
+          pendingRequests.delete(requestKey);
           if (isMounted) setArt(null);
         });
     }

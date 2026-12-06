@@ -1,6 +1,7 @@
 pub mod audio;
 pub mod audio_analysis;
 pub mod commands;
+pub mod library_db;
 pub mod loudness;
 pub mod metadata;
 pub mod playback_state;

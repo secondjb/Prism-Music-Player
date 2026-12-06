@@ -1,14 +1,31 @@
-import KuroshiroPkg from '@sglkc/kuroshiro';
-import KuromojiAnalyzerPkg from '@sglkc/kuroshiro-analyzer-kuromoji';
-import { transliterate } from 'transliteration';
-import { detectScript } from 'lyric-romanizer';
 import { LyricSyllable, ParsedLyricLine } from './lyricsParser';
-
-const Kuroshiro = (KuroshiroPkg as any).default || KuroshiroPkg;
-const KuromojiAnalyzer = (KuromojiAnalyzerPkg as any).default || KuromojiAnalyzerPkg;
 
 let kuroshiroInstance: any = null;
 let kuroshiroPromise: Promise<any> | null = null;
+let sharedRomanizerPromise: Promise<any> | null = null;
+let transliterateFn: ((text: string) => string) | null = null;
+
+async function getTransliterate(): Promise<(text: string) => string> {
+  if (!transliterateFn) {
+    const mod = await import('transliteration');
+    transliterateFn = mod.transliterate;
+  }
+  return transliterateFn;
+}
+
+export async function getSharedRomanizer(japaneseDictPath: string = '/dict'): Promise<any> {
+  if (!sharedRomanizerPromise) {
+    sharedRomanizerPromise = import('lyric-romanizer').then((mod) =>
+      mod.createRomanizer({ japaneseDictPath })
+    );
+  }
+  return sharedRomanizerPromise;
+}
+
+export async function detectLyricsScript(lines: string[]): Promise<string> {
+  const mod = await import('lyric-romanizer');
+  return mod.detectScript(lines);
+}
 
 export const KANJI_REGEX = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
 export const KANA_REGEX = /[\u3040-\u30ff]/;
@@ -24,6 +41,12 @@ export async function getKuroshiro(dictPath: string = '/dict'): Promise<any> {
   if (kuroshiroInstance) return kuroshiroInstance;
   if (!kuroshiroPromise) {
     kuroshiroPromise = (async () => {
+      const [KuroshiroMod, KuromojiMod] = await Promise.all([
+        import('@sglkc/kuroshiro'),
+        import('@sglkc/kuroshiro-analyzer-kuromoji'),
+      ]);
+      const Kuroshiro = (KuroshiroMod as any).default || KuroshiroMod;
+      const KuromojiAnalyzer = (KuromojiMod as any).default || KuromojiMod;
       const k = new Kuroshiro();
       const a = new KuromojiAnalyzer({ dictPath });
       await k.init(a);
@@ -89,7 +112,7 @@ export async function romanizeJapaneseLine(
   }
 
   try {
-    const k = await getKuroshiro(dictPath);
+    const [k, transliterate] = await Promise.all([getKuroshiro(dictPath), getTransliterate()]);
 
     // Full line furigana gives contextual readings for all kanji compounds and verbs
     const furi = await k.convert(normContent, { to: 'hiragana', mode: 'furigana' });
@@ -157,6 +180,7 @@ export async function romanizeJapaneseLine(
     };
   } catch (err) {
     console.warn('Japanese romanization error, falling back to transliterate:', err);
+    const transliterate = await getTransliterate();
     let fallbackRom = transliterate(normContent);
     const fallbackSyllables = syllables.map((syl) => ({
       ...syl,
@@ -178,14 +202,18 @@ export async function romanizeJapaneseLine(
 export async function enrichLineWithRomanization(
   line: ParsedLyricLine,
   trackScript: string,
-  romanizer: any
+  romanizer?: any
 ): Promise<ParsedLyricLine> {
   const normContent = normalizeLyricsText(line.content);
   if (!normContent.trim()) {
     return line;
   }
 
-  const lineScript = detectScript([normContent]);
+  const [lineScript, activeRomanizer, transliterate] = await Promise.all([
+    detectLyricsScript([normContent]),
+    romanizer ? Promise.resolve(romanizer) : getSharedRomanizer(),
+    getTransliterate(),
+  ]);
   const hasKana = KANA_REGEX.test(normContent);
   const hasKanji = KANJI_REGEX.test(normContent);
   const hasHangul = HANGUL_REGEX.test(normContent);
@@ -220,7 +248,7 @@ export async function enrichLineWithRomanization(
       : undefined;
 
   try {
-    let rom = await romanizer.romanizeLine(normContent, romOptions);
+    let rom = await activeRomanizer.romanizeLine(normContent, romOptions);
     if (KANJI_REGEX.test(rom)) {
       rom = transliterate(rom);
     }
@@ -231,7 +259,7 @@ export async function enrichLineWithRomanization(
             line.syllables.map(async (syl) => {
               const sylNorm = normalizeLyricsText(syl.text);
               try {
-                let r = await romanizer.romanizeLine(sylNorm, romOptions);
+                let r = await activeRomanizer.romanizeLine(sylNorm, romOptions);
                 if (KANJI_REGEX.test(r)) {
                   r = transliterate(r);
                 }

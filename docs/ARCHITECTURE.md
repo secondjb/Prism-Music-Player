@@ -149,9 +149,9 @@ const { volume, setVolume } = usePlayerStore(
 Prism utilizes `@revolist/react-datagrid` (RevoGrid) backed by Stencil web components for buttery smooth 60fps scrolling over 50,000+ tracks.
 
 ### 4.1 Stencil / React Cell Templates
-- Cell contents (like Play button, Favorite Heart, Duration, and Track Title) use `createReactCellTemplate`.
-- To avoid memory leaks, each cell mounts an isolated `createRoot(el)` keyed by `${colProp}-${trackId}`, tracked in `mountedCellRoots` and unmounted asynchronously once detached (`!el.isConnected`) or when `TrackTableView` unmounts.
-- Native Stencil cells are used for simple text/metadata properties to minimize React root overhead.
+- Cell contents (like Track Art, Title, and Column Headers) use `createReactCellTemplate`.
+- To avoid memory leaks, each React cell mounts an isolated `createRoot(el)` keyed by `${colProp}-${trackId}`, tracked in `mountedCellRoots` and unmounted asynchronously once detached (`!el.isConnected`) or when `TrackTableView` unmounts.
+- Native Stencil `h(...)` VNode templates are used for `order`, `artist`, `album`, `date`, `genre`, `duration`, `bitrate`, `sampleRate`, `bitDepth`, `favorite`, `playNext`, `addToQueue`, `addToPlaylist`, and `actions` columns to eliminate ~150–200 per-cell React Fiber roots during scrolling.
 
 ### 4.2 Grid Sorting & Smooth Data Updates
 - **Headless React Sorting**: To resolve conflicts between RevoGrid's internal sorting state and React's `usePlayerStore` state, we use an industry-standard "dumb grid" pattern. RevoGrid's built-in sorting (`sortable: true`) is completely disabled.
@@ -161,8 +161,8 @@ Prism utilizes `@revolist/react-datagrid` (RevoGrid) backed by Stencil web compo
 
 ### 4.3 Album Art & Thumbnail High-Performance Pipeline
 - **Strict Per-Track Keying**: To prevent cross-track artwork pollution across tracks sharing flat directories or unknown albums, artwork and thumbnails are keyed strictly by each audio file's canonical `track.path`.
-- **Rust In-Memory Caching**: `extract_track_art` in `src-tauri/src/metadata.rs` caches extracted base64 artwork by file path in a bounded `BoundedArtCache` (`MAX_ART_CACHE_ENTRIES = 256` with FIFO eviction), eliminating repeated disk I/O without unbounded memory growth.
-- **Frontend Canvas Thumbnail Memoization**: In-memory `thumbnailCache` and `thumbPromiseCache` store downscaled thumbnails and prevent redundant HTML Canvas operations across component re-renders.
+- **Rust In-Memory Tiered Caching & Thumbnail Generation**: `extract_track_art(path, max_size)` in `src-tauri/src/metadata.rs` downscales grid/table/ambient thumbnails (`max_size = Some(...)`) in Rust via the `image` crate to compact JPEG data URLs cached in `THUMB_ART_CACHE` (`MAX_THUMB_ART_CACHE_ENTRIES = 1024`), while `max_size = None` preserves full-resolution original artwork for `LyricsView`, `LyricsPopoutView`, and detail headers in `FULL_ART_CACHE` (`MAX_FULL_ART_CACHE_ENTRIES = 32`).
+- **Frontend Thumbnail Memoization & Shared Observer**: `useTrackArt` requests Rust-sized thumbnails for grids/tables and full-res art for large surfaces; `sharedIntersectionObserver.ts` shares a single `IntersectionObserver` across `AlbumCard` and `ArtistCard`.
 
 ---
 
@@ -225,7 +225,7 @@ Prism utilizes `@revolist/react-datagrid` (RevoGrid) backed by Stencil web compo
 
 ### 6.1 Chunked Library Loading (`src-tauri/src/commands/library.rs`)
 - Scanning 100,000 files in a single IPC call will exceed IPC payload limits and freeze the webview.
-- Files are scanned recursively with Rayon parallel iterators, cached to `library.json`, and streamed back to the frontend in chunks of 500 tracks (`load_library_chunk`).
+- Files are scanned recursively with Rayon parallel iterators, persisted in `library.db` (SQLite WAL mode via `src-tauri/src/library_db.rs`, with automatic one-time migration from legacy `library.json`), and streamed back to the frontend in chunks (`load_library_chunk`). Single-track lyric embeds and ReplayGain updates mutate individual SQLite rows without rewriting the entire library.
 
 ### 6.2 Metadata Reading & Embedding (`src-tauri/src/metadata.rs`)
 - Extracted tags: Title, Artist, Album, Year, Date, Genre, Track Number, Bit Depth, Sample Rate, Bitrate, Channels, Embedded Art Base64, and Unsynced Lyrics.

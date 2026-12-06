@@ -45,7 +45,8 @@ fn parse_replay_gain_peak(peak_str: &str) -> Option<f32> {
     clean.trim().parse::<f32>().ok()
 }
 
-const MAX_ART_CACHE_ENTRIES: usize = 256;
+const MAX_FULL_ART_CACHE_ENTRIES: usize = 32;
+const MAX_THUMB_ART_CACHE_ENTRIES: usize = 1024;
 
 struct BoundedArtCache {
     map: std::collections::HashMap<String, Option<String>>,
@@ -84,20 +85,28 @@ impl BoundedArtCache {
     }
 }
 
-static ART_CACHE: std::sync::OnceLock<parking_lot::Mutex<BoundedArtCache>> = std::sync::OnceLock::new();
+static FULL_ART_CACHE: std::sync::OnceLock<parking_lot::Mutex<BoundedArtCache>> = std::sync::OnceLock::new();
+static THUMB_ART_CACHE: std::sync::OnceLock<parking_lot::Mutex<BoundedArtCache>> = std::sync::OnceLock::new();
 
-fn get_art_cache() -> &'static parking_lot::Mutex<BoundedArtCache> {
-    ART_CACHE.get_or_init(|| parking_lot::Mutex::new(BoundedArtCache::new(MAX_ART_CACHE_ENTRIES)))
+fn get_full_art_cache() -> &'static parking_lot::Mutex<BoundedArtCache> {
+    FULL_ART_CACHE.get_or_init(|| parking_lot::Mutex::new(BoundedArtCache::new(MAX_FULL_ART_CACHE_ENTRIES)))
+}
+
+fn get_thumb_art_cache() -> &'static parking_lot::Mutex<BoundedArtCache> {
+    THUMB_ART_CACHE.get_or_init(|| parking_lot::Mutex::new(BoundedArtCache::new(MAX_THUMB_ART_CACHE_ENTRIES)))
 }
 
 pub fn clear_art_cache() {
-    let cache = get_art_cache();
-    cache.lock().clear();
+    get_full_art_cache().lock().clear();
+    get_thumb_art_cache().lock().clear();
 }
 
 #[cfg(test)]
 mod art_cache_tests {
-    use super::BoundedArtCache;
+    use super::{encode_art_data_url, BoundedArtCache};
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    use image::{ImageBuffer, ImageFormat, Rgba};
+    use std::io::Cursor;
 
     #[test]
     fn test_art_cache_eviction() {
@@ -109,19 +118,70 @@ mod art_cache_tests {
         assert!(cache.get("a").is_none());
         assert_eq!(cache.get("d"), Some(&Some("4".to_string())));
     }
+
+    fn make_synthetic_png(width: u32, height: u32) -> Vec<u8> {
+        let img: ImageBuffer<Rgba<u8>, Vec<u8>> =
+            ImageBuffer::from_pixel(width, height, Rgba([120, 80, 220, 255]));
+        let mut bytes = Vec::new();
+        img.write_to(&mut Cursor::new(&mut bytes), ImageFormat::Png)
+            .unwrap();
+        bytes
+    }
+
+    #[test]
+    fn test_encode_art_data_url_downscales_large_png_to_jpeg() {
+        let png_bytes = make_synthetic_png(512, 512);
+        let data_url = encode_art_data_url(&png_bytes, "image/png", Some(128)).unwrap();
+        assert!(data_url.starts_with("data:image/jpeg;base64,"));
+        let b64 = data_url.strip_prefix("data:image/jpeg;base64,").unwrap();
+        let decoded_bytes = STANDARD.decode(b64).unwrap();
+        let decoded_img = image::load_from_memory(&decoded_bytes).unwrap();
+        assert!(decoded_img.width() <= 128 && decoded_img.height() <= 128);
+    }
+
+    #[test]
+    fn test_encode_art_data_url_preserves_full_quality_when_none() {
+        let png_bytes = make_synthetic_png(512, 512);
+        let data_url = encode_art_data_url(&png_bytes, "image/png", None).unwrap();
+        assert!(data_url.starts_with("data:image/png;base64,"));
+        let b64 = data_url.strip_prefix("data:image/png;base64,").unwrap();
+        let decoded_bytes = STANDARD.decode(b64).unwrap();
+        let decoded_img = image::load_from_memory(&decoded_bytes).unwrap();
+        assert_eq!((decoded_img.width(), decoded_img.height()), (512, 512));
+    }
 }
 
-pub fn extract_track_art(path_str: &str) -> Option<String> {
-    let cache = get_art_cache();
-    {
-        let guard = cache.lock();
-        if let Some(cached) = guard.get(path_str) {
-            return cached.clone();
+fn encode_art_data_url(bytes: &[u8], mime: &str, max_size: Option<u32>) -> Option<String> {
+    if let Some(dim) = max_size.filter(|&d| d > 0) {
+        if let Ok(img) = image::load_from_memory(bytes) {
+            if img.width() <= dim && img.height() <= dim && bytes.len() <= 32 * 1024 {
+                let encoded = STANDARD.encode(bytes);
+                return Some(format!("data:{};base64,{}", mime, encoded));
+            }
+            let resized = if img.width() > dim || img.height() > dim {
+                img.resize(dim, dim, image::imageops::FilterType::Triangle)
+            } else {
+                img
+            };
+            let rgb = resized.to_rgb8();
+            let mut jpeg_buf = Vec::with_capacity(8192);
+            let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg_buf, 82);
+            if encoder
+                .encode(rgb.as_raw(), rgb.width(), rgb.height(), image::ExtendedColorType::Rgb8)
+                .is_ok()
+            {
+                let encoded = STANDARD.encode(&jpeg_buf);
+                return Some(format!("data:image/jpeg;base64,{}", encoded));
+            }
         }
     }
 
+    let encoded = STANDARD.encode(bytes);
+    Some(format!("data:{};base64,{}", mime, encoded))
+}
+
+fn extract_raw_track_art_bytes(path_str: &str) -> Option<(Vec<u8>, String)> {
     let path = Path::new(path_str);
-    let mut found_art = None;
 
     let is_flac = path
         .extension()
@@ -137,15 +197,13 @@ pub fn extract_track_art(path_str: &str) -> Option<String> {
                 } else {
                     pic.mime_type.clone()
                 };
-                let encoded = STANDARD.encode(&pic.data);
-                found_art = Some(format!("data:{};base64,{}", mime, encoded));
-                break;
+                return Some((pic.data.clone(), mime));
             }
         }
     }
 
     // Secondary: Read embedded artwork from MP3, M4A, AAC, OGG, etc. via lofty
-    if found_art.is_none() {
+    {
         use lofty::file::TaggedFileExt;
         use lofty::probe::Probe;
         if let Ok(tagged_file) = Probe::open(path).and_then(|p| p.read()) {
@@ -158,50 +216,73 @@ pub fn extract_track_art(path_str: &str) -> Option<String> {
                         Some(lofty::picture::MimeType::Gif) => "image/gif".to_string(),
                         _ => "image/jpeg".to_string(),
                     };
-                    let encoded = STANDARD.encode(pic.data());
-                    found_art = Some(format!("data:{};base64,{}", mime, encoded));
-                    break;
+                    return Some((pic.data().to_vec(), mime));
                 }
             }
         }
     }
 
     // Fallback: Check folder for cover image only if the file itself has no embedded art
-    if found_art.is_none() {
-        if let Some(parent) = path.parent() {
-            for name in &[
-                "cover.jpg",
-                "cover.png",
-                "folder.jpg",
-                "folder.png",
-                "album.jpg",
-                "album.png",
-                "Cover.jpg",
-                "Folder.jpg",
-                "Album.jpg",
-                "art.jpg",
-                "art.png",
-            ] {
-                let img_path = parent.join(name);
-                if img_path.exists() {
-                    if let Ok(bytes) = std::fs::read(&img_path) {
-                        let mime = if name.to_lowercase().ends_with(".png") {
-                            "image/png"
-                        } else {
-                            "image/jpeg"
-                        };
-                        let encoded = STANDARD.encode(&bytes);
-                        found_art = Some(format!("data:{};base64,{}", mime, encoded));
-                        break;
-                    }
+    if let Some(parent) = path.parent() {
+        for name in &[
+            "cover.jpg",
+            "cover.png",
+            "folder.jpg",
+            "folder.png",
+            "album.jpg",
+            "album.png",
+            "Cover.jpg",
+            "Folder.jpg",
+            "Album.jpg",
+            "art.jpg",
+            "art.png",
+        ] {
+            let img_path = parent.join(name);
+            if img_path.exists() {
+                if let Ok(bytes) = std::fs::read(&img_path) {
+                    let mime = if name.to_lowercase().ends_with(".png") {
+                        "image/png".to_string()
+                    } else {
+                        "image/jpeg".to_string()
+                    };
+                    return Some((bytes, mime));
                 }
             }
         }
     }
 
-    let mut guard = cache.lock();
-    guard.insert(path_str.to_string(), found_art.clone());
-    found_art
+    None
+}
+
+pub fn extract_track_art(path_str: &str, max_size: Option<u32>) -> Option<String> {
+    if let Some(dim) = max_size.filter(|&d| d > 0) {
+        let thumb_key = format!("{}#{}", path_str, dim);
+        {
+            let guard = get_thumb_art_cache().lock();
+            if let Some(cached) = guard.get(&thumb_key) {
+                return cached.clone();
+            }
+        }
+
+        let found = extract_raw_track_art_bytes(path_str)
+            .and_then(|(bytes, mime)| encode_art_data_url(&bytes, &mime, Some(dim)));
+        get_thumb_art_cache().lock().insert(thumb_key, found.clone());
+        return found;
+    }
+
+    {
+        let guard = get_full_art_cache().lock();
+        if let Some(cached) = guard.get(path_str) {
+            return cached.clone();
+        }
+    }
+
+    let found = extract_raw_track_art_bytes(path_str)
+        .and_then(|(bytes, mime)| encode_art_data_url(&bytes, &mime, None));
+    get_full_art_cache()
+        .lock()
+        .insert(path_str.to_string(), found.clone());
+    found
 }
 
 /// On-demand lyrics extraction from a FLAC file.
@@ -1198,32 +1279,11 @@ pub fn purge_missing_from_library(app_data_path: &Path) -> Result<RefreshLibrary
 }
 
 pub fn save_library_to_disk(app_data_path: &Path, tracks: &[TrackMetadata]) -> Result<(), String> {
-    std::fs::create_dir_all(app_data_path).map_err(|e| e.to_string())?;
-    let file_path = app_data_path.join("library.json");
-
-    // Strip heavy artwork from library.json to ensure disk file is tiny (<1MB)
-    let lightweight_tracks: Vec<TrackMetadata> = tracks
-        .iter()
-        .map(|t| {
-            let mut clone = t.clone();
-            clone.embedded_art_base64 = None;
-            clone
-        })
-        .collect();
-
-    let json = serde_json::to_string(&lightweight_tracks).map_err(|e| e.to_string())?;
-    std::fs::write(file_path, json).map_err(|e| e.to_string())?;
-    Ok(())
+    crate::library_db::save_all_tracks(app_data_path, tracks)
 }
 
 pub fn load_library_from_disk(app_data_path: &Path) -> Result<Vec<TrackMetadata>, String> {
-    let file_path = app_data_path.join("library.json");
-    if !file_path.exists() {
-        return Ok(Vec::new());
-    }
-    let json = std::fs::read_to_string(file_path).map_err(|e| e.to_string())?;
-    let tracks: Vec<TrackMetadata> = serde_json::from_str(&json).map_err(|e| e.to_string())?;
-    Ok(tracks)
+    crate::library_db::load_all_tracks(app_data_path)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1240,39 +1300,7 @@ pub fn load_library_chunk_from_disk(
     chunk_index: usize,
     chunk_size: usize,
 ) -> Result<LibraryChunkResponse, String> {
-    let all_tracks = load_library_from_disk(app_data_path)?;
-    let total_tracks = all_tracks.len();
-
-    if total_tracks == 0 {
-        return Ok(LibraryChunkResponse {
-            tracks: Vec::new(),
-            chunk_index: 0,
-            total_chunks: 0,
-            total_tracks: 0,
-            is_last: true,
-        });
-    }
-
-    let effective_chunk_size = chunk_size.max(1);
-    let total_chunks = (total_tracks + effective_chunk_size - 1) / effective_chunk_size;
-
-    let start = (chunk_index * effective_chunk_size).min(total_tracks);
-    let end = ((chunk_index + 1) * effective_chunk_size).min(total_tracks);
-
-    let chunk_tracks = if start < end {
-        all_tracks[start..end].to_vec()
-    } else {
-        Vec::new()
-    };
-    let is_last = chunk_index + 1 >= total_chunks;
-
-    Ok(LibraryChunkResponse {
-        tracks: chunk_tracks,
-        chunk_index,
-        total_chunks,
-        total_tracks,
-        is_last,
-    })
+    crate::library_db::load_tracks_chunk(app_data_path, chunk_index, chunk_size)
 }
 
 
@@ -1280,35 +1308,7 @@ pub fn update_replaygain_in_library(
     app_data_path: &Path,
     results: &[crate::loudness::TrackLoudnessResult],
 ) -> Result<(), String> {
-    if results.is_empty() {
-        return Ok(());
-    }
-    let mut tracks = load_library_from_disk(app_data_path).unwrap_or_default();
-    if tracks.is_empty() {
-        return Ok(());
-    }
-
-    use std::collections::HashMap;
-    let mut map: HashMap<String, (Option<f32>, Option<f32>)> = HashMap::new();
-    for r in results {
-        if r.replay_gain_db.is_some() {
-            map.insert(r.path.clone(), (r.replay_gain_db, r.replay_gain_peak));
-        }
-    }
-
-    let mut modified = false;
-    for t in tracks.iter_mut() {
-        if let Some((gain, peak)) = map.get(&t.path) {
-            t.replay_gain_db = *gain;
-            t.replay_gain_peak = *peak;
-            modified = true;
-        }
-    }
-
-    if modified {
-        save_library_to_disk(app_data_path, &tracks)?;
-    }
-    Ok(())
+    crate::library_db::update_replaygain_batch(app_data_path, results)
 }
 
 

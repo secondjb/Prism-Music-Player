@@ -142,8 +142,8 @@ pub async fn load_library_chunk(
 
 
 #[tauri::command]
-pub async fn get_track_art(path: String) -> Option<String> {
-    tokio::task::spawn_blocking(move || extract_track_art(&path))
+pub async fn get_track_art(path: String, max_size: Option<u32>) -> Option<String> {
+    tokio::task::spawn_blocking(move || extract_track_art(&path, max_size))
         .await
         .ok()
         .flatten()
@@ -168,18 +168,7 @@ pub async fn embed_lyrics(app_handle: AppHandle, path: String, lyrics: String) -
     tokio::task::spawn_blocking(move || {
         metadata::embed_track_lyrics(&path, &lyrics)?;
         if let Some(dir) = app_data_dir {
-            if let Ok(mut tracks) = load_library_from_disk(&dir) {
-                let mut changed = false;
-                for t in tracks.iter_mut() {
-                    if t.path == path {
-                        t.unsynced_lyrics = Some(lyrics.clone());
-                        changed = true;
-                    }
-                }
-                if changed {
-                    let _ = save_library_to_disk(&dir, &tracks);
-                }
-            }
+            let _ = crate::library_db::update_track_lyrics(&dir, &path, &lyrics);
         }
         Ok(())
     })

@@ -54,7 +54,7 @@ export const PlaylistCard: React.FC<PlaylistCardProps> = ({
           ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 25%, rgba(22, 22, 28, 0.7))'
           : 'rgba(22, 22, 28, 0.5)',
         backgroundImage: 'linear-gradient(135deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.015) 100%)',
-        backdropFilter: 'blur(16px)',
+        /* GPU perf: avoid per-card backdropFilter layer */
         border: '1px solid',
         borderColor: isDragOver
           ? 'var(--color-stop-1, #6366f1)'

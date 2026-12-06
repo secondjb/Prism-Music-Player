@@ -9,9 +9,7 @@ import { Header } from './components/Header';
 import { TrackList } from './components/TrackList';
 import { BottomBar } from './components/BottomBar';
 import { BatchActionPill } from './components/BatchActionPill';
-import { LyricsView } from './components/LyricsView';
 import { QueueDrawer } from './components/QueueDrawer';
-import { CompanionPairingModal } from './components/CompanionPairingModal';
 import { ThemeProvider } from '@mui/material/styles';
 import { prismDarkTheme } from './theme/prismTheme';
 import { invoke } from '@tauri-apps/api/core';
@@ -19,6 +17,7 @@ import { logListeningEvent } from './utils/stats';
 import { updateLogoGradientFromImage } from './utils/colorExtractor';
 import { hydratePlaybackFromDb } from './utils/playbackPersistence';
 import { isAppHidden, subscribeAppVisibility } from './utils/windowVisibility';
+import { usePrebakedBlur } from './utils/usePrebakedBlur';
 
 // Code-split heavy views & modals for instant initial bundle loading
 const SettingsView = lazy(() =>
@@ -50,6 +49,12 @@ const ArtistView = lazy(() =>
 );
 const AlbumView = lazy(() =>
   import('./components/AlbumView').then((m) => ({ default: m.AlbumView }))
+);
+const LyricsView = lazy(() =>
+  import('./components/LyricsView').then((m) => ({ default: m.LyricsView }))
+);
+const CompanionPairingModal = lazy(() =>
+  import('./components/CompanionPairingModal').then((m) => ({ default: m.CompanionPairingModal }))
 );
 
 const ViewSuspenseFallback: React.FC = () => (
@@ -86,6 +91,9 @@ export const App: React.FC = () => {
 
   const trackArt = useTrackArt(currentTrack);
   const ambientArt = useTrackArt(currentTrack, { thumbnail: true, maxSize: 128 });
+
+  const isLyricsActive = showLyricsFullscreen || activeTab === 'lyrics';
+  const prebakedAmbientBg = usePrebakedBlur(ambientArt || trackArt, 110, !isLyricsActive && !isMinimized);
 
   // Dynamically extract and update theme gradient colors from album art globally across all views
   useEffect(() => {
@@ -223,10 +231,11 @@ export const App: React.FC = () => {
 
   // Filter tracks based on search query (metadata matches first, lyrics matches at the bottom)
   const deferredSearchQuery = useDeferredValue(searchQuery);
+  const likedTrackIdSet = useMemo(() => new Set(likedTrackIds), [likedTrackIds]);
 
   const filteredTracks = useMemo(() => {
     if (!deferredSearchQuery || !deferredSearchQuery.trim()) {
-      if (activeTab === 'liked') return tracks.filter((t) => likedTrackIds.includes(t.id));
+      if (activeTab === 'liked') return tracks.filter((t) => likedTrackIdSet.has(t.id));
       return tracks;
     }
     const rawQ = deferredSearchQuery.trim().toLowerCase();
@@ -263,7 +272,7 @@ export const App: React.FC = () => {
     const lyricsOnlyMatches: typeof tracks = [];
 
     for (const t of tracks) {
-      if (activeTab === 'liked' && !likedTrackIds.includes(t.id)) continue;
+      if (activeTab === 'liked' && !likedTrackIdSet.has(t.id)) continue;
 
       if (isRgMissing) {
         const lacksOrZero = t.replay_gain_db == null || Math.abs(t.replay_gain_db) < 0.001;
@@ -293,7 +302,7 @@ export const App: React.FC = () => {
     }
 
     return [...metadataMatches, ...lyricsOnlyMatches];
-  }, [tracks, deferredSearchQuery, activeTab, likedTrackIds]);
+  }, [tracks, deferredSearchQuery, activeTab, likedTrackIdSet]);
 
   const listeningMsRef = useRef(0);
   const playStartTimestampRef = useRef<number | null>(null);
@@ -429,18 +438,16 @@ export const App: React.FC = () => {
     }
   };
 
-  const isLyricsActive = showLyricsFullscreen || activeTab === 'lyrics';
-
   return (
     <ThemeProvider theme={prismDarkTheme}>
       <div className="w-screen h-screen flex flex-col bg-zinc-950 text-zinc-100 overflow-hidden relative">
-        {/* Dynamic Ambient Background Glows (paused/unmounted when minimized to save GPU) */}
+        {/* Dynamic Ambient Background Glows (prebaked offscreen & unmounted when minimized to save GPU) */}
         {!isLyricsActive && !isMinimized && (
           <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden">
-            {ambientArt || trackArt ? (
+            {prebakedAmbientBg ? (
               <div
-                className="absolute -top-1/4 -left-1/4 w-[150%] h-[150%] opacity-20 blur-[140px] transition-all duration-1000 bg-cover bg-center scale-110"
-                style={{ backgroundImage: `url(${ambientArt || trackArt})` }}
+                className="absolute -top-1/4 -left-1/4 w-[150%] h-[150%] opacity-20 transition-all duration-1000 bg-cover bg-center scale-110"
+                style={{ backgroundImage: `url(${prebakedAmbientBg})` }}
               />
             ) : (
               <>
@@ -483,7 +490,11 @@ export const App: React.FC = () => {
         </div>
 
         {/* Dedicated Lyrics View Page */}
-        {isLyricsActive && <LyricsView />}
+        {isLyricsActive && (
+          <Suspense fallback={<ViewSuspenseFallback />}>
+            <LyricsView />
+          </Suspense>
+        )}
 
         {/* Queue Drawer Overlay */}
         <QueueDrawer
@@ -497,10 +508,14 @@ export const App: React.FC = () => {
         </Suspense>
 
         {/* Companion QR Pairing Modal */}
-        <CompanionPairingModal
-          open={isPairingModalOpen}
-          onClose={() => setIsPairingModalOpen(false)}
-        />
+        {isPairingModalOpen && (
+          <Suspense fallback={null}>
+            <CompanionPairingModal
+              open={isPairingModalOpen}
+              onClose={() => setIsPairingModalOpen(false)}
+            />
+          </Suspense>
+        )}
       </div>
     </ThemeProvider>
   );

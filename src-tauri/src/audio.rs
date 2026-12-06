@@ -105,6 +105,7 @@ pub enum AudioCommand {
     SetOutputDevice {
         device_name: Option<String>,
     },
+    DeviceTopologyChanged,
 }
 
 pub struct TrackDecoder {
@@ -574,9 +575,10 @@ impl GlobalAudioEngine {
 
         let state_worker = Arc::clone(&state_arc);
         let app_handle_worker = Arc::clone(&app_handle_arc);
+        let cmd_tx_worker = cmd_tx.clone();
 
         let thread_handle = thread::spawn(move || {
-            run_audio_engine(cmd_rx, state_worker, app_handle_worker);
+            run_audio_engine(cmd_rx, cmd_tx_worker, state_worker, app_handle_worker);
         });
 
         Self {
@@ -939,13 +941,130 @@ fn create_cpal_stream(
     Ok((stream, producer, dev_name, target_sample_rate, target_channels, format_str))
 }
 
+#[cfg(target_os = "windows")]
+mod win_device_notify {
+    use super::{AudioCommand, AudioDeviceInfo};
+    use parking_lot::Mutex;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    use std::time::Instant;
+    use windows::core::{implement, PCWSTR};
+    use windows::Win32::Media::Audio::{
+        eRender, IMMDeviceEnumerator, IMMNotificationClient, IMMNotificationClient_Impl,
+        MMDeviceEnumerator, DEVICE_STATE, EDataFlow, ERole,
+    };
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED,
+    };
+
+    #[implement(IMMNotificationClient)]
+    struct DeviceNotifyClient {
+        topology_changed: Arc<AtomicBool>,
+        cached_devices: Arc<Mutex<Option<(Instant, Vec<AudioDeviceInfo>)>>>,
+        cmd_tx: crossbeam_channel::Sender<AudioCommand>,
+    }
+
+    impl DeviceNotifyClient {
+        fn notify(&self, wake_stream: bool) {
+            *self.cached_devices.lock() = None;
+            if wake_stream {
+                self.topology_changed.store(true, Ordering::SeqCst);
+            }
+            let _ = self.cmd_tx.send(AudioCommand::DeviceTopologyChanged);
+        }
+    }
+
+    impl IMMNotificationClient_Impl for DeviceNotifyClient_Impl {
+        fn OnDeviceStateChanged(
+            &self,
+            _pwstrdeviceid: &PCWSTR,
+            _dwnewstate: DEVICE_STATE,
+        ) -> windows::core::Result<()> {
+            self.notify(true);
+            Ok(())
+        }
+
+        fn OnDeviceAdded(&self, _pwstrdeviceid: &PCWSTR) -> windows::core::Result<()> {
+            self.notify(false);
+            Ok(())
+        }
+
+        fn OnDeviceRemoved(&self, _pwstrdeviceid: &PCWSTR) -> windows::core::Result<()> {
+            self.notify(true);
+            Ok(())
+        }
+
+        fn OnDefaultDeviceChanged(
+            &self,
+            flow: EDataFlow,
+            _role: ERole,
+            _pwstrdefaultdeviceid: &PCWSTR,
+        ) -> windows::core::Result<()> {
+            if flow == eRender {
+                self.notify(true);
+            }
+            Ok(())
+        }
+
+        fn OnPropertyValueChanged(
+            &self,
+            _pwstrdeviceid: &PCWSTR,
+            _key: &windows::Win32::UI::Shell::PropertiesSystem::PROPERTYKEY,
+        ) -> windows::core::Result<()> {
+            Ok(())
+        }
+    }
+
+    pub fn start_watcher(
+        topology_changed: Arc<AtomicBool>,
+        cached_devices: Arc<Mutex<Option<(Instant, Vec<AudioDeviceInfo>)>>>,
+        cmd_tx: crossbeam_channel::Sender<AudioCommand>,
+    ) -> bool {
+        let (ready_tx, ready_rx) = std::sync::mpsc::channel::<bool>();
+        std::thread::Builder::new()
+            .name("prism-audio-device-notify".to_string())
+            .spawn(move || unsafe {
+                let hr = CoInitializeEx(None, COINIT_MULTITHREADED);
+                if hr.is_err() {
+                    let _ = ready_tx.send(false);
+                    return;
+                }
+                let enumerator: windows::core::Result<IMMDeviceEnumerator> =
+                    CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL);
+                let Ok(enumerator) = enumerator else {
+                    let _ = ready_tx.send(false);
+                    return;
+                };
+                let client: IMMNotificationClient = DeviceNotifyClient {
+                    topology_changed,
+                    cached_devices,
+                    cmd_tx,
+                }
+                .into();
+                if enumerator.RegisterEndpointNotificationCallback(&client).is_ok() {
+                    let _ = ready_tx.send(true);
+                    loop {
+                        std::thread::park();
+                    }
+                } else {
+                    let _ = ready_tx.send(false);
+                }
+            })
+            .ok();
+
+        ready_rx.recv_timeout(std::time::Duration::from_millis(500)).unwrap_or(false)
+    }
+}
+
 fn run_audio_engine(
     cmd_rx: crossbeam_channel::Receiver<AudioCommand>,
+    cmd_tx: crossbeam_channel::Sender<AudioCommand>,
     state: Arc<Mutex<AudioPlayerState>>,
     app_handle: Arc<Mutex<Option<tauri::AppHandle>>>,
 ) {
     let flush_counter = Arc::new(AtomicU64::new(0));
     let device_changed = Arc::new(AtomicBool::new(false));
+    let topology_changed = Arc::new(AtomicBool::new(false));
 
     let (current_stream_init, mut producer, mut active_dev_name, mut target_sample_rate, mut target_channels, active_fmt_init) =
         match create_cpal_stream(None, Arc::clone(&flush_counter), Arc::clone(&device_changed)) {
@@ -962,7 +1081,7 @@ fn run_audio_engine(
     }
     let mut stream_is_playing = false;
 
-    let (is_playing_atomic, pos_ms_atomic, dur_ms_atomic, selected_device_name_arc) = {
+    let (is_playing_atomic, pos_ms_atomic, dur_ms_atomic, selected_device_name_arc, cached_devices_arc) = {
         let s = state.lock();
         *s.active_device_name.lock() = active_dev_name.clone();
         *s.active_sample_rate.lock() = target_sample_rate;
@@ -973,8 +1092,19 @@ fn run_audio_engine(
             Arc::clone(&s.current_position_ms),
             Arc::clone(&s.current_duration_ms),
             Arc::clone(&s.selected_device_name),
+            Arc::clone(&s.cached_devices),
         )
     };
+
+    #[cfg(target_os = "windows")]
+    let has_event_watcher = win_device_notify::start_watcher(
+        Arc::clone(&topology_changed),
+        Arc::clone(&cached_devices_arc),
+        cmd_tx,
+    );
+    #[cfg(not(target_os = "windows"))]
+    let has_event_watcher = false;
+    let _ = &cached_devices_arc;
 
     let mut current_track: Option<TrackDecoder> = None;
     let mut incoming_track: Option<TrackDecoder> = None;
@@ -986,12 +1116,19 @@ fn run_audio_engine(
     let mut last_device_check = std::time::Instant::now();
 
     loop {
-        // Drain commands (using longer timeout when idle/paused to minimize CPU/WASAPI wakeups)
+        // Drain commands (block with 0% CPU when idle and event-driven watcher is active)
         let first_cmd = if !is_playing || current_track.is_none() || producer.is_none() {
-            match cmd_rx.recv_timeout(Duration::from_millis(500)) {
-                Ok(cmd) => Some(cmd),
-                Err(crossbeam_channel::RecvTimeoutError::Timeout) => None,
-                Err(crossbeam_channel::RecvTimeoutError::Disconnected) => break,
+            if has_event_watcher {
+                match cmd_rx.recv() {
+                    Ok(cmd) => Some(cmd),
+                    Err(_) => break,
+                }
+            } else {
+                match cmd_rx.recv_timeout(Duration::from_secs(5)) {
+                    Ok(cmd) => Some(cmd),
+                    Err(crossbeam_channel::RecvTimeoutError::Timeout) => None,
+                    Err(crossbeam_channel::RecvTimeoutError::Disconnected) => break,
+                }
             }
         } else {
             cmd_rx.try_recv().ok()
@@ -1158,22 +1295,34 @@ fn run_audio_engine(
                             Err(e) => eprintln!("Failed to switch output device: {}", e),
                         }
                     }
+                    AudioCommand::DeviceTopologyChanged => {
+                        if let Some(app) = app_handle.lock().as_ref() {
+                            let _ = app.emit("audio-device-changed", &active_dev_name);
+                        }
+                    }
                 }
                 current_cmd = cmd_rx.try_recv().ok();
             }
         }
 
-        // Automatic device migration detection (CPAL error, OS default swap, or hardware disconnect)
+        // Automatic device migration detection (CPAL error or Windows IMMNotificationClient event)
         let dev_err = device_changed.swap(false, Ordering::SeqCst);
+        let topo_ev = topology_changed.swap(false, Ordering::SeqCst);
         let is_system_default = selected_device_name_arc.lock().is_none();
         let mut need_auto_switch = dev_err;
 
-        let device_check_interval = if is_playing {
-            Duration::from_millis(1000)
+        let should_check_default = if has_event_watcher {
+            topo_ev && is_system_default
         } else {
-            Duration::from_millis(2500)
+            let device_check_interval = if is_playing {
+                Duration::from_millis(1000)
+            } else {
+                Duration::from_millis(5000)
+            };
+            !need_auto_switch && is_system_default && last_device_check.elapsed() >= device_check_interval
         };
-        if !need_auto_switch && is_system_default && last_device_check.elapsed() >= device_check_interval {
+
+        if !need_auto_switch && should_check_default {
             last_device_check = std::time::Instant::now();
             if let Some(def_dev) = cpal::default_host().default_output_device() {
                 if let Ok(name) = def_dev.name() {

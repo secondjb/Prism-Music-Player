@@ -98,12 +98,10 @@ const createReactCellTemplate = (ReactComponent: React.ComponentType<any>, custo
 };
 import {
   Play,
-  Pause,
   Heart,
   ListPlus,
   ListEnd,
   PlusCircle,
-  MoreVertical,
   Info,
   SlidersHorizontal,
   Music,
@@ -287,6 +285,324 @@ const createTextCellTemplate = (
   };
 };
 
+const stencilSvg = (
+  h: any,
+  className: string,
+  elements: Array<[string, Record<string, string>]>,
+  style?: Record<string, string>,
+  fill = 'none'
+) =>
+  h(
+    'svg',
+    {
+      xmlns: 'http://www.w3.org/2000/svg',
+      viewBox: '0 0 24 24',
+      fill,
+      stroke: 'currentColor',
+      'stroke-width': '2',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+      class: className,
+      style,
+    },
+    elements.map(([tag, attrs]) => h(tag, attrs))
+  );
+
+const SVG_PLAY: Array<[string, Record<string, string>]> = [['polygon', { points: '6 3 20 12 6 21 6 3' }]];
+const SVG_PAUSE: Array<[string, Record<string, string>]> = [
+  ['rect', { x: '14', y: '4', width: '4', height: '16', rx: '1' }],
+  ['rect', { x: '6', y: '4', width: '4', height: '16', rx: '1' }],
+];
+const SVG_HEART: Array<[string, Record<string, string>]> = [
+  [
+    'path',
+    {
+      d: 'M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z',
+    },
+  ],
+];
+const SVG_LIST_PLUS: Array<[string, Record<string, string>]> = [
+  ['path', { d: 'M11 12H3' }],
+  ['path', { d: 'M16 6H3' }],
+  ['path', { d: 'M16 18H3' }],
+  ['path', { d: 'M18 9v6' }],
+  ['path', { d: 'M21 12h-6' }],
+];
+const SVG_LIST_END: Array<[string, Record<string, string>]> = [
+  ['path', { d: 'M16 12H3' }],
+  ['path', { d: 'M16 6H3' }],
+  ['path', { d: 'M10 18H3' }],
+  ['path', { d: 'M21 6v10a2 2 0 0 1-2 2h-5' }],
+  ['path', { d: 'm16 16-2 2 2 2' }],
+];
+const SVG_PLUS_CIRCLE: Array<[string, Record<string, string>]> = [
+  ['circle', { cx: '12', cy: '12', r: '10' }],
+  ['path', { d: 'M8 12h8' }],
+  ['path', { d: 'M12 8v8' }],
+];
+const SVG_MORE_VERTICAL: Array<[string, Record<string, string>]> = [
+  ['circle', { cx: '12', cy: '12', r: '1' }],
+  ['circle', { cx: '12', cy: '5', r: '1' }],
+  ['circle', { cx: '12', cy: '19', r: '1' }],
+];
+
+const dispatchPlayTrack = (track: Track) => {
+  window.dispatchEvent(new CustomEvent('prism-play-track', { bubbles: true, detail: { track } }));
+};
+
+const getSelectedContextTracks = (track: Track): Track[] => {
+  const store = usePlayerStore.getState();
+  const selectedTrackIds = store.selectedTrackIds || [];
+  if (selectedTrackIds.includes(track.id) && selectedTrackIds.length > 1) {
+    const allTracks = store.tracks || [];
+    const byId = new Map<string, Track>();
+    for (let i = 0; i < allTracks.length; i++) byId.set(allTracks[i].id, allTracks[i]);
+    return selectedTrackIds.map((id) => byId.get(id) || (track.id === id ? track : null)).filter((t): t is Track => Boolean(t));
+  }
+  return [track];
+};
+
+const createOrderCellTemplate = () => (h: any, p: any) => {
+  if (!h) return null;
+  const model = p?.model;
+  const track = (model || {}) as Track;
+  if (!track.id || model?.__isSpacer) return null;
+
+  const store = usePlayerStore.getState();
+  const isCurrentPlaying = store.currentTrack?.id === track.id;
+  const isPlaying = store.isPlaying;
+  const config = ORDER_DENSITY_CONFIG[store.trackGridDensity] || ORDER_DENSITY_CONFIG.normal;
+  const accentStyle = { color: 'var(--color-stop-1, #6366f1)' };
+
+  return h(
+    'div',
+    {
+      draggable: true,
+      onDragStart: (e: any) => handleTrackDragStart(e, track),
+      onClick: (e: any) => handleCellClick(e, track),
+      onContextMenu: (e: any) => handleCellContextMenu(e, track),
+      onDblClick: (e: any) => {
+        if ((e.target as HTMLElement)?.closest('button')) return;
+        dispatchPlayTrack(track);
+      },
+      class: 'w-full h-full flex items-center justify-center font-mono text-zinc-400 cursor-grab active:cursor-grabbing',
+    },
+    [
+      h(
+        'button',
+        {
+          type: 'button',
+          onClick: (e: any) => {
+            e.stopPropagation();
+            if (usePlayerStore.getState().currentTrack?.id === track.id) {
+              usePlayerStore.getState().togglePlay();
+            } else {
+              dispatchPlayTrack(track);
+            }
+          },
+          onDblClick: (e: any) => e.stopPropagation(),
+          class: `${config.buttonClass} rounded-full flex items-center justify-center transition-transform hover:scale-105 cursor-pointer`,
+        },
+        isCurrentPlaying
+          ? [
+              stencilSvg(
+                h,
+                `${config.iconClass} fill-current ${isPlaying ? '' : 'ml-0.5'}`,
+                isPlaying ? SVG_PAUSE : SVG_PLAY,
+                accentStyle,
+                'currentColor'
+              ),
+            ]
+          : [
+              h(
+                'span',
+                { class: `group-hover/row:hidden text-zinc-400 font-medium ${config.textClass}` },
+                String(model?.order ?? ((p?.rowIndex ?? 0) + 1))
+              ),
+              stencilSvg(
+                h,
+                `${config.iconClass} hidden group-hover/row:block fill-current ml-0.5`,
+                SVG_PLAY,
+                accentStyle,
+                'currentColor'
+              ),
+            ]
+      ),
+    ]
+  );
+};
+
+const createNavLinkCellTemplate = (field: 'artist' | 'album') => (h: any, p: any) => {
+  if (!h) return null;
+  const track = (p?.model || {}) as Track;
+  if (!track.id) return null;
+  const density = usePlayerStore.getState().trackGridDensity;
+  const sizeClass = density === 'massive' ? 'text-base' : density === 'huge' ? 'text-sm' : 'text-xs';
+  const value = field === 'artist' ? track.artist : track.album;
+  const unknownLabel = field === 'artist' ? 'Unknown Artist' : 'Unknown Album';
+  const hasLink = Boolean(value && value !== unknownLabel);
+
+  return h(
+    'div',
+    {
+      draggable: true,
+      onDragStart: (e: any) => handleTrackDragStart(e, track),
+      onClick: (e: any) => handleCellClick(e, track),
+      onContextMenu: (e: any) => handleCellContextMenu(e, track),
+      onDblClick: (e: any) => {
+        if ((e.target as HTMLElement)?.closest('a') || (e.target as HTMLElement)?.closest('button')) return;
+        dispatchPlayTrack(track);
+      },
+      class: 'flex items-center h-full w-full min-w-0 overflow-hidden cursor-grab active:cursor-grabbing',
+    },
+    [
+      hasLink
+        ? h(
+            'span',
+            {
+              title: value,
+              onClick: (e: any) => {
+                e.stopPropagation();
+                if (field === 'artist') usePlayerStore.getState().navigateToArtist(value);
+                else usePlayerStore.getState().navigateToAlbum(value);
+              },
+              class: `truncate ${
+                field === 'artist' ? 'text-zinc-300' : 'text-zinc-400'
+              } hover:underline hover:text-indigo-400 cursor-pointer min-w-0 max-w-full ${sizeClass}`,
+            },
+            value
+          )
+        : h(
+            'span',
+            {
+              class: `truncate ${field === 'artist' ? 'text-zinc-400' : 'text-zinc-500'} ${sizeClass}`,
+            },
+            value || '—'
+          ),
+    ]
+  );
+};
+
+const createFavoriteCellTemplate = () => (h: any, p: any) => {
+  if (!h) return null;
+  const track = (p?.model || {}) as Track;
+  if (!track.id) return null;
+  const store = usePlayerStore.getState();
+  const isLiked = store.likedTrackIds.includes(track.id);
+  const config = ACTION_DENSITY_CONFIG[store.trackGridDensity] || ACTION_DENSITY_CONFIG.normal;
+
+  return h('div', { class: 'w-full h-full flex items-center justify-center' }, [
+    h(
+      'button',
+      {
+        type: 'button',
+        title: isLiked ? 'Unlike' : 'Like',
+        onClick: (e: any) => {
+          e.stopPropagation();
+          const s = usePlayerStore.getState();
+          const selected = s.selectedTrackIds || [];
+          if (selected.includes(track.id) && selected.length > 1) {
+            const allLiked = selected.every((id) => s.likedTrackIds.includes(id));
+            s.likeMultipleTracks(selected, !allLiked);
+          } else {
+            s.toggleLikeTrack(track.id);
+          }
+        },
+        onDblClick: (e: any) => e.stopPropagation(),
+        class: `${config.buttonClass} rounded-lg transition-all cursor-pointer flex items-center justify-center ${
+          isLiked
+            ? 'text-pink-500 hover:scale-110'
+            : 'text-zinc-500 opacity-0 group-hover/row:opacity-100 hover:text-white hover:bg-white/10'
+        }`,
+      },
+      [
+        stencilSvg(
+          h,
+          `${config.iconClass} ${isLiked ? 'fill-pink-500' : ''}`,
+          SVG_HEART,
+          undefined,
+          isLiked ? 'currentColor' : 'none'
+        ),
+      ]
+    ),
+  ]);
+};
+
+const createQueueActionCellTemplate = (mode: 'playNext' | 'addToQueue') => (h: any, p: any) => {
+  if (!h) return null;
+  const track = (p?.model || {}) as Track;
+  if (!track.id) return null;
+  const config = ACTION_DENSITY_CONFIG[usePlayerStore.getState().trackGridDensity] || ACTION_DENSITY_CONFIG.normal;
+  const isPlayNext = mode === 'playNext';
+
+  return h('div', { class: 'w-full h-full flex items-center justify-center' }, [
+    h(
+      'button',
+      {
+        type: 'button',
+        title: isPlayNext ? 'Play Next' : 'Add to Queue',
+        onClick: (e: any) => {
+          e.stopPropagation();
+          const s = usePlayerStore.getState();
+          const contextTracks = getSelectedContextTracks(track);
+          if (contextTracks.length > 1) {
+            if (isPlayNext) s.playNextTracks(contextTracks);
+            else s.addTracksToQueue(contextTracks);
+          } else {
+            if (isPlayNext) s.playNext(track);
+            else s.addToQueue(track);
+          }
+          const btn = e.currentTarget as HTMLButtonElement | null;
+          if (btn) {
+            btn.classList.add('!opacity-100', '!text-emerald-400', '!bg-emerald-500/15');
+            setTimeout(() => {
+              btn.classList.remove('!opacity-100', '!text-emerald-400', '!bg-emerald-500/15');
+            }, 900);
+          }
+        },
+        onDblClick: (e: any) => e.stopPropagation(),
+        class: `${config.buttonClass} rounded-lg text-zinc-400 opacity-0 group-hover/row:opacity-100 hover:text-white hover:bg-white/10 transition-all cursor-pointer flex items-center justify-center`,
+      },
+      [stencilSvg(h, config.iconClass, isPlayNext ? SVG_LIST_PLUS : SVG_LIST_END)]
+    ),
+  ]);
+};
+
+const createContextActionCellTemplate = (openPlaylistSubmenu: boolean) => (h: any, p: any) => {
+  if (!h) return null;
+  const track = (p?.model || {}) as Track;
+  if (!track.id) return null;
+  const config = ACTION_DENSITY_CONFIG[usePlayerStore.getState().trackGridDensity] || ACTION_DENSITY_CONFIG.normal;
+
+  return h('div', { class: 'w-full h-full flex items-center justify-center' }, [
+    h(
+      'button',
+      {
+        type: 'button',
+        title: openPlaylistSubmenu ? 'Add to Playlist' : 'More Options',
+        onClick: (e: any) => {
+          e.stopPropagation();
+          const rect = e.currentTarget.getBoundingClientRect();
+          const contextTracks = getSelectedContextTracks(track);
+          const evt = new CustomEvent('prism-open-context-menu', {
+            bubbles: true,
+            detail: {
+              x: rect.left,
+              y: rect.bottom + 4,
+              tracks: contextTracks,
+              ...(openPlaylistSubmenu ? { openPlaylistSubmenu: true } : {}),
+            },
+          });
+          e.currentTarget.dispatchEvent(evt);
+        },
+        onDblClick: (e: any) => e.stopPropagation(),
+        class: `${config.buttonClass} rounded-lg text-zinc-400 opacity-0 group-hover/row:opacity-100 hover:text-white hover:bg-white/10 transition-all cursor-pointer flex items-center justify-center`,
+      },
+      [stencilSvg(h, config.iconClass, openPlaylistSubmenu ? SVG_PLUS_CIRCLE : SVG_MORE_VERTICAL)]
+    ),
+  ]);
+};
+
 const PROP_TO_COL_ID: Record<string, TrackColumnId> = {
   order: 'order',
   art: 'art',
@@ -375,78 +691,6 @@ const ColumnHeader: React.FC<any> = (props) => {
           style={{ color: 'var(--color-stop-1, #6366f1)' }}
         />
       )}
-    </div>
-  );
-};
-
-const OrderCell: React.FC<any> = ({ model, rowIndex }) => {
-  const track = (model || {}) as Track;
-  const currentTrack = usePlayerStore((s) => s.currentTrack);
-  const isPlaying = usePlayerStore((s) => s.isPlaying);
-  const togglePlay = usePlayerStore((s) => s.togglePlay);
-  const trackGridDensity = usePlayerStore((s) => s.trackGridDensity);
-
-  if (!track.id || (model as any)?.__isSpacer) return null;
-  const isCurrentPlaying = currentTrack?.id === track.id;
-  const config = ORDER_DENSITY_CONFIG[trackGridDensity] || ORDER_DENSITY_CONFIG.normal;
-
-  return (
-    <div
-      draggable={Boolean(track.id)}
-      onDragStart={(e) => handleTrackDragStart(e, track)}
-      onClick={(e) => handleCellClick(e, track)}
-      onContextMenu={(e) => handleCellContextMenu(e, track)}
-      className="w-full h-full flex items-center justify-center font-mono text-zinc-400 cursor-grab active:cursor-grabbing"
-      onDoubleClick={(e) => {
-        if ((e.target as HTMLElement)?.closest('button')) return;
-        const evt = new CustomEvent('prism-play-track', {
-          bubbles: true,
-          detail: { track },
-        });
-        e.currentTarget.dispatchEvent(evt);
-      }}
-    >
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          if (isCurrentPlaying) {
-            togglePlay();
-          } else {
-            const evt = new CustomEvent('prism-play-track', {
-              bubbles: true,
-              detail: { track },
-            });
-            e.currentTarget.dispatchEvent(evt);
-          }
-        }}
-        onDoubleClick={(e) => e.stopPropagation()}
-        className={`${config.buttonClass} rounded-full flex items-center justify-center transition-transform hover:scale-105 cursor-pointer`}
-      >
-        {isCurrentPlaying ? (
-          isPlaying ? (
-            <Pause
-              className={`${config.iconClass} fill-current`}
-              style={{ color: 'var(--color-stop-1, #6366f1)' }}
-            />
-          ) : (
-            <Play
-              className={`${config.iconClass} fill-current ml-0.5`}
-              style={{ color: 'var(--color-stop-1, #6366f1)' }}
-            />
-          )
-        ) : (
-          <>
-            <span className={`group-hover/row:hidden text-zinc-400 font-medium ${config.textClass}`}>
-              {model?.order ?? ((rowIndex ?? 0) + 1)}
-            </span>
-            <Play 
-              className={`${config.iconClass} hidden group-hover/row:block fill-current ml-0.5`} 
-              style={{ color: 'var(--color-stop-1, #6366f1)' }}
-            />
-          </>
-        )}
-      </button>
     </div>
   );
 };
@@ -668,327 +912,6 @@ const TitleCell: React.FC<any> = ({ model, value }) => {
   );
 };
 
-const ArtistCell: React.FC<any> = ({ model }) => {
-  const track = (model || {}) as Track;
-  const trackGridDensity = usePlayerStore((s) => s.trackGridDensity);
-  if (!track.id) return null;
-
-  const hasArtistLink = Boolean(track.artist && track.artist !== 'Unknown Artist');
-
-  return (
-    <div
-      draggable={Boolean(track.id)}
-      onDragStart={(e) => handleTrackDragStart(e, track)}
-      onClick={(e) => handleCellClick(e, track)}
-      onContextMenu={(e) => handleCellContextMenu(e, track)}
-      className="flex items-center h-full w-full min-w-0 overflow-hidden cursor-grab active:cursor-grabbing"
-      onDoubleClick={(e) => {
-        if ((e.target as HTMLElement)?.closest('a') || (e.target as HTMLElement)?.closest('button')) return;
-        const evt = new CustomEvent('prism-play-track', {
-          bubbles: true,
-          detail: { track },
-        });
-        e.currentTarget.dispatchEvent(evt);
-      }}
-    >
-      {hasArtistLink ? (
-        <span
-          title={track.artist}
-          onClick={(e) => {
-            e.stopPropagation();
-            usePlayerStore.getState().navigateToArtist(track.artist);
-          }}
-          className={`truncate text-zinc-300 hover:underline hover:text-indigo-400 cursor-pointer min-w-0 max-w-full ${
-            trackGridDensity === 'massive'
-              ? 'text-base'
-              : trackGridDensity === 'huge'
-              ? 'text-sm'
-              : 'text-xs'
-          }`}
-        >
-          {track.artist}
-        </span>
-      ) : (
-        <span
-          className={`truncate text-zinc-400 ${
-            trackGridDensity === 'massive'
-              ? 'text-base'
-              : trackGridDensity === 'huge'
-              ? 'text-sm'
-              : 'text-xs'
-          }`}
-        >
-          {track.artist || '—'}
-        </span>
-      )}
-    </div>
-  );
-};
-
-const AlbumCell: React.FC<any> = ({ model }) => {
-  const track = (model || {}) as Track;
-  const trackGridDensity = usePlayerStore((s) => s.trackGridDensity);
-  if (!track.id) return null;
-
-  const hasAlbumLink = Boolean(track.album && track.album !== 'Unknown Album');
-
-  return (
-    <div
-      draggable={Boolean(track.id)}
-      onDragStart={(e) => handleTrackDragStart(e, track)}
-      onClick={(e) => handleCellClick(e, track)}
-      onContextMenu={(e) => handleCellContextMenu(e, track)}
-      className="flex items-center h-full w-full min-w-0 overflow-hidden cursor-grab active:cursor-grabbing"
-      onDoubleClick={(e) => {
-        if ((e.target as HTMLElement)?.closest('a') || (e.target as HTMLElement)?.closest('button')) return;
-        const evt = new CustomEvent('prism-play-track', {
-          bubbles: true,
-          detail: { track },
-        });
-        e.currentTarget.dispatchEvent(evt);
-      }}
-    >
-      {hasAlbumLink ? (
-        <span
-          title={track.album}
-          onClick={(e) => {
-            e.stopPropagation();
-            usePlayerStore.getState().navigateToAlbum(track.album);
-          }}
-          className={`truncate text-zinc-400 hover:underline hover:text-indigo-400 cursor-pointer min-w-0 max-w-full ${
-            trackGridDensity === 'massive'
-              ? 'text-base'
-              : trackGridDensity === 'huge'
-              ? 'text-sm'
-              : 'text-xs'
-          }`}
-        >
-          {track.album}
-        </span>
-      ) : (
-        <span
-          className={`truncate text-zinc-500 ${
-            trackGridDensity === 'massive'
-              ? 'text-base'
-              : trackGridDensity === 'huge'
-              ? 'text-sm'
-              : 'text-xs'
-          }`}
-        >
-          {track.album || '—'}
-        </span>
-      )}
-    </div>
-  );
-};
-
-const FavoriteCell: React.FC<any> = ({ model }) => {
-  const track = (model || {}) as Track;
-  const isLiked = usePlayerStore((s) => s.likedTrackIds.includes(track?.id));
-  const trackGridDensity = usePlayerStore((s) => s.trackGridDensity);
-  if (!track.id) return null;
-
-  const config = ACTION_DENSITY_CONFIG[trackGridDensity] || ACTION_DENSITY_CONFIG.normal;
-
-  return (
-    <div className="w-full h-full flex items-center justify-center">
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          const store = usePlayerStore.getState();
-          const selectedTrackIds = store.selectedTrackIds || [];
-          if (selectedTrackIds.includes(track.id) && selectedTrackIds.length > 1) {
-            const allLiked = selectedTrackIds.every((id) => store.likedTrackIds.includes(id));
-            store.likeMultipleTracks(selectedTrackIds, !allLiked);
-          } else {
-            store.toggleLikeTrack(track.id);
-          }
-        }}
-        onDoubleClick={(e) => e.stopPropagation()}
-        className={`${config.buttonClass} rounded-lg transition-all cursor-pointer flex items-center justify-center ${
-          isLiked
-            ? 'text-pink-500 hover:scale-110'
-            : 'text-zinc-500 opacity-0 group-hover/row:opacity-100 hover:text-white hover:bg-white/10'
-        }`}
-        title={isLiked ? 'Unlike' : 'Like'}
-      >
-        <Heart className={`${config.iconClass} ${isLiked ? 'fill-pink-500' : ''}`} />
-      </button>
-    </div>
-  );
-};
-
-const PlayNextCell: React.FC<any> = ({ model }) => {
-  const track = (model || {}) as Track;
-  const trackGridDensity = usePlayerStore((s) => s.trackGridDensity);
-  const [justAdded, setJustAdded] = useState(false);
-  if (!track.id) return null;
-
-  const config = ACTION_DENSITY_CONFIG[trackGridDensity] || ACTION_DENSITY_CONFIG.normal;
-
-  return (
-    <div className="w-full h-full flex items-center justify-center">
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          const store = usePlayerStore.getState();
-          const selectedTrackIds = store.selectedTrackIds || [];
-          const allTracks = store.tracks || [];
-          if (selectedTrackIds.includes(track.id) && selectedTrackIds.length > 1) {
-            const selectedTracks = selectedTrackIds
-              .map((id) => allTracks.find((t) => t.id === id) || (track.id === id ? track : null))
-              .filter((t): t is Track => Boolean(t));
-            store.playNextTracks(selectedTracks);
-          } else {
-            store.playNext(track);
-          }
-          setJustAdded(true);
-          setTimeout(() => setJustAdded(false), 1200);
-        }}
-        onDoubleClick={(e) => e.stopPropagation()}
-        className={`${config.buttonClass} rounded-lg ${
-          justAdded
-            ? 'opacity-100 text-emerald-400 bg-emerald-500/15'
-            : 'text-zinc-400 opacity-0 group-hover/row:opacity-100 hover:text-white hover:bg-white/10'
-        } transition-all cursor-pointer flex items-center justify-center`}
-        title={justAdded ? 'Added Next!' : 'Play Next'}
-      >
-        {justAdded ? (
-          <Check className={`${config.iconClass} stroke-[2.5]`} />
-        ) : (
-          <ListPlus className={config.iconClass} />
-        )}
-      </button>
-    </div>
-  );
-};
-
-const AddToQueueCell: React.FC<any> = ({ model }) => {
-  const track = (model || {}) as Track;
-  const trackGridDensity = usePlayerStore((s) => s.trackGridDensity);
-  const [justAdded, setJustAdded] = useState(false);
-  if (!track.id) return null;
-
-  const config = ACTION_DENSITY_CONFIG[trackGridDensity] || ACTION_DENSITY_CONFIG.normal;
-
-  return (
-    <div className="w-full h-full flex items-center justify-center">
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          const store = usePlayerStore.getState();
-          const selectedTrackIds = store.selectedTrackIds || [];
-          const allTracks = store.tracks || [];
-          if (selectedTrackIds.includes(track.id) && selectedTrackIds.length > 1) {
-            const selectedTracks = selectedTrackIds
-              .map((id) => allTracks.find((t) => t.id === id) || (track.id === id ? track : null))
-              .filter((t): t is Track => Boolean(t));
-            store.addTracksToQueue(selectedTracks);
-          } else {
-            store.addToQueue(track);
-          }
-          setJustAdded(true);
-          setTimeout(() => setJustAdded(false), 1200);
-        }}
-        onDoubleClick={(e) => e.stopPropagation()}
-        className={`${config.buttonClass} rounded-lg ${
-          justAdded
-            ? 'opacity-100 text-emerald-400 bg-emerald-500/15'
-            : 'text-zinc-400 opacity-0 group-hover/row:opacity-100 hover:text-white hover:bg-white/10'
-        } transition-all cursor-pointer flex items-center justify-center`}
-        title={justAdded ? 'Added to Queue!' : 'Add to Queue'}
-      >
-        {justAdded ? (
-          <Check className={`${config.iconClass} stroke-[2.5]`} />
-        ) : (
-          <ListEnd className={config.iconClass} />
-        )}
-      </button>
-    </div>
-  );
-};
-
-const AddToPlaylistCell: React.FC<any> = ({ model }) => {
-  const track = (model || {}) as Track;
-  const trackGridDensity = usePlayerStore((s) => s.trackGridDensity);
-  if (!track.id) return null;
-
-  const config = ACTION_DENSITY_CONFIG[trackGridDensity] || ACTION_DENSITY_CONFIG.normal;
-
-  return (
-    <div className="w-full h-full flex items-center justify-center">
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          const rect = e.currentTarget.getBoundingClientRect();
-          const store = usePlayerStore.getState();
-          const selectedTrackIds = store.selectedTrackIds || [];
-          const allTracks = store.tracks || [];
-          let contextTracks: Track[] = [track];
-          if (selectedTrackIds.includes(track.id) && selectedTrackIds.length > 1) {
-            contextTracks = selectedTrackIds
-              .map((id) => allTracks.find((t) => t.id === id) || (track.id === id ? track : null))
-              .filter((t): t is Track => Boolean(t));
-          }
-          const evt = new CustomEvent('prism-open-context-menu', {
-            bubbles: true,
-            detail: { x: rect.left, y: rect.bottom + 4, tracks: contextTracks, openPlaylistSubmenu: true },
-          });
-          e.currentTarget.dispatchEvent(evt);
-        }}
-        onDoubleClick={(e) => e.stopPropagation()}
-        className={`${config.buttonClass} rounded-lg text-zinc-400 opacity-0 group-hover/row:opacity-100 hover:text-white hover:bg-white/10 transition-all cursor-pointer flex items-center justify-center`}
-        title="Add to Playlist"
-      >
-        <PlusCircle className={config.iconClass} />
-      </button>
-    </div>
-  );
-};
-
-const ActionsCell: React.FC<any> = ({ model }) => {
-  const track = (model || {}) as Track;
-  const trackGridDensity = usePlayerStore((s) => s.trackGridDensity);
-  if (!track.id) return null;
-
-  const config = ACTION_DENSITY_CONFIG[trackGridDensity] || ACTION_DENSITY_CONFIG.normal;
-
-  return (
-    <div className="w-full h-full flex items-center justify-center">
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          const rect = e.currentTarget.getBoundingClientRect();
-          const store = usePlayerStore.getState();
-          const selectedTrackIds = store.selectedTrackIds || [];
-          const allTracks = store.tracks || [];
-          let contextTracks: Track[] = [track];
-          if (selectedTrackIds.includes(track.id) && selectedTrackIds.length > 1) {
-            contextTracks = selectedTrackIds
-              .map((id) => allTracks.find((t) => t.id === id) || (track.id === id ? track : null))
-              .filter((t): t is Track => Boolean(t));
-          }
-          const evt = new CustomEvent('prism-open-context-menu', {
-            bubbles: true,
-            detail: { x: rect.left, y: rect.bottom + 4, tracks: contextTracks },
-          });
-          e.currentTarget.dispatchEvent(evt);
-        }}
-        onDoubleClick={(e) => e.stopPropagation()}
-        className={`${config.buttonClass} rounded-lg text-zinc-400 opacity-0 group-hover/row:opacity-100 hover:text-white hover:bg-white/10 transition-all cursor-pointer flex items-center justify-center`}
-        title="More Options"
-      >
-        <MoreVertical className={config.iconClass} />
-      </button>
-    </div>
-  );
-};
-
 export const TrackTableView: React.FC<TrackTableViewProps> = ({
   tracks,
   playlistId,
@@ -997,6 +920,7 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
   autoHeight = false,
 }) => {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const isPlaying = usePlayerStore((s) => s.isPlaying);
   const playTrack = usePlayerStore((s) => s.playTrack);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
   const likedTrackIds = usePlayerStore((s) => s.likedTrackIds);
@@ -1485,12 +1409,12 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
     [visibleTrackColumns, setVisibleTrackColumns]
   );
 
-  // Cell Template instances memoized
-  const orderCellTemplate = useMemo(() => createReactCellTemplate(OrderCell), []);
+  // Cell Template instances memoized (native Stencil VNodes avoid per-cell React Fiber roots)
+  const orderCellTemplate = useMemo(() => createOrderCellTemplate(), []);
   const artCellTemplate = useMemo(() => createReactCellTemplate(TrackArtCell), []);
   const titleCellTemplate = useMemo(() => createReactCellTemplate(TitleCell), []);
-  const artistCellTemplate = useMemo(() => createReactCellTemplate(ArtistCell), []);
-  const albumCellTemplate = useMemo(() => createReactCellTemplate(AlbumCell), []);
+  const artistCellTemplate = useMemo(() => createNavLinkCellTemplate('artist'), []);
+  const albumCellTemplate = useMemo(() => createNavLinkCellTemplate('album'), []);
   const dateCellTemplate = useMemo(() => createTextCellTemplate((t) => (t.year ? String(t.year) : '—'), { isMono: true }), []);
   const genreCellTemplate = useMemo(() => createTextCellTemplate((t) => t.genre || '—'), []);
   const durationCellTemplate = useMemo(() => createTextCellTemplate((t) => formatDuration(t.duration_secs), { alignRight: true, isMono: true }), []);
@@ -1498,11 +1422,11 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
   const sampleRateCellTemplate = useMemo(() => createTextCellTemplate((t) => (t.sample_rate ? `${(t.sample_rate / 1000).toFixed(1)} kHz` : '—'), { isMono: true }), []);
   const bitDepthCellTemplate = useMemo(() => createTextCellTemplate((t) => (t.bit_depth ? `${t.bit_depth}-bit` : '—'), { isMono: true }), []);
   const columnHeaderTemplate = useMemo(() => createReactCellTemplate(ColumnHeader, { sortState, onSort: handleHeaderClick }), [sortState, handleHeaderClick]);
-  const favoriteCellTemplate = useMemo(() => createReactCellTemplate(FavoriteCell), []);
-  const playNextCellTemplate = useMemo(() => createReactCellTemplate(PlayNextCell), []);
-  const addToQueueCellTemplate = useMemo(() => createReactCellTemplate(AddToQueueCell), []);
-  const addToPlaylistCellTemplate = useMemo(() => createReactCellTemplate(AddToPlaylistCell), []);
-  const actionsCellTemplate = useMemo(() => createReactCellTemplate(ActionsCell), []);
+  const favoriteCellTemplate = useMemo(() => createFavoriteCellTemplate(), []);
+  const playNextCellTemplate = useMemo(() => createQueueActionCellTemplate('playNext'), []);
+  const addToQueueCellTemplate = useMemo(() => createQueueActionCellTemplate('addToQueue'), []);
+  const addToPlaylistCellTemplate = useMemo(() => createContextActionCellTemplate(true), []);
+  const actionsCellTemplate = useMemo(() => createContextActionCellTemplate(false), []);
 
   // Ordered visible column IDs: order and art are pinned start, all other columns follow columnOrder
   const orderedVisibleColumnIds = useMemo(() => {
@@ -1759,6 +1683,13 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
       gridRef.current.updateColumns(columns);
     }
   }, [columns]);
+
+  // Refresh native Stencil cells when playback/like/density state changes
+  useEffect(() => {
+    if (gridRef.current?.refresh) {
+      gridRef.current.refresh();
+    }
+  }, [isPlaying, likedTrackIds, currentTrack?.id, trackGridDensity]);
 
   // Data source for RevoGrid with current-playing row classes and bottom padding spacer rows
   const source = useMemo(() => {

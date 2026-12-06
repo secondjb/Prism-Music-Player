@@ -82,7 +82,7 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
     return unsub;
   }, []);
 
-  // Listen for audio output device changes from Rust and poll active device
+  // Listen for event-driven audio output device changes from Rust (IMMNotificationClient)
   useEffect(() => {
     if (!window.__TAURI_INTERNALS__) return;
     let unlisten: (() => void) | null = null;
@@ -94,40 +94,16 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
       unlisten = fn;
     });
 
-    const checkDevice = async () => {
-      if (isAppHidden()) return;
-      try {
-        const details = await invoke<any>('get_audio_output_details', { forceRefresh: false });
+    invoke<any>('get_audio_output_details', { forceRefresh: false })
+      .then((details) => {
         if (details && details.active_device_name) {
           usePlayerStore.getState().setActiveAudioDeviceName(details.active_device_name);
         }
-      } catch (e) {
-        // ignore
-      }
-    };
-
-    let interval: ReturnType<typeof setInterval> | null = null;
-    const syncTimer = (hidden: boolean) => {
-      if (hidden) {
-        if (interval) {
-          clearInterval(interval);
-          interval = null;
-        }
-      } else {
-        checkDevice();
-        if (!interval) {
-          interval = setInterval(checkDevice, 1500);
-        }
-      }
-    };
-
-    syncTimer(isAppHidden());
-    const unsubVis = subscribeAppVisibility(syncTimer);
+      })
+      .catch(() => {});
 
     return () => {
       unlisten?.();
-      if (interval) clearInterval(interval);
-      unsubVis();
     };
   }, []);
 

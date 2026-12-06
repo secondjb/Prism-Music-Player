@@ -5,8 +5,8 @@ import { useTrackArt } from '../../utils/useTrackArt';
 import { usePopoutSync } from '../../hooks/usePopoutSync';
 import { parseRichLyrics, ParsedLyricLine } from '../../utils/lyricsParser';
 import { fetchLrclibLyrics } from '../../utils/lrclibFetcher';
-import { createRomanizer, detectScript } from 'lyric-romanizer';
-import { enrichLineWithRomanization } from '../../utils/japaneseRomanizer';
+import { detectLyricsScript, enrichLineWithRomanization, getSharedRomanizer } from '../../utils/japaneseRomanizer';
+import { ensureLyricsFontsLoaded } from '../../utils/lyricsFonts';
 import { InterludeGap, computeActiveLyricState, getLineEndSecs, ANIMATION_OPTIONS } from './types';
 import { LyricLineRow } from './LyricLineRow';
 import { InterludeIndicator } from '../InterludeIndicator';
@@ -14,6 +14,7 @@ import { calculateBalancedFontSize } from '../../utils/lyricsTypography';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { updateLogoGradientFromImage } from '../../utils/colorExtractor';
+import { usePrebakedBlur } from '../../utils/usePrebakedBlur';
 import {
   Play,
   Pause,
@@ -41,7 +42,6 @@ import IconButton from '@mui/material/IconButton';
 import Switch from '@mui/material/Switch';
 import Box from '@mui/material/Box';
 
-const romanizer = createRomanizer({ japaneseDictPath: '/dict' });
 
 export const LyricsPopoutView: React.FC = () => {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
@@ -95,8 +95,18 @@ export const LyricsPopoutView: React.FC = () => {
   const [contentSize, setContentSize] = useState({ width: 440, height: 260 });
   const [artAspectRatio, setArtAspectRatio] = useState<number | null>(null);
 
+  useEffect(() => {
+    ensureLyricsFontsLoaded();
+  }, []);
+
   // Full-resolution album art (not restricted to low-res thumbnail)
   const trackArt = useTrackArt(currentTrack);
+  const bgTrackArt = useTrackArt(currentTrack, { thumbnail: true, maxSize: 128 });
+  const prebakedArtBg = usePrebakedBlur(
+    bgTrackArt || trackArt,
+    popoutSettings.bgBlurAmount ?? 80,
+    popoutSettings.backgroundStyle === 'album_art_blur'
+  );
 
   // Update album art gradient CSS variables across document
   useEffect(() => {
@@ -301,7 +311,10 @@ export const LyricsPopoutView: React.FC = () => {
       let processed = formatted;
       try {
         const allContents = processed.map((l) => l.content);
-        const trackScript = detectScript(allContents);
+        const [trackScript, romanizer] = await Promise.all([
+          detectLyricsScript(allContents),
+          getSharedRomanizer(),
+        ]);
         processed = await Promise.all(
           processed.map((line) => enrichLineWithRomanization(line, trackScript, romanizer))
         );
@@ -534,8 +547,7 @@ export const LyricsPopoutView: React.FC = () => {
           <div
             className="absolute inset-0 bg-cover bg-center transition-all duration-700 scale-110"
             style={{
-              backgroundImage: `url(${trackArt})`,
-              filter: `blur(${popoutSettings.bgBlurAmount ?? 80}px)`,
+              backgroundImage: prebakedArtBg ? `url(${prebakedArtBg})` : undefined,
             }}
           />
           {/* Dimmer overlay */}

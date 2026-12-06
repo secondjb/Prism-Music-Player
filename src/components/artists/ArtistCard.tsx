@@ -4,6 +4,7 @@ import Typography from '@mui/material/Typography';
 import { User, Play } from 'lucide-react';
 import { Track } from '../../types/player';
 import { useTrackArt } from '../../utils/useTrackArt';
+import { observeVisibility } from '../../utils/sharedIntersectionObserver';
 
 export interface ArtistCardProps {
   artistName: string;
@@ -23,14 +24,7 @@ export const ArtistCard: React.FC<ArtistCardProps> = React.memo(({
 
   useEffect(() => {
     if (!cardRef.current) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) setIsVisible(true);
-      },
-      { rootMargin: '250px' }
-    );
-    observer.observe(cardRef.current);
-    return () => observer.disconnect();
+    return observeVisibility(cardRef.current, () => setIsVisible(true));
   }, []);
 
   const firstTrack = artistTracks[0];
@@ -52,7 +46,6 @@ export const ArtistCard: React.FC<ArtistCardProps> = React.memo(({
         transition: 'all 0.2s ease',
         bgcolor: 'rgba(22, 22, 28, 0.5)',
         backgroundImage: 'linear-gradient(135deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.015) 100%)',
-        backdropFilter: 'blur(16px)',
         border: '1px solid rgba(255, 255, 255, 0.08)',
         boxShadow: '0 4px 20px -2px rgba(0, 0, 0, 0.25)',
         '&:hover': {

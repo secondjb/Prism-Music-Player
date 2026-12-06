@@ -4,8 +4,8 @@ import { useShallow } from 'zustand/react/shallow';
 import { useTrackArt } from '../utils/useTrackArt';
 import { fetchLrclibLyrics } from '../utils/lrclibFetcher';
 import { parseRichLyrics, ParsedLyricLine, hasExplicitWordSync } from '../utils/lyricsParser';
-import { createRomanizer, detectScript } from 'lyric-romanizer';
-import { enrichLineWithRomanization } from '../utils/japaneseRomanizer';
+import { detectLyricsScript, enrichLineWithRomanization, getSharedRomanizer } from '../utils/japaneseRomanizer';
+import { ensureLyricsFontsLoaded } from '../utils/lyricsFonts';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { LyricsHeader } from './lyrics/LyricsHeader';
@@ -18,8 +18,6 @@ import { calculateBalancedFontSize } from '../utils/lyricsTypography';
 import { usePrebakedBlur } from '../utils/usePrebakedBlur';
 import { smoothScrollTo30Fps } from '../utils/smoothScroll';
 
-const romanizer = createRomanizer({ japaneseDictPath: '/dict' });
-
 const hasMusicNoteOrInstrumental = (text: string): boolean => {
   if (!text) return false;
   const trimmed = text.trim();
@@ -30,6 +28,9 @@ const hasMusicNoteOrInstrumental = (text: string): boolean => {
 
 export const LyricsView: React.FC = () => {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
+  useEffect(() => {
+    ensureLyricsFontsLoaded();
+  }, []);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const duration = usePlayerStore((s) => s.duration);
 
@@ -514,7 +515,10 @@ export const LyricsView: React.FC = () => {
 
       try {
         const allContents = processed.map((l) => l.content);
-        const trackScript = detectScript(allContents);
+        const [trackScript, romanizer] = await Promise.all([
+          detectLyricsScript(allContents),
+          getSharedRomanizer(),
+        ]);
 
         processed = await Promise.all(
           processed.map((line) => enrichLineWithRomanization(line, trackScript, romanizer))

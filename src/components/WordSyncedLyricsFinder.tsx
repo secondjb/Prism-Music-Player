@@ -13,7 +13,6 @@ import {
   getAppleMusicCooldownRemaining,
 } from '../utils/lrclibFetcher';
 import { parseRichLyrics, ParsedLyricLine, hasTranslationInLyrics } from '../utils/lyricsParser';
-import { createRomanizer, detectScript } from 'lyric-romanizer';
 import { useTrackArt } from '../utils/useTrackArt';
 import { invoke } from '@tauri-apps/api/core';
 import {
@@ -41,9 +40,7 @@ import {
   Server,
 } from 'lucide-react';
 
-import { enrichLineWithRomanization } from '../utils/japaneseRomanizer';
-
-const romanizer = createRomanizer({ japaneseDictPath: '/dict' });
+import { detectLyricsScript, enrichLineWithRomanization, getSharedRomanizer } from '../utils/japaneseRomanizer';
 
 export interface WordSyncCandidate {
   track: Track;
@@ -426,7 +423,10 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
       let res = formatted;
       if (isRomanizationEnabled) {
         const allContents = res.map((l) => l.content);
-        const trackScript = detectScript(allContents);
+        const [trackScript, romanizer] = await Promise.all([
+          detectLyricsScript(allContents),
+          getSharedRomanizer(),
+        ]);
 
         res = await Promise.all(
           res.map((line) => enrichLineWithRomanization(line, trackScript, romanizer))

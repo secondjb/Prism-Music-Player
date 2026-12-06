@@ -49,13 +49,18 @@ num_cpus = "1.16"
 rubato = "0.12"
 rtrb = "0.4"
 ebur128 = "0.1.10"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "bmp", "gif", "webp"] }
+windows-core = "0.58"
 windows = { version = "0.58", features = [
+    "implement",
     "Win32_Foundation",
     "Win32_UI_Shell",
+    "Win32_UI_Shell_PropertiesSystem",
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_Controls",
     "Win32_System_Com",
     "Win32_Graphics_Gdi",
+    "Win32_Media_Audio",
 ] }
 
 # Developer profile optimized for fast incremental compilation & fast linking

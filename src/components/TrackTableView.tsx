@@ -1296,6 +1296,7 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
     if (!container) return;
 
     const handleOpenMenu = (e: Event) => {
+      e.stopPropagation();
       const customEvt = e as CustomEvent<{
         x: number;
         y: number;
@@ -1344,13 +1345,11 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
     };
 
     container.addEventListener('prism-open-context-menu', handleOpenMenu);
-    window.addEventListener('prism-open-context-menu', handleOpenMenu);
     container.addEventListener('prism-play-track', handlePlayTrackEvt);
     container.addEventListener('prism-row-select', handleRowSelectEvt);
 
     return () => {
       container.removeEventListener('prism-open-context-menu', handleOpenMenu);
-      window.removeEventListener('prism-open-context-menu', handleOpenMenu);
       container.removeEventListener('prism-play-track', handlePlayTrackEvt);
       container.removeEventListener('prism-row-select', handleRowSelectEvt);
     };

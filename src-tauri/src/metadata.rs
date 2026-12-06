@@ -45,15 +45,70 @@ fn parse_replay_gain_peak(peak_str: &str) -> Option<f32> {
     clean.trim().parse::<f32>().ok()
 }
 
-static ART_CACHE: std::sync::OnceLock<parking_lot::Mutex<std::collections::HashMap<String, Option<String>>>> = std::sync::OnceLock::new();
+const MAX_ART_CACHE_ENTRIES: usize = 256;
 
-fn get_art_cache() -> &'static parking_lot::Mutex<std::collections::HashMap<String, Option<String>>> {
-    ART_CACHE.get_or_init(|| parking_lot::Mutex::new(std::collections::HashMap::with_capacity(512)))
+struct BoundedArtCache {
+    map: std::collections::HashMap<String, Option<String>>,
+    order: std::collections::VecDeque<String>,
+    max_entries: usize,
+}
+
+impl BoundedArtCache {
+    fn new(max_entries: usize) -> Self {
+        Self {
+            map: std::collections::HashMap::with_capacity(max_entries),
+            order: std::collections::VecDeque::with_capacity(max_entries),
+            max_entries,
+        }
+    }
+
+    fn get(&self, key: &str) -> Option<&Option<String>> {
+        self.map.get(key)
+    }
+
+    fn insert(&mut self, key: String, value: Option<String>) {
+        if !self.map.contains_key(&key) {
+            if self.map.len() >= self.max_entries {
+                if let Some(oldest) = self.order.pop_front() {
+                    self.map.remove(&oldest);
+                }
+            }
+            self.order.push_back(key.clone());
+        }
+        self.map.insert(key, value);
+    }
+
+    fn clear(&mut self) {
+        self.map.clear();
+        self.order.clear();
+    }
+}
+
+static ART_CACHE: std::sync::OnceLock<parking_lot::Mutex<BoundedArtCache>> = std::sync::OnceLock::new();
+
+fn get_art_cache() -> &'static parking_lot::Mutex<BoundedArtCache> {
+    ART_CACHE.get_or_init(|| parking_lot::Mutex::new(BoundedArtCache::new(MAX_ART_CACHE_ENTRIES)))
 }
 
 pub fn clear_art_cache() {
     let cache = get_art_cache();
     cache.lock().clear();
+}
+
+#[cfg(test)]
+mod art_cache_tests {
+    use super::BoundedArtCache;
+
+    #[test]
+    fn test_art_cache_eviction() {
+        let mut cache = BoundedArtCache::new(3);
+        cache.insert("a".into(), Some("1".into()));
+        cache.insert("b".into(), Some("2".into()));
+        cache.insert("c".into(), Some("3".into()));
+        cache.insert("d".into(), Some("4".into()));
+        assert!(cache.get("a").is_none());
+        assert_eq!(cache.get("d"), Some(&Some("4".to_string())));
+    }
 }
 
 pub fn extract_track_art(path_str: &str) -> Option<String> {
@@ -137,9 +192,6 @@ pub fn extract_track_art(path_str: &str) -> Option<String> {
     }
 
     let mut guard = cache.lock();
-    if guard.len() >= 2000 {
-        guard.clear();
-    }
     guard.insert(path_str.to_string(), found_art.clone());
     found_art
 }

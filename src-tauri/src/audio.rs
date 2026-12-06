@@ -989,9 +989,9 @@ fn run_audio_engine(
     let mut last_device_check = std::time::Instant::now();
 
     loop {
-        // Drain commands (using timeout when idle so device changes are noticed while paused)
+        // Drain commands (using longer timeout when idle/paused to minimize CPU/WASAPI wakeups)
         let first_cmd = if !is_playing || current_track.is_none() || producer.is_none() {
-            match cmd_rx.recv_timeout(Duration::from_millis(150)) {
+            match cmd_rx.recv_timeout(Duration::from_millis(500)) {
                 Ok(cmd) => Some(cmd),
                 Err(crossbeam_channel::RecvTimeoutError::Timeout) => None,
                 Err(crossbeam_channel::RecvTimeoutError::Disconnected) => break,
@@ -1166,7 +1166,12 @@ fn run_audio_engine(
         let is_system_default = state.lock().selected_device_name.lock().is_none();
         let mut need_auto_switch = dev_err;
 
-        if !need_auto_switch && is_system_default && last_device_check.elapsed() >= Duration::from_millis(150) {
+        let device_check_interval = if is_playing {
+            Duration::from_millis(150)
+        } else {
+            Duration::from_millis(750)
+        };
+        if !need_auto_switch && is_system_default && last_device_check.elapsed() >= device_check_interval {
             last_device_check = std::time::Instant::now();
             if let Some(def_dev) = cpal::default_host().default_output_device() {
                 if let Ok(name) = def_dev.name() {

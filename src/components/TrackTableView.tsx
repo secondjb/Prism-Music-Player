@@ -46,6 +46,26 @@ class GridErrorBoundary extends React.Component<
   }
 }
 
+// Track mounted RevoGrid cell React roots so detached/unmounted cells never leak Fiber trees
+const mountedCellRoots = new Map<HTMLElement, ReturnType<typeof createRoot>>();
+let pruneScheduled = false;
+
+function schedulePruneDetachedRoots() {
+  if (pruneScheduled || mountedCellRoots.size < 64) return;
+  pruneScheduled = true;
+  setTimeout(() => {
+    pruneScheduled = false;
+    for (const [el, root] of mountedCellRoots.entries()) {
+      if (!el.isConnected) {
+        mountedCellRoots.delete(el);
+        try {
+          root.unmount();
+        } catch {}
+      }
+    }
+  }, 500);
+}
+
 // Custom React Cell Template adapter with dynamic entity keying.
 const createReactCellTemplate = (ReactComponent: React.ComponentType<any>, customProps?: any) => {
   return (h: any, p: any, addition: any) => {
@@ -63,6 +83,8 @@ const createReactCellTemplate = (ReactComponent: React.ComponentType<any>, custo
           try {
             if (!el._root) {
               el._root = createRoot(el);
+              mountedCellRoots.set(el, el._root);
+              schedulePruneDetachedRoots();
             }
             const vNode = createElement(ReactComponent, { ...props, key });
             el._root.render(vNode);
@@ -1331,6 +1353,16 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
       if (ro) ro.disconnect();
       window.removeEventListener('resize', handleResize);
       if (unlistenTauri) unlistenTauri();
+      setTimeout(() => {
+        for (const [el, root] of mountedCellRoots.entries()) {
+          if (!el.isConnected) {
+            mountedCellRoots.delete(el);
+            try {
+              root.unmount();
+            } catch {}
+          }
+        }
+      }, 0);
     };
   }, [tracks.length === 0]);
 

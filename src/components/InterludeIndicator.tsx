@@ -52,16 +52,36 @@ export const InterludeIndicator: React.FC<InterludeIndicatorProps> = React.memo(
       return;
     }
 
-    let rafId: number;
+    let rafId = 0;
     const loop = () => {
-      const elapsedSecs = (performance.now() - syncRef.current.perf) / 1000;
-      if (!document.hidden) {
-        setAnimTime(syncRef.current.time + elapsedSecs);
+      if (document.hidden) {
+        rafId = 0;
+        return;
       }
+      const elapsedSecs = (performance.now() - syncRef.current.perf) / 1000;
+      setAnimTime(syncRef.current.time + elapsedSecs);
       rafId = requestAnimationFrame(loop);
     };
-    rafId = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(rafId);
+
+    const handleVisibility = () => {
+      if (document.hidden) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else if (!rafId) {
+        rafId = requestAnimationFrame(loop);
+      }
+    };
+
+    if (!document.hidden) {
+      rafId = requestAnimationFrame(loop);
+    }
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [isActive, isPlaying, currentTime]);
 
   // Duration & phase calculations

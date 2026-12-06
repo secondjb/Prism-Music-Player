@@ -103,6 +103,9 @@ function createThumbnail(dataUrl: string, maxSize = 128): Promise<string> {
   });
 
   thumbPromiseCache.set(memoKey, p);
+  p.finally(() => {
+    thumbPromiseCache.delete(memoKey);
+  });
   return p;
 }
 

@@ -568,6 +568,12 @@ export const LyricLineRow = React.memo<LyricLineRowProps>(
         ? 'min(1100px, 90vw)'
         : 'min(900px, 86vw)';
 
+    const sizeScaleRatio =
+      !isActive && !isUnsynced && activeFontSize > 0 && inactiveFontSize !== activeFontSize
+        ? inactiveFontSize / activeFontSize
+        : 1;
+    const effectiveScale = scaleTarget * sizeScaleRatio;
+
     return (
       <div
         id={`lyric-line-${idx}`}
@@ -583,12 +589,12 @@ export const LyricLineRow = React.memo<LyricLineRowProps>(
         }`}
         style={{
           maxWidth: lineMaxWidth,
-          fontSize: isActive && !isUnsynced ? `${activeFontSize}px` : `${inactiveFontSize}px`,
+          fontSize: isUnsynced ? `${inactiveFontSize}px` : `${activeFontSize}px`,
           lineHeight: 1.35,
           opacity: opacityTarget,
-          transform: `translate3d(${transXTarget}px, ${transYTarget}px, 0) scale(${scaleTarget})`,
+          transform: `translate3d(${transXTarget}px, ${transYTarget}px, 0) scale(${effectiveScale})`,
           filter: blurAmount,
-          willChange: isLosslessGlowActive ? undefined : 'transform, opacity',
+          willChange: 'transform, opacity',
           transition: 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease-out',
           position: 'relative',
           zIndex: isLosslessGlowActive ? 30 : isActive && !isUnsynced ? 25 : 1,
@@ -597,11 +603,10 @@ export const LyricLineRow = React.memo<LyricLineRowProps>(
                 textShadow:
                   '0 1px 4px rgba(0,0,0,0.95), 0 2px 8px rgba(0,0,0,0.9), 0 0 16px rgba(0,0,0,0.85)',
               }
-            : {}),
-          ...(isLosslessGlowActive
+            : isLosslessGlowActive && line.hasSyllables
             ? {
-                filter:
-                  'drop-shadow(0 0 20px color-mix(in srgb, var(--color-stop-1, #6366f1) 85%, transparent)) drop-shadow(0 0 35px color-mix(in srgb, var(--color-stop-2, #818cf8) 50%, transparent))',
+                textShadow:
+                  '0 0 18px color-mix(in srgb, var(--color-stop-1, #6366f1) 45%, transparent)',
               }
             : {}),
         }}

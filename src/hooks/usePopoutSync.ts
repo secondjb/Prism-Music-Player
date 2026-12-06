@@ -2,6 +2,7 @@ import { useEffect, useRef, useCallback } from 'react';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { Track, PopoutLyricsSettings } from '../types/player';
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 
 export interface PopoutSyncPayload {
   currentTrack: Track | null;
@@ -21,6 +22,7 @@ export interface PopoutSyncPayload {
 
 export type PopoutMessage =
   | { type: 'REQUEST_SYNC' }
+  | { type: 'POPOUT_CLOSED' }
   | { type: 'SYNC_STATE'; payload: PopoutSyncPayload }
   | { type: 'STATE_CHANGE'; payload: Partial<PopoutSyncPayload> }
   | { type: 'COMMAND'; action: 'togglePlay' | 'nextTrack' | 'previousTrack' | 'seek' | 'setVolume' | 'setPopoutSettings' | 'setLyricsAnimationStyle'; value?: any };
@@ -44,6 +46,7 @@ export function useMainWindowPopoutBridge() {
   const lyricsAnimationStyle = usePlayerStore((s) => s.lyricsAnimationStyle);
 
   const channelRef = useRef<BroadcastChannel | null>(null);
+  const popoutConnectedRef = useRef(false);
 
   const getFullPayload = useCallback((): PopoutSyncPayload => {
     const s = usePlayerStore.getState();
@@ -74,11 +77,15 @@ export function useMainWindowPopoutBridge() {
       if (!msg || !msg.type) return;
 
       if (msg.type === 'REQUEST_SYNC') {
+        popoutConnectedRef.current = true;
         bc.postMessage({
           type: 'SYNC_STATE',
           payload: getFullPayload(),
         });
+      } else if (msg.type === 'POPOUT_CLOSED') {
+        popoutConnectedRef.current = false;
       } else if (msg.type === 'COMMAND') {
+        popoutConnectedRef.current = true;
         const store = usePlayerStore.getState();
         switch (msg.action) {
           case 'togglePlay':
@@ -114,15 +121,27 @@ export function useMainWindowPopoutBridge() {
       }
     };
 
+    let unlistenClosed: (() => void) | null = null;
+    if (typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__) {
+      listen('lyrics-popout-closed', () => {
+        popoutConnectedRef.current = false;
+      })
+        .then((fn) => {
+          unlistenClosed = fn;
+        })
+        .catch(() => {});
+    }
+
     return () => {
+      unlistenClosed?.();
       bc.close();
       channelRef.current = null;
     };
   }, [getFullPayload]);
 
-  // Broadcast state changes whenever primary playback properties update
+  // Broadcast state changes only when a popout window is actively connected
   useEffect(() => {
-    if (!channelRef.current) return;
+    if (!channelRef.current || !popoutConnectedRef.current) return;
     channelRef.current.postMessage({
       type: 'STATE_CHANGE',
       payload: {
@@ -195,7 +214,14 @@ export function usePopoutSync() {
     // Request initial state on mount
     bc.postMessage({ type: 'REQUEST_SYNC' });
 
+    const handleBeforeUnload = () => {
+      bc.postMessage({ type: 'POPOUT_CLOSED' });
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+
     return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      bc.postMessage({ type: 'POPOUT_CLOSED' });
       bc.close();
       channelRef.current = null;
     };

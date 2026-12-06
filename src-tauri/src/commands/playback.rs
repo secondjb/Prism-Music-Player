@@ -149,7 +149,7 @@ pub fn open_lyrics_popout(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub fn close_lyrics_popout(app: AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("lyrics-popout") {
-        let _ = window.hide();
+        let _ = window.close();
     }
     Ok(())
 }
@@ -158,7 +158,7 @@ pub fn close_lyrics_popout(app: AppHandle) -> Result<(), String> {
 pub fn toggle_lyrics_popout(app: AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("lyrics-popout") {
         if window.is_visible().unwrap_or(false) {
-            let _ = window.hide();
+            let _ = window.close();
         } else {
             let _ = window.show();
             let _ = window.unminimize();

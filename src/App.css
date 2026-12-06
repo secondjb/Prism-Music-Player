@@ -675,10 +675,10 @@ body.is-popout {
 }
 
 
-/* Direct-DOM rAF Karaoke Syllable States */
+/* Direct-DOM rAF Karaoke Syllable States (compositor-only transitions, zero font-weight reflows) */
 .prism-syl {
   display: inline-block;
-  transition: transform 110ms ease-out;
+  transition: transform 110ms ease-out, opacity 110ms ease-out;
   transform: none;
   opacity: 0.45;
   color: rgba(255, 255, 255, 0.45);
@@ -691,7 +691,7 @@ body.is-popout {
 }
 
 .prism-syl[data-syl-state='active'][data-syl-glow='true'] {
-  text-shadow: 0 0 16px var(--color-stop-1, #6366f1);
+  color: color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, #ffffff);
 }
 
 .prism-syl[data-syl-state='past'] {
@@ -702,17 +702,15 @@ body.is-popout {
 
 .prism-syl-sub {
   display: inline-block;
-  transition: transform 100ms ease-out;
+  transition: transform 100ms ease-out, opacity 100ms ease-out;
   transform: none;
-  font-weight: 400;
+  font-weight: 500;
   color: rgba(255, 255, 255, 0.45);
 }
 
 .prism-syl-sub[data-syl-state='active'] {
   color: #ffffff;
-  font-weight: 700;
   transform: translate3d(0, -1px, 0) scale(1.06);
-  text-shadow: 0 0 12px var(--color-stop-1, #6366f1);
 }
 
 .prism-syl-sub[data-syl-state='past'] {
@@ -727,17 +725,15 @@ body.is-popout {
   display: inline-block;
   white-space: nowrap;
   margin-right: 0.28em;
-  transition: transform 100ms ease-out;
+  transition: transform 100ms ease-out, opacity 100ms ease-out;
   transform: none;
-  font-weight: 400;
+  font-weight: 500;
   color: color-mix(in srgb, var(--color-stop-1, #6366f1) 15%, rgba(255, 255, 255, 0.45));
 }
 
 .prism-syl-trans[data-syl-state='active'] {
   color: color-mix(in srgb, var(--color-stop-1, #6366f1) 25%, #ffffff);
-  font-weight: 700;
   transform: translate3d(0, -1px, 0) scale(1.06);
-  text-shadow: 0 0 12px var(--color-stop-1, #6366f1);
 }
 
 .prism-syl-trans[data-syl-state='past'] {

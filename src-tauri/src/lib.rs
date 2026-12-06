@@ -192,6 +192,10 @@ pub fn run() {
                     }
                     _ => {}
                 }
+            } else if window.label() == "lyrics-popout" {
+                if let tauri::WindowEvent::Destroyed = event {
+                    let _ = window.app_handle().emit("lyrics-popout-closed", ());
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![

@@ -60,12 +60,31 @@ export function getSyllableAnimationMetrics(style: string): SyllableAnimationMet
   }
 }
 
+export function computeNextSyllableTransitionMs(
+  currentTimeMs: number,
+  targets: ReadonlyArray<{ startMs: number; endMs: number }>
+): number | null {
+  let nextTs = Infinity;
+  for (let i = 0; i < targets.length; i++) {
+    const { startMs, endMs } = targets[i];
+    if (startMs > currentTimeMs && startMs < nextTs) {
+      nextTs = startMs;
+    }
+    if (endMs > currentTimeMs && endMs < nextTs) {
+      nextTs = endMs;
+    }
+  }
+  if (!Number.isFinite(nextTs)) return null;
+  return Math.max(0, nextTs - currentTimeMs);
+}
+
 export function attachSyllableTimeline(
   container: HTMLElement,
   options: {
     isPlaying: boolean;
     isLinePast: boolean;
     getBaseClock: () => { baseTimeMs: number; basePerfMs: number };
+    subscribeClockChange?: (cb: () => void) => () => void;
   }
 ): () => void {
   const nodes = container.querySelectorAll<HTMLElement>('[data-syl-start][data-syl-end]');
@@ -88,12 +107,25 @@ export function attachSyllableTimeline(
     return () => {};
   }
 
-  const applyAtTime = (nowPerf: number) => {
+  let timerId: ReturnType<typeof setTimeout> | null = null;
+  let disposed = false;
+
+  const clearTimer = () => {
+    if (timerId !== null) {
+      clearTimeout(timerId);
+      timerId = null;
+    }
+  };
+
+  const applyAndSchedule = () => {
+    if (disposed) return;
+    clearTimer();
+
     const { baseTimeMs, basePerfMs } = options.getBaseClock();
     const currentMs = interpolatePlaybackTimeMs(
       baseTimeMs,
       basePerfMs,
-      nowPerf,
+      performance.now(),
       options.isPlaying
     );
 
@@ -110,52 +142,43 @@ export function attachSyllableTimeline(
         item.el.dataset.sylState = nextState;
       }
     }
+
+    if (!options.isPlaying || options.isLinePast || isAppHidden()) {
+      return;
+    }
+
+    const delayMs = computeNextSyllableTransitionMs(currentMs, targets);
+    if (delayMs !== null) {
+      timerId = setTimeout(applyAndSchedule, Math.max(4, Math.ceil(delayMs)));
+    }
   };
 
   // Immediate synchronous pass so initial state is exact even when paused
-  applyAtTime(performance.now());
+  applyAndSchedule();
 
   if (!options.isPlaying || options.isLinePast) {
-    return () => {};
+    return () => {
+      disposed = true;
+      clearTimer();
+    };
   }
 
-  let rafId = 0;
-  let disposed = false;
+  const unsubClock = options.subscribeClockChange
+    ? options.subscribeClockChange(applyAndSchedule)
+    : () => {};
 
-  const tick = (nowPerf: number) => {
-    if (disposed || isAppHidden()) {
-      rafId = 0;
-      return;
-    }
-    applyAtTime(nowPerf);
-    rafId = requestAnimationFrame(tick);
-  };
-
-  const startLoop = () => {
-    if (disposed || rafId || isAppHidden()) return;
-    rafId = requestAnimationFrame(tick);
-  };
-
-  const stopLoop = () => {
-    if (rafId) {
-      cancelAnimationFrame(rafId);
-      rafId = 0;
-    }
-  };
-
-  startLoop();
   const unsubVis = subscribeAppVisibility((hidden) => {
     if (hidden) {
-      stopLoop();
+      clearTimer();
     } else {
-      applyAtTime(performance.now());
-      startLoop();
+      applyAndSchedule();
     }
   });
 
   return () => {
     disposed = true;
-    stopLoop();
+    clearTimer();
+    unsubClock();
     unsubVis();
   };
 }

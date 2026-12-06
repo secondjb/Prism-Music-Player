@@ -544,13 +544,18 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
     };
 
     let isLoopRunning = false;
+    let lastRenderTime = 0;
+    const TARGET_FRAME_MS = 1000 / 30; // 30 FPS cap to avoid 240Hz DWM/GPU compositing overhead
 
     const loop = (now: number) => {
       if (!activeRef.current || isAppHidden()) {
         isLoopRunning = false;
         return;
       }
-      render(now);
+      if (isDraggingRef.current || lastRenderTime === 0 || now - lastRenderTime >= TARGET_FRAME_MS - 1) {
+        lastRenderTime = now;
+        render(now);
+      }
       if (isPlayingRef.current || isDraggingRef.current) {
         animationFrameId = requestAnimationFrame(loop);
       } else {
@@ -560,6 +565,7 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
 
     const requestTick = () => {
       if (!activeRef.current || isAppHidden()) return;
+      lastRenderTime = 0;
       if (!isLoopRunning) {
         isLoopRunning = true;
         lastTime = performance.now();

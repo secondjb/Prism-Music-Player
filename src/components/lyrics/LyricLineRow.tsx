@@ -13,6 +13,7 @@ const sharedPlaybackClock: PlaybackClock = {
   basePerfMs: 0,
 };
 let clockSubscribed = false;
+const clockListeners = new Set<() => void>();
 
 function getSharedPlaybackClock(): PlaybackClock {
   if (!clockSubscribed) {
@@ -24,10 +25,19 @@ function getSharedPlaybackClock(): PlaybackClock {
       if (state.currentTime !== prev.currentTime || state.isPlaying !== prev.isPlaying) {
         sharedPlaybackClock.baseTimeMs = state.currentTime * 1000;
         sharedPlaybackClock.basePerfMs = typeof performance !== 'undefined' ? performance.now() : 0;
+        clockListeners.forEach((cb) => cb());
       }
     });
   }
   return sharedPlaybackClock;
+}
+
+function subscribeSharedClockChange(cb: () => void): () => void {
+  getSharedPlaybackClock();
+  clockListeners.add(cb);
+  return () => {
+    clockListeners.delete(cb);
+  };
 }
 
 interface SyllableItem {
@@ -123,6 +133,7 @@ const ActiveSyllableWords: React.FC<{
       isPlaying,
       isLinePast: isPast,
       getBaseClock: getSharedPlaybackClock,
+      subscribeClockChange: subscribeSharedClockChange,
     });
   }, [isPlaying, isPast, line.id, lyricsAnimationStyle, showTrans, translationMode, showRom, romanizationMode]);
 
@@ -212,6 +223,7 @@ const ActiveSubRomWords: React.FC<{
       isPlaying,
       isLinePast: isPast,
       getBaseClock: getSharedPlaybackClock,
+      subscribeClockChange: subscribeSharedClockChange,
     });
   }, [isPlaying, isPast, line.id]);
 
@@ -266,6 +278,7 @@ const ActiveSubTransWords: React.FC<{
       isPlaying,
       isLinePast: isPast,
       getBaseClock: getSharedPlaybackClock,
+      subscribeClockChange: subscribeSharedClockChange,
     });
   }, [isPlaying, isPast, line.id, subTrans]);
 
@@ -513,11 +526,6 @@ export const LyricLineRow = React.memo<LyricLineRowProps>(
             ? {
                 textShadow:
                   '0 1px 4px rgba(0,0,0,0.95), 0 2px 8px rgba(0,0,0,0.9), 0 0 16px rgba(0,0,0,0.85)',
-              }
-            : isLosslessGlowActive && line.hasSyllables
-            ? {
-                textShadow:
-                  '0 0 18px color-mix(in srgb, var(--color-stop-1, #6366f1) 45%, transparent)',
               }
             : {}),
         }}

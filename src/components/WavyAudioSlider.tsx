@@ -170,34 +170,6 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
     requestTickRef.current?.();
   }, [currentTrackId]);
 
-  // Re-draw immediately when theme colors update or style changes on documentElement
-  useEffect(() => {
-    const onThemeChange = () => {
-      requestTickRef.current?.();
-    };
-
-    window.addEventListener('prism-theme-colors-updated', onThemeChange);
-
-    const observer = new MutationObserver((mutations) => {
-      for (const m of mutations) {
-        if (m.type === 'attributes' && m.attributeName === 'style') {
-          onThemeChange();
-          break;
-        }
-      }
-    });
-
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['style'],
-    });
-
-    return () => {
-      window.removeEventListener('prism-theme-colors-updated', onThemeChange);
-      observer.disconnect();
-    };
-  }, []);
-
   const thumbRadius = size === 'sm' ? 5.0 : size === 'lg' ? 7.0 : 6.0;
   const paddingX = thumbRadius + 4;
 
@@ -322,7 +294,7 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let animationFrameId: number;
+    let animationFrameId: number | null = null;
     let lastTime = performance.now();
     let accumulatedWaveTime = 0;
     let cachedWidth = Math.max(1, canvas.clientWidth || 300);
@@ -373,7 +345,7 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
         accumulatedWaveTime += dt;
       }
 
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const targetW = Math.round(cachedWidth * dpr);
       const targetH = Math.round(cachedHeight * dpr);
       if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -484,7 +456,7 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
           ctx.moveTo(currentPaddingX, centerY);
 
           const invWavelength2Pi = (2 * Math.PI) / wavelength;
-          for (let x = currentPaddingX; x <= thumbX; x += 3) {
+          for (let x = currentPaddingX; x <= thumbX; x += 6) {
             const relX = x - currentPaddingX;
             const startEnv = invTransition > 0 ? smootherstep(relX * invTransition) : 1;
             const endEnv = invTransition > 0 ? smootherstep((activeSpan - relX) * invTransition) : 1;
@@ -543,42 +515,69 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
       }
     };
 
+    let timeoutId: number | null = null;
     let isLoopRunning = false;
-    let lastRenderTime = 0;
-    const TARGET_FRAME_MS = 1000 / 30; // 30 FPS cap to avoid 240Hz DWM/GPU compositing overhead
+    const TARGET_FRAME_MS = 50; // 20 FPS timer during playback so 239Hz BeginMainFrame sleeps
 
-    const loop = (now: number) => {
+    const clearScheduled = () => {
+      if (animationFrameId !== null) {
+        cancelAnimationFrame(animationFrameId);
+        animationFrameId = null;
+      }
+      if (timeoutId !== null) {
+        window.clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+    };
+
+    const scheduleNext = () => {
       if (!activeRef.current || isAppHidden()) {
         isLoopRunning = false;
         return;
       }
-      if (isDraggingRef.current || lastRenderTime === 0 || now - lastRenderTime >= TARGET_FRAME_MS - 1) {
-        lastRenderTime = now;
-        render(now);
-      }
-      if (isPlayingRef.current || isDraggingRef.current) {
-        animationFrameId = requestAnimationFrame(loop);
+      if (isDraggingRef.current) {
+        animationFrameId = requestAnimationFrame(tick);
+      } else if (isPlayingRef.current) {
+        timeoutId = window.setTimeout(() => {
+          timeoutId = null;
+          tick();
+        }, TARGET_FRAME_MS);
       } else {
         isLoopRunning = false;
       }
     };
 
-    const requestTick = () => {
-      if (!activeRef.current || isAppHidden()) return;
-      lastRenderTime = 0;
-      if (!isLoopRunning) {
-        isLoopRunning = true;
-        lastTime = performance.now();
-        animationFrameId = requestAnimationFrame(loop);
+    const tick = () => {
+      if (!activeRef.current || isAppHidden()) {
+        isLoopRunning = false;
+        return;
       }
+      render(performance.now());
+      scheduleNext();
+    };
+
+    const requestTick = (forceImmediate = false) => {
+      if (!activeRef.current || isAppHidden()) return;
+      if (isLoopRunning) {
+        if (forceImmediate || isDraggingRef.current) {
+          clearScheduled();
+          render(performance.now());
+          scheduleNext();
+        }
+        return;
+      }
+      isLoopRunning = true;
+      lastTime = performance.now();
+      render(lastTime);
+      scheduleNext();
     };
 
     const handleVisibility = (hidden: boolean) => {
       if (hidden) {
-        cancelAnimationFrame(animationFrameId);
+        clearScheduled();
         isLoopRunning = false;
       } else {
-        requestTick();
+        requestTick(true);
       }
     };
     const unsubVis = subscribeAppVisibility(handleVisibility);
@@ -588,7 +587,7 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
         if (entry.contentRect) {
           cachedWidth = Math.max(1, Math.round(entry.contentRect.width));
           cachedHeight = Math.max(1, Math.round(entry.contentRect.height));
-          requestTick();
+          requestTick(true);
         }
       }
     });
@@ -596,7 +595,7 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
 
     const onThemeRefresh = () => {
       cachedPalette = computeThemePalette();
-      requestTick();
+      requestTick(true);
     };
     window.addEventListener('prism-theme-colors-updated', onThemeRefresh);
     const themeObserver = new MutationObserver((mutations) => {
@@ -612,11 +611,11 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
       attributeFilter: ['style'],
     });
 
-    requestTickRef.current = requestTick;
-    requestTick();
+    requestTickRef.current = () => requestTick(false);
+    requestTick(true);
 
     return () => {
-      cancelAnimationFrame(animationFrameId);
+      clearScheduled();
       resizeObserver.disconnect();
       unsubVis();
       window.removeEventListener('prism-theme-colors-updated', onThemeRefresh);
@@ -654,7 +653,11 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
         </div>
       )}
 
-      <canvas ref={canvasRef} className="w-full h-full block" />
+      <canvas
+        ref={canvasRef}
+        className="w-full h-full block"
+        style={{ contain: 'strict', transform: 'translate3d(0, 0, 0)' }}
+      />
     </div>
   );
 };

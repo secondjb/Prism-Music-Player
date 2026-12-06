@@ -14,6 +14,8 @@ interface WavyAudioSliderProps {
   size?: 'sm' | 'md' | 'lg';
   title?: string;
   active?: boolean;
+  /** When true, syncs playback position directly from usePlayerStore without React re-renders */
+  subscribeToCurrentTime?: boolean;
 }
 
 // Convert CSS hex or rgb string to [r, g, b] in 0-255
@@ -103,6 +105,7 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
   size = 'md',
   title,
   active = true,
+  subscribeToCurrentTime = false,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -143,6 +146,18 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
     syncRef.current = { val: value, timestamp: performance.now() };
     requestTickRef.current?.();
   }, [value]);
+
+  useEffect(() => {
+    if (!subscribeToCurrentTime) return;
+    syncRef.current = { val: usePlayerStore.getState().currentTime, timestamp: performance.now() };
+    const unsub = usePlayerStore.subscribe((state, prev) => {
+      if (state.currentTime !== prev.currentTime) {
+        syncRef.current = { val: state.currentTime, timestamp: performance.now() };
+        requestTickRef.current?.();
+      }
+    });
+    return unsub;
+  }, [subscribeToCurrentTime]);
 
   useEffect(() => {
     requestTickRef.current?.();
@@ -313,6 +328,39 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
     let cachedWidth = Math.max(1, canvas.clientWidth || 300);
     let cachedHeight = Math.max(1, canvas.clientHeight || 24);
 
+    const computeThemePalette = () => {
+      let rawColor1 = document.documentElement.style.getPropertyValue('--color-stop-1')?.trim();
+      let rawColor2 = document.documentElement.style.getPropertyValue('--color-stop-2')?.trim();
+      if (!rawColor1 || !rawColor2) {
+        try {
+          const rootStyle = getComputedStyle(document.documentElement);
+          rawColor1 = rawColor1 || rootStyle.getPropertyValue('--color-stop-1').trim();
+          rawColor2 = rawColor2 || rootStyle.getPropertyValue('--color-stop-2').trim();
+        } catch {
+          // fallback
+        }
+      }
+      if (!rawColor1 || rawColor1.startsWith('var(')) rawColor1 = '#6366f1';
+      if (!rawColor2 || rawColor2.startsWith('var(')) rawColor2 = '#818cf8';
+
+      const primaryRgb = parseRgb(rawColor1, [99, 102, 241]);
+      const secondaryRgb = parseRgb(rawColor2, [129, 140, 248]);
+      const tertiaryRgb = secondaryRgb;
+
+      return {
+        layer1Light: shiftTonalRgba(tertiaryRgb, +0.18, 0.85, 0.42),
+        layer1Dark: shiftTonalRgba(tertiaryRgb, -0.15, 1.30, 0.30),
+        layer2Dark: shiftTonalRgba(secondaryRgb, -0.16, 1.30, 0.68),
+        layer2Light: shiftTonalRgba(secondaryRgb, +0.18, 0.85, 0.58),
+        layer3Light: shiftTonalRgba(primaryRgb, +0.20, 0.90, 0.98),
+        layer3Dark: shiftTonalRgba(primaryRgb, -0.14, 1.35, 0.90),
+        thumbGlowColor: shiftTonalRgba(primaryRgb, -0.10, 1.25, 0.32),
+        thumbSolidColor: shiftTonalRgba(primaryRgb, +0.15, 0.95, 1.0),
+      };
+    };
+
+    let cachedPalette = computeThemePalette();
+
     const smootherstep = (t: number) => {
       const c = Math.max(0, Math.min(1, t));
       return c * c * c * (c * (c * 6 - 15) + 10);
@@ -386,33 +434,16 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
       const activeTrackWidth = Math.max(1, width - 2 * currentPaddingX);
       const thumbX = currentPaddingX + percent * activeTrackWidth;
 
-      // Dynamic theme colors
-      let rawColor1 = document.documentElement.style.getPropertyValue('--color-stop-1')?.trim();
-      let rawColor2 = document.documentElement.style.getPropertyValue('--color-stop-2')?.trim();
-      if (!rawColor1 || !rawColor2) {
-        try {
-          const rootStyle = getComputedStyle(document.documentElement);
-          rawColor1 = rawColor1 || rootStyle.getPropertyValue('--color-stop-1').trim();
-          rawColor2 = rawColor2 || rootStyle.getPropertyValue('--color-stop-2').trim();
-        } catch {
-          // fallback
-        }
-      }
-      if (!rawColor1 || rawColor1.startsWith('var(')) rawColor1 = '#6366f1';
-      if (!rawColor2 || rawColor2.startsWith('var(')) rawColor2 = '#818cf8';
-
-      const primaryRgb = parseRgb(rawColor1, [99, 102, 241]);
-      const secondaryRgb = parseRgb(rawColor2, [129, 140, 248]);
-      const tertiaryRgb = secondaryRgb;
-
-      const layer1Light = shiftTonalRgba(tertiaryRgb, +0.18, 0.85, 0.42);
-      const layer1Dark = shiftTonalRgba(tertiaryRgb, -0.15, 1.30, 0.30);
-      const layer2Dark = shiftTonalRgba(secondaryRgb, -0.16, 1.30, 0.68);
-      const layer2Light = shiftTonalRgba(secondaryRgb, +0.18, 0.85, 0.58);
-      const layer3Light = shiftTonalRgba(primaryRgb, +0.20, 0.90, 0.98);
-      const layer3Dark = shiftTonalRgba(primaryRgb, -0.14, 1.35, 0.90);
-      const thumbGlowColor = shiftTonalRgba(primaryRgb, -0.10, 1.25, 0.32);
-      const thumbSolidColor = shiftTonalRgba(primaryRgb, +0.15, 0.95, 1.0);
+      const {
+        layer1Light,
+        layer1Dark,
+        layer2Dark,
+        layer2Light,
+        layer3Light,
+        layer3Dark,
+        thumbGlowColor,
+        thumbSolidColor,
+      } = cachedPalette;
 
       // LastWave-native continuous wave phases (2400ms, 1800ms, 1300ms)
       const phase1 = ((accumulatedWaveTime % 2400) / 2400) * 2 * Math.PI + 2.2;
@@ -453,7 +484,7 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
           ctx.moveTo(currentPaddingX, centerY);
 
           const invWavelength2Pi = (2 * Math.PI) / wavelength;
-          for (let x = currentPaddingX; x <= thumbX; x += 1.5) {
+          for (let x = currentPaddingX; x <= thumbX; x += 3) {
             const relX = x - currentPaddingX;
             const startEnv = invTransition > 0 ? smootherstep(relX * invTransition) : 1;
             const endEnv = invTransition > 0 ? smootherstep((activeSpan - relX) * invTransition) : 1;
@@ -557,6 +588,24 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
     });
     resizeObserver.observe(canvas);
 
+    const onThemeRefresh = () => {
+      cachedPalette = computeThemePalette();
+      requestTick();
+    };
+    window.addEventListener('prism-theme-colors-updated', onThemeRefresh);
+    const themeObserver = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        if (m.type === 'attributes' && m.attributeName === 'style') {
+          onThemeRefresh();
+          break;
+        }
+      }
+    });
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['style'],
+    });
+
     requestTickRef.current = requestTick;
     requestTick();
 
@@ -564,6 +613,8 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
       cancelAnimationFrame(animationFrameId);
       resizeObserver.disconnect();
       unsubVis();
+      window.removeEventListener('prism-theme-colors-updated', onThemeRefresh);
+      themeObserver.disconnect();
     };
   }, []);
 

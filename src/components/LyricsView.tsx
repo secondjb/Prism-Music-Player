@@ -13,7 +13,7 @@ import { LyricsSettingsModal } from './lyrics/LyricsSettingsModal';
 import { LyricsSplitLayout } from './lyrics/LyricsSplitLayout';
 import { LyricsCenteredLayout } from './lyrics/LyricsCenteredLayout';
 import { LyricsSearchModal } from './lyrics/LyricsSearchModal';
-import { InterludeGap, computeActiveLyricState, getLineEndSecs } from './lyrics/types';
+import { InterludeGap, buildLyricTimingIndex, computeActiveLyricState, getLineEndSecs } from './lyrics/types';
 import { calculateBalancedFontSize } from '../utils/lyricsTypography';
 
 const romanizer = createRomanizer({ japaneseDictPath: '/dict' });
@@ -300,8 +300,13 @@ export const LyricsView: React.FC = () => {
     return interludes;
   }, [lines]);
 
+  const lyricTimingIndex = useMemo(
+    () => buildLyricTimingIndex(lines, interludeList),
+    [lines, interludeList]
+  );
+
   const activeLyricState = usePlayerStore(
-    useShallow((s) => computeActiveLyricState(s.currentTime, lines, interludeList))
+    useShallow((s) => computeActiveLyricState(s.currentTime, lines, interludeList, lyricTimingIndex))
   );
 
   const { activeIndex, activeLinesKey, activeInterludeKey, isCurrentLinePassed } = activeLyricState;
@@ -529,8 +534,9 @@ export const LyricsView: React.FC = () => {
 
   // Reset scroll lock when song is scrubbed backwards or changed
   useEffect(() => {
-    let lastTime = 0;
-    const unsub = usePlayerStore.subscribe((state) => {
+    let lastTime = usePlayerStore.getState().currentTime;
+    const unsub = usePlayerStore.subscribe((state, prev) => {
+      if (state.currentTime === prev.currentTime) return;
       const curTime = state.currentTime;
       const dt = curTime - lastTime;
       if (dt < -1.0 || dt > 8.0) {

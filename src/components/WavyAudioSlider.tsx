@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useState, useCallback, useMemo, useId } from 'react';
+import React, { useRef, useEffect, useState, useCallback, useMemo } from 'react';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { isAppHidden, subscribeAppVisibility } from '../utils/windowVisibility';
 import { buildWaveTilePath } from '../utils/wavySliderPath';
@@ -153,14 +153,8 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
   active = true,
   subscribeToCurrentTime = false,
 }) => {
-  const uid = useId().replace(/:/g, '');
-  const clipId = `wavy-clip-${uid}`;
-  const grad1Id = `wavy-g1-${uid}`;
-  const grad2Id = `wavy-g2-${uid}`;
-  const grad3Id = `wavy-g3-${uid}`;
-
   const containerRef = useRef<HTMLDivElement>(null);
-  const clipRectRef = useRef<SVGRectElement>(null);
+  const clipDivRef = useRef<HTMLDivElement>(null);
   const baseLineRef = useRef<SVGLineElement>(null);
   const thumbGroupRef = useRef<SVGGElement>(null);
   const wave1Ref = useRef<SVGGElement>(null);
@@ -217,8 +211,8 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
     const trackW = Math.max(1, dimsRef.current.width - 2 * pX);
     const thumbX = pX + percent * trackW;
 
-    if (clipRectRef.current) {
-      clipRectRef.current.setAttribute('width', String(Math.max(0, thumbX - pX + trackThickness)));
+    if (clipDivRef.current) {
+      clipDivRef.current.style.width = `${Math.max(0, thumbX)}px`;
     }
     if (baseLineRef.current) {
       baseLineRef.current.setAttribute('x2', String(thumbX));
@@ -303,8 +297,10 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
     };
   }, [activeTrackWidth, baseAmp1, baseAmp2, baseAmp3, centerY]);
 
-  // Attach compositor-driven Web Animations API (WAAPI) timelines once
+  // Attach compositor-driven Web Animations API (WAAPI) timelines stepped at ~15 FPS
+  // so 240Hz displays don't flood DWM with 240 full-window swap-chain presents/sec
   useEffect(() => {
+    const TARGET_FPS = 15;
     const specs: Array<{ el: SVGGElement | null; wavelength: number; duration: number }> = [
       { el: wave1Ref.current, wavelength: 160, duration: 2400 },
       { el: wave2Ref.current, wavelength: 125, duration: 1800 },
@@ -313,12 +309,13 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
     const created: Animation[] = [];
     for (const { el, wavelength, duration } of specs) {
       if (el && typeof el.animate === 'function') {
+        const steps = Math.max(12, Math.round((duration / 1000) * TARGET_FPS));
         const anim = el.animate(
           [
             { transform: `translate3d(${-wavelength}px, 0, 0)` },
             { transform: 'translate3d(0px, 0, 0)' },
           ],
-          { duration, iterations: Infinity, easing: 'linear' }
+          { duration, iterations: Infinity, easing: `steps(${steps}, end)` }
         );
         created.push(anim);
       }
@@ -487,124 +484,88 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
         </div>
       )}
 
-      <svg
-        width={dims.width}
-        height={dims.height}
-        className="w-full h-full block overflow-visible"
-      >
-        <defs>
-          <clipPath id={clipId}>
-            <rect
-              ref={clipRectRef}
-              x={paddingX - trackThickness}
-              y={0}
-              width={Math.max(0, initialThumbX - paddingX + trackThickness)}
-              height={dims.height}
-            />
-          </clipPath>
-          <linearGradient id={grad1Id} x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor={palette.layer1Light} />
-            <stop offset="100%" stopColor={palette.layer1Dark} />
-          </linearGradient>
-          <linearGradient id={grad2Id} x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor={palette.layer2Dark} />
-            <stop offset="100%" stopColor={palette.layer2Light} />
-          </linearGradient>
-          <linearGradient id={grad3Id} x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor={palette.layer3Light} />
-            <stop offset="100%" stopColor={palette.layer3Dark} />
-          </linearGradient>
-        </defs>
-
+      <div className="relative w-full h-full">
         {/* 1. Inactive background track */}
-        <line
-          x1={paddingX}
-          y1={centerY}
-          x2={Math.max(paddingX, dims.width - paddingX)}
-          y2={centerY}
-          stroke="rgba(255, 255, 255, 0.14)"
-          strokeWidth={trackThickness}
-          strokeLinecap="round"
-        />
-
-        {/* 2. Clipped Active Waves & Baseline */}
-        <g clipPath={`url(#${clipId})`}>
-          <g transform={`translate(${paddingX}, 0)`}>
-            <g
-              ref={wave1Ref}
-              style={{
-                opacity: isDragging ? 0.35 : 1,
-                willChange: active && isPlaying ? 'transform' : 'auto',
-              }}
-            >
-              <path
-                d={path1}
-                fill="none"
-                stroke={`url(#${grad1Id})`}
-                strokeWidth={size === 'sm' ? 1.0 : 1.2}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </g>
-            <g
-              ref={wave2Ref}
-              style={{
-                opacity: isDragging ? 0.35 : 1,
-                willChange: active && isPlaying ? 'transform' : 'auto',
-              }}
-            >
-              <path
-                d={path2}
-                fill="none"
-                stroke={`url(#${grad2Id})`}
-                strokeWidth={size === 'sm' ? 1.2 : 1.5}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </g>
-            <g
-              ref={wave3Ref}
-              style={{
-                opacity: isDragging ? 0.35 : 1,
-                willChange: active && isPlaying ? 'transform' : 'auto',
-              }}
-            >
-              <path
-                d={path3}
-                fill="none"
-                stroke={`url(#${grad3Id})`}
-                strokeWidth={size === 'sm' ? 1.6 : 2.0}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </g>
-          </g>
-
-          {/* 3. Crisp Baseline Bar */}
+        <svg width={dims.width} height={dims.height} className="absolute inset-0 w-full h-full block">
           <line
-            ref={baseLineRef}
             x1={paddingX}
             y1={centerY}
-            x2={initialThumbX}
+            x2={Math.max(paddingX, dims.width - paddingX)}
             y2={centerY}
-            stroke={`url(#${grad3Id})`}
+            stroke="rgba(255, 255, 255, 0.14)"
             strokeWidth={trackThickness}
             strokeLinecap="round"
           />
-        </g>
+        </svg>
+
+        {/* 2. Clipped Active Waves & Baseline (CSS overflow-hidden avoids SVG clipPath GPU pass) */}
+        <div
+          ref={clipDivRef}
+          style={{ width: `${Math.max(0, initialThumbX)}px` }}
+          className="absolute inset-y-0 left-0 overflow-hidden pointer-events-none"
+        >
+          <svg width={dims.width} height={dims.height} className="block">
+            <g transform={`translate(${paddingX}, 0)`}>
+              <g ref={wave1Ref} style={{ opacity: isDragging ? 0.35 : 1 }}>
+                <path
+                  d={path1}
+                  fill="none"
+                  stroke={palette.layer1Light}
+                  strokeWidth={size === 'sm' ? 1.0 : 1.2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </g>
+              <g ref={wave2Ref} style={{ opacity: isDragging ? 0.35 : 1 }}>
+                <path
+                  d={path2}
+                  fill="none"
+                  stroke={palette.layer2Dark}
+                  strokeWidth={size === 'sm' ? 1.2 : 1.5}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </g>
+              <g ref={wave3Ref} style={{ opacity: isDragging ? 0.35 : 1 }}>
+                <path
+                  d={path3}
+                  fill="none"
+                  stroke={palette.layer3Light}
+                  strokeWidth={size === 'sm' ? 1.6 : 2.0}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </g>
+            </g>
+
+            {/* 3. Crisp Baseline Bar */}
+            <line
+              ref={baseLineRef}
+              x1={paddingX}
+              y1={centerY}
+              x2={initialThumbX}
+              y2={centerY}
+              stroke={palette.layer3Light}
+              strokeWidth={trackThickness}
+              strokeLinecap="round"
+            />
+          </svg>
+        </div>
 
         {/* 4. Leading Thumb Indicator */}
-        <g
-          ref={thumbGroupRef}
-          style={{
-            transform: `translate3d(${initialThumbX}px, 0, 0)`,
-            display: initialThumbX > paddingX ? '' : 'none',
-          }}
-        >
-          <circle cx={0} cy={centerY} r={thumbRadius + 3.5} fill={palette.thumbGlowColor} />
-          <circle cx={0} cy={centerY} r={thumbRadius} fill={palette.thumbSolidColor} />
-        </g>
-      </svg>
+        <svg width={dims.width} height={dims.height} className="absolute inset-0 w-full h-full block overflow-visible pointer-events-none">
+          <g
+            ref={thumbGroupRef}
+            style={{
+              transform: `translate3d(${initialThumbX}px, 0, 0)`,
+              display: initialThumbX > paddingX ? '' : 'none',
+            }}
+          >
+            <circle cx={0} cy={centerY} r={thumbRadius + 3.5} fill={palette.thumbGlowColor} />
+            <circle cx={0} cy={centerY} r={thumbRadius} fill={palette.thumbSolidColor} />
+          </g>
+        </svg>
+      </div>
     </div>
   );
 };

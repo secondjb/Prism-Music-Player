@@ -173,6 +173,7 @@ export const LyricsPopoutView: React.FC = () => {
           const pos = Array.isArray(res) ? res[0] : res;
           if (!isCancelled && typeof pos === 'number' && !isNaN(pos) && pos >= 0) {
             setCurrentTimeSecs(pos);
+            usePlayerStore.setState({ currentTime: pos });
           }
         } catch {}
       }

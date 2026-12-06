@@ -1,6 +1,34 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { ParsedLyricLine, LyricSyllable, isIdenticalLyricText } from '../../utils/lyricsParser';
+import { attachSyllableTimeline, getSyllableAnimationMetrics } from '../../utils/syllableAnimator';
+
+interface PlaybackClock {
+  baseTimeMs: number;
+  basePerfMs: number;
+}
+
+const sharedPlaybackClock: PlaybackClock = {
+  baseTimeMs: 0,
+  basePerfMs: 0,
+};
+let clockSubscribed = false;
+
+function getSharedPlaybackClock(): PlaybackClock {
+  if (!clockSubscribed) {
+    clockSubscribed = true;
+    const initial = usePlayerStore.getState();
+    sharedPlaybackClock.baseTimeMs = initial.currentTime * 1000;
+    sharedPlaybackClock.basePerfMs = typeof performance !== 'undefined' ? performance.now() : 0;
+    usePlayerStore.subscribe((state, prev) => {
+      if (state.currentTime !== prev.currentTime || state.isPlaying !== prev.isPlaying) {
+        sharedPlaybackClock.baseTimeMs = state.currentTime * 1000;
+        sharedPlaybackClock.basePerfMs = typeof performance !== 'undefined' ? performance.now() : 0;
+      }
+    });
+  }
+  return sharedPlaybackClock;
+}
 
 interface SyllableItem {
   syl: LyricSyllable;
@@ -17,75 +45,21 @@ const renderSyllableTransWords = (
   transWords: string[],
   wordDur: number,
   line: ParsedLyricLine,
-  currentTimeMs: number,
   isPast: boolean,
-  lyricsAnimationStyle: string
+  hasLosslessGlow: boolean
 ) => {
   return transWords.map((word, wIdx) => {
     const sylStart = line.timeMs + wIdx * wordDur;
     const sylEnd = sylStart + wordDur;
-    const isSylActive = currentTimeMs >= 0 && currentTimeMs >= sylStart && currentTimeMs < sylEnd;
-    const isSylPast = isPast || (currentTimeMs >= 0 && currentTimeMs >= sylEnd);
-
-    let sylLift = 0;
-    let sylScale = 1;
-
-    if (isSylActive) {
-      switch (lyricsAnimationStyle) {
-        case 'karaoke_pulse':
-          sylLift = -4;
-          sylScale = 1.15;
-          break;
-        case 'card_pop':
-        case 'apple_zoom':
-          sylLift = -3.5;
-          sylScale = 1.12;
-          break;
-        case 'apple_fluid':
-        case 'lossless_glow':
-          sylLift = -2.5;
-          sylScale = 1.09;
-          break;
-        case 'kinetic_slide':
-          sylLift = -2;
-          sylScale = 1.07;
-          break;
-        case 'cinematic_blur':
-          sylLift = -1.5;
-          sylScale = 1.05;
-          break;
-        case 'minimal_wave':
-        default:
-          sylLift = 0;
-          sylScale = 1.02;
-          break;
-      }
-    }
 
     return (
       <span
         key={`${line.id}-trans-syl-${wIdx}`}
-        className="inline-block whitespace-nowrap transition-[transform,opacity,color] duration-200 ease-out mr-[0.28em]"
-        style={{
-          transform: `translate3d(0, ${sylLift}px, 0) scale(${sylScale})`,
-          willChange: isSylActive ? 'transform' : undefined,
-          position: isSylActive ? 'relative' : undefined,
-          zIndex: isSylActive ? 35 : undefined,
-          opacity: isSylActive ? 1 : isPast ? 0.45 : isSylPast ? 0.9 : 0.45,
-          color: isSylActive
-            ? '#ffffff'
-            : isPast
-            ? 'rgba(255, 255, 255, 0.45)'
-            : isSylPast
-            ? 'rgba(255, 255, 255, 0.90)'
-            : 'rgba(255, 255, 255, 0.45)',
-          ...(isSylActive && lyricsAnimationStyle === 'lossless_glow'
-            ? {
-                textShadow:
-                  '0 0 12px var(--color-stop-1, #6366f1), 0 0 24px var(--color-stop-2, #818cf8)',
-              }
-            : undefined),
-        }}
+        className="prism-syl whitespace-nowrap mr-[0.28em]"
+        data-syl-start={sylStart}
+        data-syl-end={sylEnd}
+        data-syl-state={isPast ? 'past' : 'idle'}
+        data-syl-glow={hasLosslessGlow ? 'true' : undefined}
       >
         {word}
       </span>
@@ -96,9 +70,8 @@ const renderSyllableTransWords = (
 const renderSyllableGroups = (
   wordGroups: WordGroup[],
   line: ParsedLyricLine,
-  currentTimeMs: number,
   isPast: boolean,
-  lyricsAnimationStyle: string,
+  hasLosslessGlow: boolean,
   useRomText = false
 ) => {
   return wordGroups.map((group) => (
@@ -111,68 +84,15 @@ const renderSyllableGroups = (
       {group.syllables.map(({ syl, sIdx }) => {
         const sylStart = syl.timeMs;
         const sylEnd = syl.timeMs + syl.durationMs;
-        const isSylActive = currentTimeMs >= 0 && currentTimeMs >= sylStart && currentTimeMs < sylEnd;
-        const isSylPast = isPast || (currentTimeMs >= 0 && currentTimeMs >= sylEnd);
-
-        let sylLift = 0;
-        let sylScale = 1;
-
-        if (isSylActive) {
-          switch (lyricsAnimationStyle) {
-            case 'karaoke_pulse':
-              sylLift = -4;
-              sylScale = 1.15;
-              break;
-            case 'card_pop':
-            case 'apple_zoom':
-              sylLift = -3.5;
-              sylScale = 1.12;
-              break;
-            case 'apple_fluid':
-            case 'lossless_glow':
-              sylLift = -2.5;
-              sylScale = 1.09;
-              break;
-            case 'kinetic_slide':
-              sylLift = -2;
-              sylScale = 1.07;
-              break;
-            case 'cinematic_blur':
-              sylLift = -1.5;
-              sylScale = 1.05;
-              break;
-            case 'minimal_wave':
-            default:
-              sylLift = 0;
-              sylScale = 1.02;
-              break;
-          }
-        }
 
         return (
           <span
             key={`${line.id}-syl-${sIdx}`}
-            className="inline-block transition-[transform,opacity,color] duration-200 ease-out"
-            style={{
-              transform: `translate3d(0, ${sylLift}px, 0) scale(${sylScale})`,
-              willChange: isSylActive ? 'transform' : undefined,
-              position: isSylActive ? 'relative' : undefined,
-              zIndex: isSylActive ? 35 : undefined,
-              opacity: isSylActive ? 1 : isPast ? 0.45 : isSylPast ? 0.9 : 0.45,
-              color: isSylActive
-                ? '#ffffff'
-                : isPast
-                ? 'rgba(255, 255, 255, 0.45)'
-                : isSylPast
-                ? 'rgba(255, 255, 255, 0.90)'
-                : 'rgba(255, 255, 255, 0.45)',
-              ...(isSylActive && lyricsAnimationStyle === 'lossless_glow'
-                ? {
-                    textShadow:
-                      '0 0 12px var(--color-stop-1, #6366f1), 0 0 24px var(--color-stop-2, #818cf8)',
-                  }
-                : undefined),
-            }}
+            className="prism-syl"
+            data-syl-start={sylStart}
+            data-syl-end={sylEnd}
+            data-syl-state={isPast ? 'past' : 'idle'}
+            data-syl-glow={hasLosslessGlow ? 'true' : undefined}
           >
             {useRomText ? (syl.romanizedText || syl.text) : syl.text}
           </span>
@@ -192,22 +112,52 @@ const ActiveSyllableWords: React.FC<{
   lyricsAnimationStyle: string;
   isPast: boolean;
 }> = ({ line, showTrans, translationMode, showRom, romanizationMode, wordGroups, lyricsAnimationStyle, isPast }) => {
-  const currentTimeMs = usePlayerStore((s) => s.currentTime * 1000);
+  const containerRef = useRef<HTMLSpanElement | null>(null);
+  const isPlaying = usePlayerStore((s) => s.isPlaying);
+  const metrics = getSyllableAnimationMetrics(lyricsAnimationStyle);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    return attachSyllableTimeline(el, {
+      isPlaying,
+      isLinePast: isPast,
+      getBaseClock: getSharedPlaybackClock,
+    });
+  }, [isPlaying, isPast, line.id, lyricsAnimationStyle, showTrans, translationMode, showRom, romanizationMode]);
+
+  let content: React.ReactNode;
   if (showTrans && translationMode === 'replace' && line.translation) {
     const transWords = line.translation.trim().split(/\s+/).filter(Boolean);
     const wordDur = line.durationMs / Math.max(1, transWords.length);
-    return <>{renderSyllableTransWords(transWords, wordDur, line, currentTimeMs, isPast, lyricsAnimationStyle)}</>;
-  }
-  if (showRom && romanizationMode === 'replace' && line.romanized) {
+    content = renderSyllableTransWords(transWords, wordDur, line, isPast, metrics.hasLosslessGlow);
+  } else if (showRom && romanizationMode === 'replace' && line.romanized) {
     const hasSylRom = wordGroups.some((g) => g.syllables.some(({ syl }) => syl.romanizedText));
     if (hasSylRom) {
-      return <>{renderSyllableGroups(wordGroups, line, currentTimeMs, isPast, lyricsAnimationStyle, true)}</>;
+      content = renderSyllableGroups(wordGroups, line, isPast, metrics.hasLosslessGlow, true);
+    } else {
+      const romWords = line.romanized.trim().split(/\s+/).filter(Boolean);
+      const wordDur = line.durationMs / Math.max(1, romWords.length);
+      content = renderSyllableTransWords(romWords, wordDur, line, isPast, metrics.hasLosslessGlow);
     }
-    const romWords = line.romanized.trim().split(/\s+/).filter(Boolean);
-    const wordDur = line.durationMs / Math.max(1, romWords.length);
-    return <>{renderSyllableTransWords(romWords, wordDur, line, currentTimeMs, isPast, lyricsAnimationStyle)}</>;
+  } else {
+    content = renderSyllableGroups(wordGroups, line, isPast, metrics.hasLosslessGlow);
   }
-  return <>{renderSyllableGroups(wordGroups, line, currentTimeMs, isPast, lyricsAnimationStyle)}</>;
+
+  return (
+    <span
+      ref={containerRef}
+      className="inline-flex flex-wrap justify-center items-baseline"
+      style={
+        {
+          '--syl-lift': `${metrics.liftPx}px`,
+          '--syl-scale': String(metrics.scale),
+        } as React.CSSProperties
+      }
+    >
+      {content}
+    </span>
+  );
 };
 
 const StaticSyllableWords: React.FC<{
@@ -220,30 +170,31 @@ const StaticSyllableWords: React.FC<{
   lyricsAnimationStyle: string;
   isPast: boolean;
 }> = ({ line, showTrans, translationMode, showRom, romanizationMode, wordGroups, lyricsAnimationStyle, isPast }) => {
+  const { hasLosslessGlow } = getSyllableAnimationMetrics(lyricsAnimationStyle);
   if (showTrans && translationMode === 'replace' && line.translation) {
     const transWords = line.translation.trim().split(/\s+/).filter(Boolean);
     const wordDur = line.durationMs / Math.max(1, transWords.length);
-    return <>{renderSyllableTransWords(transWords, wordDur, line, -1, isPast, lyricsAnimationStyle)}</>;
+    return <>{renderSyllableTransWords(transWords, wordDur, line, isPast, hasLosslessGlow)}</>;
   }
   if (showRom && romanizationMode === 'replace' && line.romanized) {
     const hasSylRom = wordGroups.some((g) => g.syllables.some(({ syl }) => syl.romanizedText));
     if (hasSylRom) {
-      return <>{renderSyllableGroups(wordGroups, line, -1, isPast, lyricsAnimationStyle, true)}</>;
+      return <>{renderSyllableGroups(wordGroups, line, isPast, hasLosslessGlow, true)}</>;
     }
     const romWords = line.romanized.trim().split(/\s+/).filter(Boolean);
     const wordDur = line.durationMs / Math.max(1, romWords.length);
-    return <>{renderSyllableTransWords(romWords, wordDur, line, -1, isPast, lyricsAnimationStyle)}</>;
+    return <>{renderSyllableTransWords(romWords, wordDur, line, isPast, hasLosslessGlow)}</>;
   }
-  return <>{renderSyllableGroups(wordGroups, line, -1, isPast, lyricsAnimationStyle)}</>;
+  return <>{renderSyllableGroups(wordGroups, line, isPast, hasLosslessGlow)}</>;
 };
 
 const renderSubRomGroups = (
   wordGroups: WordGroup[],
   line: ParsedLyricLine,
-  currentTimeMs: number,
   isPast: boolean,
   inactiveFontSize: number
 ) => {
+  const subFontSize = `${Math.max(12, inactiveFontSize * 0.65)}px`;
   return wordGroups.map((group) => (
     <span
       key={`${line.id}-rom-word-${group.wordIndex}`}
@@ -254,30 +205,16 @@ const renderSubRomGroups = (
       {group.syllables.map(({ syl, sIdx }) => {
         const sylStart = syl.timeMs;
         const sylEnd = syl.timeMs + syl.durationMs;
-        const isSylActive = currentTimeMs >= 0 && currentTimeMs >= sylStart && currentTimeMs < sylEnd;
-        const isSylPast = isPast || (currentTimeMs >= 0 && currentTimeMs >= sylEnd);
         const romText = syl.romanizedText || syl.text;
 
         return (
           <span
             key={`${line.id}-rom-${sIdx}`}
-            className="inline-block transition-[transform,opacity,color] duration-150"
-            style={{
-              fontSize: `${Math.max(12, inactiveFontSize * 0.65)}px`,
-              color: isSylActive
-                ? '#ffffff'
-                : isPast
-                ? 'rgba(255, 255, 255, 0.45)'
-                : isSylPast
-                ? 'rgba(255, 255, 255, 0.85)'
-                : 'rgba(255, 255, 255, 0.45)',
-              fontWeight: isSylActive ? 700 : 400,
-              transform: isSylActive ? 'translate3d(0, -1px, 0) scale(1.06)' : 'none',
-              willChange: isSylActive ? 'transform' : undefined,
-              textShadow: isSylActive
-                ? '0 0 10px rgba(255, 255, 255, 0.6), 0 0 18px var(--color-stop-1, #6366f1)'
-                : undefined,
-            }}
+            className={`prism-syl-sub ${isPast ? 'prism-syl-sub--dim' : ''}`}
+            data-syl-start={sylStart}
+            data-syl-end={sylEnd}
+            data-syl-state={isPast ? 'past' : 'idle'}
+            style={{ fontSize: subFontSize }}
           >
             {romText}
           </span>
@@ -293,8 +230,24 @@ const ActiveSubRomWords: React.FC<{
   inactiveFontSize: number;
   isPast: boolean;
 }> = ({ line, wordGroups, inactiveFontSize, isPast }) => {
-  const currentTimeMs = usePlayerStore((s) => s.currentTime * 1000);
-  return <>{renderSubRomGroups(wordGroups, line, currentTimeMs, isPast, inactiveFontSize)}</>;
+  const containerRef = useRef<HTMLSpanElement | null>(null);
+  const isPlaying = usePlayerStore((s) => s.isPlaying);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    return attachSyllableTimeline(el, {
+      isPlaying,
+      isLinePast: isPast,
+      getBaseClock: getSharedPlaybackClock,
+    });
+  }, [isPlaying, isPast, line.id]);
+
+  return (
+    <span ref={containerRef} className="inline-flex flex-wrap justify-center items-center gap-1">
+      {renderSubRomGroups(wordGroups, line, isPast, inactiveFontSize)}
+    </span>
+  );
 };
 
 const StaticSubRomWords: React.FC<{
@@ -303,42 +256,30 @@ const StaticSubRomWords: React.FC<{
   inactiveFontSize: number;
   isPast: boolean;
 }> = ({ line, wordGroups, inactiveFontSize, isPast }) => {
-  return <>{renderSubRomGroups(wordGroups, line, -1, isPast, inactiveFontSize)}</>;
+  return <>{renderSubRomGroups(wordGroups, line, isPast, inactiveFontSize)}</>;
 };
 
 const renderSubTransWords = (
   subTrans: string,
   line: ParsedLyricLine,
-  currentTimeMs: number,
   isPast: boolean,
   inactiveFontSize: number
 ) => {
   const transWords = subTrans.trim().split(/\s+/).filter(Boolean);
   const wordDur = line.durationMs / Math.max(1, transWords.length);
+  const subFontSize = `${Math.max(12, inactiveFontSize * 0.65)}px`;
   return transWords.map((word, wIdx) => {
     const sylStart = line.timeMs + wIdx * wordDur;
     const sylEnd = sylStart + wordDur;
-    const isSylActive = currentTimeMs >= 0 && currentTimeMs >= sylStart && currentTimeMs < sylEnd;
-    const isSylPast = isPast || (currentTimeMs >= 0 && currentTimeMs >= sylEnd);
 
     return (
       <span
         key={`${line.id}-trans-${wIdx}`}
-        className="inline-block whitespace-nowrap transition-[transform,opacity,color] duration-150 mr-[0.28em]"
-        style={{
-          fontSize: `${Math.max(12, inactiveFontSize * 0.65)}px`,
-          color: isSylActive
-            ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 25%, #ffffff)'
-            : isSylPast
-            ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, rgba(255, 255, 255, 0.85))'
-            : 'color-mix(in srgb, var(--color-stop-1, #6366f1) 15%, rgba(255, 255, 255, 0.45))',
-          fontWeight: isSylActive ? 700 : 400,
-          transform: isSylActive ? 'translate3d(0, -1px, 0) scale(1.06)' : 'none',
-          willChange: isSylActive ? 'transform' : undefined,
-          textShadow: isSylActive
-            ? '0 0 10px rgba(255, 255, 255, 0.6), 0 0 18px var(--color-stop-1, #6366f1)'
-            : undefined,
-        }}
+        className={`prism-syl-trans ${isPast ? 'prism-syl-trans--dim' : ''}`}
+        data-syl-start={sylStart}
+        data-syl-end={sylEnd}
+        data-syl-state={isPast ? 'past' : 'idle'}
+        style={{ fontSize: subFontSize }}
       >
         {word}
       </span>
@@ -352,8 +293,24 @@ const ActiveSubTransWords: React.FC<{
   inactiveFontSize: number;
   isPast: boolean;
 }> = ({ line, subTrans, inactiveFontSize, isPast }) => {
-  const currentTimeMs = usePlayerStore((s) => s.currentTime * 1000);
-  return <>{renderSubTransWords(subTrans, line, currentTimeMs, isPast, inactiveFontSize)}</>;
+  const containerRef = useRef<HTMLSpanElement | null>(null);
+  const isPlaying = usePlayerStore((s) => s.isPlaying);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    return attachSyllableTimeline(el, {
+      isPlaying,
+      isLinePast: isPast,
+      getBaseClock: getSharedPlaybackClock,
+    });
+  }, [isPlaying, isPast, line.id, subTrans]);
+
+  return (
+    <span ref={containerRef} className="inline-flex flex-wrap justify-center items-center">
+      {renderSubTransWords(subTrans, line, isPast, inactiveFontSize)}
+    </span>
+  );
 };
 
 const StaticSubTransWords: React.FC<{
@@ -362,7 +319,7 @@ const StaticSubTransWords: React.FC<{
   inactiveFontSize: number;
   isPast: boolean;
 }> = ({ line, subTrans, inactiveFontSize, isPast }) => {
-  return <>{renderSubTransWords(subTrans, line, -1, isPast, inactiveFontSize)}</>;
+  return <>{renderSubTransWords(subTrans, line, isPast, inactiveFontSize)}</>;
 };
 
 export interface LyricLineRowProps {

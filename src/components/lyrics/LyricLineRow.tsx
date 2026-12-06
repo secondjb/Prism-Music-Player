@@ -65,9 +65,7 @@ const renderSyllableTransWords = (
     return (
       <span
         key={`${line.id}-trans-syl-${wIdx}`}
-        className={`inline-block whitespace-nowrap transition-all duration-200 ease-out mr-[0.28em] ${
-          isSylActive ? 'drop-shadow-md' : ''
-        }`}
+        className="inline-block whitespace-nowrap transition-[transform,opacity,color] duration-200 ease-out mr-[0.28em]"
         style={{
           transform: `translate3d(0, ${sylLift}px, 0) scale(${sylScale})`,
           willChange: isSylActive ? 'transform' : undefined,
@@ -154,9 +152,7 @@ const renderSyllableGroups = (
         return (
           <span
             key={`${line.id}-syl-${sIdx}`}
-            className={`inline-block transition-all duration-200 ease-out ${
-              isSylActive ? 'drop-shadow-md' : ''
-            }`}
+            className="inline-block transition-[transform,opacity,color] duration-200 ease-out"
             style={{
               transform: `translate3d(0, ${sylLift}px, 0) scale(${sylScale})`,
               willChange: isSylActive ? 'transform' : undefined,
@@ -265,7 +261,7 @@ const renderSubRomGroups = (
         return (
           <span
             key={`${line.id}-rom-${sIdx}`}
-            className="inline-block transition-all duration-150"
+            className="inline-block transition-[transform,opacity,color] duration-150"
             style={{
               fontSize: `${Math.max(12, inactiveFontSize * 0.65)}px`,
               color: isSylActive
@@ -328,7 +324,7 @@ const renderSubTransWords = (
     return (
       <span
         key={`${line.id}-trans-${wIdx}`}
-        className="inline-block whitespace-nowrap transition-all duration-150 mr-[0.28em]"
+        className="inline-block whitespace-nowrap transition-[transform,opacity,color] duration-150 mr-[0.28em]"
         style={{
           fontSize: `${Math.max(12, inactiveFontSize * 0.65)}px`,
           color: isSylActive

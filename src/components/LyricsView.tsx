@@ -911,11 +911,11 @@ export const LyricsView: React.FC = () => {
           className="absolute inset-0 -z-10 pointer-events-none overflow-hidden bg-[#09090b]"
           style={{ contain: 'strict', transform: 'translate3d(0, 0, 0)', willChange: 'transform' }}
         >
-          {(trackArt || bgTrackArt) && (
+          {(bgTrackArt || trackArt) && (
             <div
               className="absolute inset-0 bg-cover bg-center transition-all duration-700 scale-110"
               style={{
-                backgroundImage: `url(${trackArt || bgTrackArt})`,
+                backgroundImage: `url(${bgTrackArt || trackArt})`,
                 filter: `blur(${bgBlurAmount}px)`,
               }}
             />

@@ -123,16 +123,24 @@ pub fn extract_track_art(path_str: &str) -> Option<String> {
     let path = Path::new(path_str);
     let mut found_art = None;
 
-    if let Ok(tag) = Tag::read_from_path(path) {
-        for pic in tag.pictures() {
-            let mime = if pic.mime_type.is_empty() {
-                "image/jpeg".to_string()
-            } else {
-                pic.mime_type.clone()
-            };
-            let encoded = STANDARD.encode(&pic.data);
-            found_art = Some(format!("data:{};base64,{}", mime, encoded));
-            break;
+    let is_flac = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.eq_ignore_ascii_case("flac"))
+        .unwrap_or(false);
+
+    if is_flac {
+        if let Ok(tag) = Tag::read_from_path(path) {
+            for pic in tag.pictures() {
+                let mime = if pic.mime_type.is_empty() {
+                    "image/jpeg".to_string()
+                } else {
+                    pic.mime_type.clone()
+                };
+                let encoded = STANDARD.encode(&pic.data);
+                found_art = Some(format!("data:{};base64,{}", mime, encoded));
+                break;
+            }
         }
     }
 

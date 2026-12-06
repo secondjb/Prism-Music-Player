@@ -4,6 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { broadcastStateSync, broadcastPlaylistsSync, broadcastLibraryManifest, broadcastTrackNotFound, sendP2pFile } from '../utils/p2pSync';
 import { scheduleSavePlaybackQueue, scheduleSavePlaybackPosition } from '../utils/playbackPersistence';
+import { isAppHidden, subscribeAppVisibility } from '../utils/windowVisibility';
 
 interface UseAudioPlaybackOptions {
   trackArt?: string | null;
@@ -26,6 +27,7 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
   const nextTrack = usePlayerStore((s) => s.nextTrack);
   const sleepTimer = usePlayerStore((s) => s.sleepTimer);
   const tickSleepTimerSecond = usePlayerStore((s) => s.tickSleepTimerSecond);
+  const p2pConnectedClients = usePlayerStore((s) => s.p2pConnectedClients);
 
   // Auto-sync backend next track whenever queue or playback state changes
   useEffect(() => {
@@ -53,8 +55,7 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
         state.queue !== prevState.queue ||
         state.userQueue !== prevState.userQueue ||
         state.currentIndex !== prevState.currentIndex ||
-        state.p2pActiveDeviceId !== prevState.p2pActiveDeviceId ||
-        state.isPlaying !== prevState.isPlaying
+        state.p2pActiveDeviceId !== prevState.p2pActiveDeviceId
       ) {
         broadcastStateSync(true);
       }
@@ -94,7 +95,7 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
     });
 
     const checkDevice = async () => {
-      if (document.hidden) return;
+      if (isAppHidden()) return;
       try {
         const details = await invoke<any>('get_audio_output_details', { forceRefresh: false });
         if (details && details.active_device_name) {
@@ -105,20 +106,28 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
       }
     };
 
-    const handleVisibility = () => {
-      if (!document.hidden) {
+    let interval: ReturnType<typeof setInterval> | null = null;
+    const syncTimer = (hidden: boolean) => {
+      if (hidden) {
+        if (interval) {
+          clearInterval(interval);
+          interval = null;
+        }
+      } else {
         checkDevice();
+        if (!interval) {
+          interval = setInterval(checkDevice, 1500);
+        }
       }
     };
 
-    checkDevice();
-    const interval = setInterval(checkDevice, 1500);
-    document.addEventListener('visibilitychange', handleVisibility);
+    syncTimer(isAppHidden());
+    const unsubVis = subscribeAppVisibility(syncTimer);
 
     return () => {
       unlisten?.();
-      clearInterval(interval);
-      document.removeEventListener('visibilitychange', handleVisibility);
+      if (interval) clearInterval(interval);
+      unsubVis();
     };
   }, []);
 
@@ -142,13 +151,9 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
     let accumulatedUpdate = 0;
 
     const pollTick = async () => {
-      if (document.hidden) {
-        // When minimized, only poll at 1s if a P2P companion is actively connected
-        const s = usePlayerStore.getState();
-        if (s.p2pConnectedClients === 0) return;
-        const now = performance.now();
-        if (now - lastTick < 950) return;
-      }
+      const hidden = isAppHidden();
+      if (hidden && usePlayerStore.getState().p2pConnectedClients === 0) return;
+
       const tickStart = performance.now();
       const intervalJitter = tickStart - lastTick - pollInterval;
       lastTick = tickStart;
@@ -177,7 +182,7 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
             durFromRust > 0 ? durFromRust : state.currentTrack?.duration_secs || state.duration || 0;
 
           // Skip expensive React renders when app is minimized/hidden
-          if (!document.hidden) {
+          if (!hidden) {
             usePlayerStore.setState({
               currentTime: pos,
               ...(effectiveDur > 0 ? { duration: effectiveDur } : {}),
@@ -187,22 +192,25 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
           const updateEnd = performance.now();
           const updateDuration = updateEnd - updateStart;
 
-          accumulatedIpc += ipcDuration;
-          accumulatedUpdate += updateDuration;
-          tickCount++;
+          if (import.meta.env.DEV) {
+            accumulatedIpc += ipcDuration;
+            accumulatedUpdate += updateDuration;
+            tickCount++;
 
-          // Log warning if single poll exceeded 10ms or log periodic 5s performance summary
-          if (ipcDuration > 10 || updateDuration > 10) {
-            console.warn(
-              `[Perf:useAudioPlayback:SPIKE] Slow tick: IPC=${ipcDuration.toFixed(2)}ms, StateUpdate=${updateDuration.toFixed(2)}ms, Jitter=${intervalJitter.toFixed(1)}ms`
-            );
-          } else if (tickCount % 20 === 0) {
-            console.log(
-              `[Perf:useAudioPlayback:Avg] Avg IPC=${(accumulatedIpc / tickCount).toFixed(2)}ms, Avg Update=${(accumulatedUpdate / tickCount).toFixed(2)}ms, Jitter=${intervalJitter.toFixed(1)}ms (${tickCount} ticks)`
-            );
-            accumulatedIpc = 0;
-            accumulatedUpdate = 0;
-            tickCount = 0;
+            if (ipcDuration > 10 || updateDuration > 10) {
+              console.warn(
+                `[Perf:useAudioPlayback:SPIKE] Slow tick: IPC=${ipcDuration.toFixed(2)}ms, StateUpdate=${updateDuration.toFixed(2)}ms, Jitter=${intervalJitter.toFixed(1)}ms`
+              );
+            } else if (tickCount % 20 === 0) {
+              console.log(
+                `[Perf:useAudioPlayback:Avg] Avg IPC=${(accumulatedIpc / tickCount).toFixed(2)}ms, Avg Update=${(accumulatedUpdate / tickCount).toFixed(2)}ms, Jitter=${intervalJitter.toFixed(1)}ms (${tickCount} ticks)`
+              );
+              accumulatedIpc = 0;
+              accumulatedUpdate = 0;
+              tickCount = 0;
+            }
+          } else {
+            tickCount++;
           }
 
           const dur = effectiveDur;
@@ -219,9 +227,10 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
           }
 
           // Halt before transition if sleep timer expiring on last track
-          if (sleepTimer.active && sleepTimer.mode === 'tracks' && sleepTimer.remainingTracks <= 1) {
+          const activeSleepTimer = state.sleepTimer;
+          if (activeSleepTimer.active && activeSleepTimer.mode === 'tracks' && activeSleepTimer.remainingTracks <= 1) {
             if (effectiveDur > 1 && pos >= effectiveDur - 0.7) {
-              usePlayerStore.getState().pause();
+              state.pause();
               usePlayerStore.setState({
                 sleepTimer: { active: false, mode: 'tracks', remainingSeconds: 0, remainingTracks: 0 }
               });
@@ -230,7 +239,7 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
           }
 
           // Periodic P2P Companion state sync update
-          if (tickCount % 4 === 0) {
+          if (tickCount % 4 === 0 || hidden) {
             broadcastStateSync();
           }
           lastPosRef.current = pos;
@@ -241,18 +250,30 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
       }
     };
 
-    const interval = setInterval(pollTick, pollInterval);
-    const handleVisibility = () => {
-      if (!document.hidden) {
+    let interval: ReturnType<typeof setInterval> | null = null;
+    const startIntervalForState = (hidden: boolean) => {
+      if (interval) {
+        clearInterval(interval);
+        interval = null;
+      }
+      if (hidden) {
+        // When minimized, only poll at 1s if a P2P companion is actively connected
+        if (p2pConnectedClients > 0) {
+          interval = setInterval(pollTick, 1000);
+        }
+      } else {
         pollTick();
+        interval = setInterval(pollTick, pollInterval);
       }
     };
-    document.addEventListener('visibilitychange', handleVisibility);
+
+    startIntervalForState(isAppHidden());
+    const unsubVis = subscribeAppVisibility(startIntervalForState);
     return () => {
-      clearInterval(interval);
-      document.removeEventListener('visibilitychange', handleVisibility);
+      if (interval) clearInterval(interval);
+      unsubVis();
     };
-  }, [isPlaying, nextTrack, showLyricsFullscreen, activeTab]);
+  }, [isPlaying, nextTrack, showLyricsFullscreen, activeTab, p2pConnectedClients]);
 
   // Sleep timer interval tick (runs globally)
   useEffect(() => {
@@ -275,7 +296,6 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
         }).catch(() => {});
       }
       invoke('update_media_controls_playback', { isPlaying }).catch(() => {});
-      invoke('set_taskbar_playback_state', { isPlaying }).catch(() => {});
     }
 
     if (!('mediaSession' in navigator)) return;
@@ -391,19 +411,21 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
           const { current, total, track_id, bpm, key } = e.payload;
           const store = usePlayerStore.getState();
           const currentTracks = Array.isArray(store.tracks) ? store.tracks : [];
-          const updated = currentTracks.map((t) =>
-            t.id === track_id
-              ? {
-                  ...t,
-                  ...(bpm !== undefined ? { bpm } : {}),
-                  ...(key !== undefined ? { key } : {}),
-                }
-              : t
-          );
-          usePlayerStore.setState({
-            tracks: updated,
-            audioAnalysisProgress: { current, total },
-          });
+          const idx = currentTracks.findIndex((t) => t.id === track_id);
+          if (idx !== -1) {
+            const updated = currentTracks.slice();
+            updated[idx] = {
+              ...updated[idx],
+              ...(bpm !== undefined ? { bpm } : {}),
+              ...(key !== undefined ? { key } : {}),
+            };
+            usePlayerStore.setState({
+              tracks: updated,
+              audioAnalysisProgress: { current, total },
+            });
+          } else {
+            usePlayerStore.setState({ audioAnalysisProgress: { current, total } });
+          }
         }
       ).then((unlistenFn) => {
         unlistens.push(unlistenFn);

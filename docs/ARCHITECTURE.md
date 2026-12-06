@@ -61,10 +61,11 @@ Playback is managed by `GlobalAudioEngine`:
    - Opens an exclusive output stream on the active audio endpoint.
    - Devices and capabilities are cached with pre-warming on startup (`pre-warm audio devices cache asynchronously <1ms`).
 2. **Decoder (`symphonia`)**:
-   - Decodes audio streams for MP3, FLAC, WAV, AAC, ALAC, Vorbis, and Opus.
+   - Streams audio directly from disk (`File` + `MediaSourceStream`) for MP3, FLAC, WAV, AAC, ALAC, Vorbis, and Opus without buffering entire files into RAM.
    - Reads samples into planar format and normalizes channel interleaving.
 3. **Resampler (`rubato::SincFixedIn`)**:
-   - Automatically resamples non-native sample rates (e.g. 44.1 kHz, 96 kHz, 192 kHz) to match the hardware device's sample rate with zero audible distortion.
+   - Automatically resamples non-native sample rates (e.g. 44.1 kHz, 96 kHz, 192 kHz) to match the hardware device's sample rate using high-precision cubic sinc interpolation (`sinc_len: 128`, `oversampling_factor: 256`, `BlackmanHarris2`) with zero per-chunk heap allocations.
+   - Pauses the underlying CPAL/WASAPI stream (`stream.pause()`) when playback is paused or stopped so the real-time audio thread stays idle.
 4. **Volume & ReplayGain Normalization**:
    - Software gain is applied as linear amplitude: `amplitude = volume * 10^(replay_gain_db / 20)`.
    - Equal-power crossfading uses standard trigonometric curve `(cos(t), sin(t))` or smooth exponential curve to eliminate volume dips during transitions.
@@ -109,9 +110,10 @@ const { volume, setVolume } = usePlayerStore(
 );
 ```
 
-### 3.2 Centralized Audio Lifecycle Hook (`src/hooks/useAudioPlayback.ts`)
+### 3.2 Centralized Audio Lifecycle Hook (`src/hooks/useAudioPlayback.ts`) & Minimized Throttling
 - Bridges Zustand store events to Rust Tauri commands (`play_audio`, `pause_audio`, `resume_audio`, `stop_audio`, `seek_audio`, `set_volume`).
-- Synchronizes the Web MediaSession API (`navigator.mediaSession`) and Windows SMTC with track title, artist, album, and artwork.
+- Synchronizes Windows SMTC (`souvlaki`) and Taskbar Thumbnail Toolbar (`taskbar.rs`) natively without any hidden `<audio>` element, allowing WebView2 to suspend when minimized.
+- [`src/utils/windowVisibility.ts`](src/utils/windowVisibility.ts) combines `document.hidden` with Tauri's native `window-minimized-changed` event (`WindowEvent::Resized` -> `window.is_minimized()`) so `useAudioPlayback.ts`, `WavyAudioSlider.tsx`, `InterludeIndicator.tsx`, and `App.tsx` immediately clear polling intervals, cancel `requestAnimationFrame` loops, and unmount heavy blur layers while minimized.
 - Contains the auto-advance logic (`nextTrack()`) when tracks finish.
 - `togglePlay()` cleanly delegates to `pause()` and `resume()`, ensuring already loaded Symphonia audio streams remain active in memory without closing/re-opening the audio file from scratch.
 - `stop_audio` command explicitly flushes audio buffers, clears `current_track`, `pending_next`, and resets hardware playback position to 0 (used on `clearQueue`).

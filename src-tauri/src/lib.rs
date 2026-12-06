@@ -49,6 +49,7 @@ pub fn run() {
 
     let sync_state = std::sync::Arc::new(sync::SyncState::new(9876));
     let sync_state_server = sync_state.clone();
+    let main_minimized_state = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
 
     tauri::Builder::default()
         .setup(move |app| {
@@ -148,14 +149,25 @@ pub fn run() {
         .manage(sync_state)
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { .. } = event {
-                if window.label() == "main" {
-                    playback_state::flush_engine_position_on_exit(
-                        &window.state::<playback_state::PlaybackStateDb>(),
-                        &window.state::<GlobalAudioEngine>(),
-                    );
-                    std::process::exit(0);
+        .on_window_event(move |window, event| {
+            if window.label() == "main" {
+                match event {
+                    tauri::WindowEvent::Resized(_) => {
+                        if let Ok(minimized) = window.is_minimized() {
+                            let prev = main_minimized_state.swap(minimized, std::sync::atomic::Ordering::Relaxed);
+                            if prev != minimized {
+                                let _ = window.emit("window-minimized-changed", minimized);
+                            }
+                        }
+                    }
+                    tauri::WindowEvent::CloseRequested { .. } => {
+                        playback_state::flush_engine_position_on_exit(
+                            &window.state::<playback_state::PlaybackStateDb>(),
+                            &window.state::<GlobalAudioEngine>(),
+                        );
+                        std::process::exit(0);
+                    }
+                    _ => {}
                 }
             }
         })

@@ -97,15 +97,19 @@ export const App: React.FC = () => {
 
   // Dynamically extract and update theme gradient colors from album art globally across all views
   useEffect(() => {
-    if (trackArt || ambientArt) {
-      updateLogoGradientFromImage(trackArt || ambientArt);
+    const art = ambientArt || trackArt;
+    if (art) {
+      const albumKey = currentTrack
+        ? `${currentTrack.artist || ''}::${currentTrack.album || currentTrack.id}`
+        : null;
+      updateLogoGradientFromImage(art, albumKey);
     } else if (!currentTrack) {
       updateLogoGradientFromImage(null);
     }
   }, [trackArt, ambientArt, currentTrack]);
 
-  // Centralized hardware, MediaSession, and playback lifecycle hook
-  useAudioPlayback({ trackArt: trackArt || ambientArt });
+  // Centralized hardware, MediaSession, and playback lifecycle hook (prefer compact data URL for SMTC)
+  useAudioPlayback({ trackArt: ambientArt || trackArt });
 
   // Cross-window synchronization bridge for popout lyrics overlay
   useMainWindowPopoutBridge();
@@ -229,9 +233,35 @@ export const App: React.FC = () => {
     initLoad();
   }, [setTracks]);
 
-  // Filter tracks based on search query (metadata matches first, lyrics matches at the bottom)
+  // Filter tracks based on search query (metadata matches first, lyrics matches from SQLite at the bottom)
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const likedTrackIdSet = useMemo(() => new Set(likedTrackIds), [likedTrackIds]);
+  const [lyricsSearchMatchIds, setLyricsSearchMatchIds] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    const rawQ = deferredSearchQuery?.trim() || '';
+    const cleaned = rawQ.replace(/\b(replaygain|rg):(missing|none|untagged|0|0\.00|zero|tagged|valid)\b/gi, '').trim();
+    if (!cleaned || rawQ === 'replaygain' || rawQ === 'rg' || rawQ === 'has:no-replaygain') {
+      setLyricsSearchMatchIds(new Set());
+      return;
+    }
+    if (!window.__TAURI_INTERNALS__) return;
+
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      invoke<string[]>('search_tracks_by_lyrics', { query: cleaned })
+        .then((ids) => {
+          if (!cancelled && Array.isArray(ids)) {
+            setLyricsSearchMatchIds(new Set(ids));
+          }
+        })
+        .catch(() => {});
+    }, 80);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [deferredSearchQuery]);
 
   const filteredTracks = useMemo(() => {
     if (!deferredSearchQuery || !deferredSearchQuery.trim()) {
@@ -293,7 +323,9 @@ export const App: React.FC = () => {
 
       if (titleMatch || artistMatch || albumMatch) {
         metadataMatches.push(t);
-      } else if (t.unsynced_lyrics) {
+      } else if (lyricsSearchMatchIds.has(t.id)) {
+        lyricsOnlyMatches.push(t);
+      } else if (!window.__TAURI_INTERNALS__ && t.unsynced_lyrics) {
         const cleanLyrics = t.unsynced_lyrics.replace(/\[\d+:\d+(\.\d+)?\]/g, ' ');
         if (cleanLyrics.toLowerCase().includes(textFilter)) {
           lyricsOnlyMatches.push(t);
@@ -302,7 +334,7 @@ export const App: React.FC = () => {
     }
 
     return [...metadataMatches, ...lyricsOnlyMatches];
-  }, [tracks, deferredSearchQuery, activeTab, likedTrackIdSet]);
+  }, [tracks, deferredSearchQuery, activeTab, likedTrackIdSet, lyricsSearchMatchIds]);
 
   const listeningMsRef = useRef(0);
   const playStartTimestampRef = useRef<number | null>(null);
@@ -470,27 +502,31 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {/* Main App Body Layout (preserved in DOM to maintain scroll offsets) */}
-        <div className={`flex flex-1 min-h-0 z-10 ${isLyricsActive ? 'hidden' : ''}`}>
-          <Sidebar />
-          <main className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
-            <Header />
-            <div className="flex-1 min-h-0 overflow-hidden px-8 py-2 flex flex-col">
-              {renderContent()}
+        {/* Main App Body Layout (unmounted when in Fullscreen Lyrics or minimized to free RevoGrid & GPU memory; scroll offsets preserved) */}
+        {!isLyricsActive && !isMinimized && (
+          <>
+            <div className="flex flex-1 min-h-0 z-10">
+              <Sidebar />
+              <main className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
+                <Header />
+                <div className="flex-1 min-h-0 overflow-hidden px-8 py-2 flex flex-col">
+                  {renderContent()}
+                </div>
+              </main>
             </div>
-          </main>
-        </div>
 
-        {/* Floating Batch Actions Bar for Multi-Selected Songs */}
-        {!isLyricsActive && <BatchActionPill />}
+            {/* Floating Batch Actions Bar for Multi-Selected Songs */}
+            <BatchActionPill />
 
-        {/* Bottom Audio Player Bar */}
-        <div className={`z-20 ${isLyricsActive ? 'hidden' : ''}`}>
-          <BottomBar />
-        </div>
+            {/* Bottom Audio Player Bar */}
+            <div className="z-20">
+              <BottomBar />
+            </div>
+          </>
+        )}
 
-        {/* Dedicated Lyrics View Page */}
-        {isLyricsActive && (
+        {/* Dedicated Lyrics View Page (also unmounted while minimized) */}
+        {isLyricsActive && !isMinimized && (
           <Suspense fallback={<ViewSuspenseFallback />}>
             <LyricsView />
           </Suspense>

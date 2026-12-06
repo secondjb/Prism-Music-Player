@@ -1,4 +1,17 @@
 // Utility to extract dynamic colors from album art image for the Gemini logo & ambient background gradient
+import { invoke } from '@tauri-apps/api/core';
+
+const MAX_PALETTE_CACHE = 32;
+const paletteMemCache = new Map<string, string[]>();
+
+function setPaletteMemCache(key: string, stops: string[]) {
+  if (paletteMemCache.has(key)) paletteMemCache.delete(key);
+  else if (paletteMemCache.size >= MAX_PALETTE_CACHE) {
+    const oldest = paletteMemCache.keys().next().value;
+    if (oldest) paletteMemCache.delete(oldest);
+  }
+  paletteMemCache.set(key, stops);
+}
 
 function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
   r /= 255;
@@ -138,7 +151,7 @@ initSavedColorStops();
 
 let currentExtractRequestId = 0;
 
-export function updateLogoGradientFromImage(imageSrc?: string | null): void {
+export function updateLogoGradientFromImage(imageSrc?: string | null, albumKey?: string | null): void {
   const requestId = ++currentExtractRequestId;
   if (!imageSrc) {
     if (typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEY)) {
@@ -147,6 +160,44 @@ export function updateLogoGradientFromImage(imageSrc?: string | null): void {
     applyColorStops(DEFAULT_COLOR_STOPS, false);
     return;
   }
+
+  if (albumKey) {
+    const memHit = paletteMemCache.get(albumKey);
+    if (memHit) {
+      setPaletteMemCache(albumKey, memHit);
+      applyColorStops(memHit);
+      return;
+    }
+
+    if (typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__) {
+      invoke<string | null>('get_cached_album_palette', { albumKey })
+        .then((json) => {
+          if (requestId !== currentExtractRequestId) return;
+          if (json) {
+            try {
+              const parsed = JSON.parse(json);
+              if (Array.isArray(parsed) && parsed.length === 6) {
+                setPaletteMemCache(albumKey, parsed);
+                applyColorStops(parsed);
+                return;
+              }
+            } catch {}
+          }
+          extractFromImageSrc(imageSrc, requestId, albumKey);
+        })
+        .catch(() => {
+          if (requestId === currentExtractRequestId) {
+            extractFromImageSrc(imageSrc, requestId, albumKey);
+          }
+        });
+      return;
+    }
+  }
+
+  extractFromImageSrc(imageSrc, requestId, albumKey);
+}
+
+function extractFromImageSrc(imageSrc: string, requestId: number, albumKey?: string | null): void {
 
   const img = new Image();
   img.crossOrigin = 'Anonymous';
@@ -239,6 +290,15 @@ export function updateLogoGradientFromImage(imageSrc?: string | null): void {
 
       const finalStops = [stop1, stop2, stop3, stop4, stop5, stop6];
       applyColorStops(finalStops);
+      if (albumKey) {
+        setPaletteMemCache(albumKey, finalStops);
+        if (typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__) {
+          invoke('save_cached_album_palette', {
+            albumKey,
+            stopsJson: JSON.stringify(finalStops),
+          }).catch(() => {});
+        }
+      }
     } catch (e) {
       console.warn('Failed to extract album art colors:', e);
     }

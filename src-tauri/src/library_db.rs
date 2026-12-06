@@ -38,7 +38,17 @@ fn open_connection(app_data_path: &Path) -> Result<Connection, String> {
              missing_since INTEGER
          );
          CREATE INDEX IF NOT EXISTS idx_tracks_position ON tracks(position);
-         CREATE INDEX IF NOT EXISTS idx_tracks_id ON tracks(id);",
+         CREATE INDEX IF NOT EXISTS idx_tracks_id ON tracks(id);
+         CREATE TABLE IF NOT EXISTS lyrics_romanization_cache (
+             cache_key TEXT PRIMARY KEY,
+             payload_json TEXT NOT NULL,
+             updated_at INTEGER NOT NULL
+         );
+         CREATE TABLE IF NOT EXISTS album_palette_cache (
+             album_key TEXT PRIMARY KEY,
+             stops_json TEXT NOT NULL,
+             updated_at INTEGER NOT NULL
+         );",
     )
     .map_err(|e| e.to_string())?;
     Ok(conn)
@@ -278,6 +288,80 @@ pub fn update_replaygain_batch(
     Ok(())
 }
 
+pub fn get_romanized_lyrics(app_data_path: &Path, cache_key: &str) -> Result<Option<String>, String> {
+    let conn = open_connection(app_data_path)?;
+    match conn.query_row(
+        "SELECT payload_json FROM lyrics_romanization_cache WHERE cache_key = ?1",
+        params![cache_key],
+        |r| r.get::<_, String>(0),
+    ) {
+        Ok(json) => Ok(Some(json)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+pub fn save_romanized_lyrics(app_data_path: &Path, cache_key: &str, payload_json: &str) -> Result<(), String> {
+    let conn = open_connection(app_data_path)?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    conn.execute(
+        "INSERT OR REPLACE INTO lyrics_romanization_cache (cache_key, payload_json, updated_at) VALUES (?1, ?2, ?3)",
+        params![cache_key, payload_json, now],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+pub fn get_album_palette(app_data_path: &Path, album_key: &str) -> Result<Option<String>, String> {
+    let conn = open_connection(app_data_path)?;
+    match conn.query_row(
+        "SELECT stops_json FROM album_palette_cache WHERE album_key = ?1",
+        params![album_key],
+        |r| r.get::<_, String>(0),
+    ) {
+        Ok(json) => Ok(Some(json)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+pub fn save_album_palette(app_data_path: &Path, album_key: &str, stops_json: &str) -> Result<(), String> {
+    let conn = open_connection(app_data_path)?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    conn.execute(
+        "INSERT OR REPLACE INTO album_palette_cache (album_key, stops_json, updated_at) VALUES (?1, ?2, ?3)",
+        params![album_key, stops_json, now],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+pub fn search_tracks_by_lyrics(app_data_path: &Path, query: &str) -> Result<Vec<String>, String> {
+    let q = query.trim();
+    if q.is_empty() {
+        return Ok(Vec::new());
+    }
+    let conn = open_connection(app_data_path)?;
+    let pattern = format!("%{}%", q);
+    let mut stmt = conn
+        .prepare("SELECT id FROM tracks WHERE unsynced_lyrics IS NOT NULL AND unsynced_lyrics LIKE ?1 COLLATE NOCASE")
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map(params![pattern], |r| r.get::<_, String>(0))
+        .map_err(|e| e.to_string())?;
+    let mut ids = Vec::new();
+    for r in rows {
+        ids.push(r.map_err(|e| e.to_string())?);
+    }
+    Ok(ids)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -374,6 +458,31 @@ mod tests {
         assert_eq!(loaded[0].id, "m1");
         assert!(!dir.join(LEGACY_JSON_NAME).exists());
         assert!(dir.join("library.json.migrated").exists());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_romanization_palette_and_lyrics_search_caches() {
+        let dir = temp_dir("caches");
+        save_all_tracks(&dir, &[sample_track("1", "C:/Music/1.flac")]).unwrap();
+
+        assert!(get_romanized_lyrics(&dir, "k1").unwrap().is_none());
+        save_romanized_lyrics(&dir, "k1", "[{\"content\":\"夢\",\"romanized\":\"yume\"}]").unwrap();
+        assert_eq!(
+            get_romanized_lyrics(&dir, "k1").unwrap().as_deref(),
+            Some("[{\"content\":\"夢\",\"romanized\":\"yume\"}]")
+        );
+
+        assert!(get_album_palette(&dir, "Artist::Album").unwrap().is_none());
+        save_album_palette(&dir, "Artist::Album", "[\"#111111\"]").unwrap();
+        assert_eq!(
+            get_album_palette(&dir, "Artist::Album").unwrap().as_deref(),
+            Some("[\"#111111\"]")
+        );
+
+        let hits = search_tracks_by_lyrics(&dir, "hello").unwrap();
+        assert_eq!(hits, vec!["1".to_string()]);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -1,9 +1,134 @@
+import { invoke } from '@tauri-apps/api/core';
 import { LyricSyllable, ParsedLyricLine } from './lyricsParser';
 
 let kuroshiroInstance: any = null;
 let kuroshiroPromise: Promise<any> | null = null;
 let sharedRomanizerPromise: Promise<any> | null = null;
 let transliterateFn: ((text: string) => string) | null = null;
+let idleUnloadTimer: ReturnType<typeof setTimeout> | null = null;
+let batchModeActive = false;
+
+const IDLE_UNLOAD_MS = 45_000;
+const MAX_MEM_ROMANIZED_CACHE = 10;
+const memRomanizedCache = new Map<string, ParsedLyricLine[]>();
+
+const NON_LATIN_SCRIPT_REGEX = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af\u1100-\u11ff\u0400-\u04ff]/;
+
+export function hasNonLatinScript(lines: string[]): boolean {
+  for (let i = 0; i < lines.length; i++) {
+    if (NON_LATIN_SCRIPT_REGEX.test(lines[i])) return true;
+  }
+  return false;
+}
+
+export function computeLyricsCacheKey(trackId: string, rawLrc: string, inferWordSync: boolean): string {
+  // FNV-1a 32-bit hash for compact deterministic key
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < rawLrc.length; i++) {
+    hash ^= rawLrc.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `${trackId}:${inferWordSync ? 1 : 0}:${rawLrc.length}:${(hash >>> 0).toString(16)}`;
+}
+
+export function setRomanizerBatchMode(active: boolean): void {
+  batchModeActive = active;
+  if (active && idleUnloadTimer) {
+    clearTimeout(idleUnloadTimer);
+    idleUnloadTimer = null;
+  } else if (!active) {
+    scheduleIdleUnload();
+  }
+}
+
+export function isRomanizerBatchMode(): boolean {
+  return batchModeActive;
+}
+
+export function unloadRomanizerEngines(): void {
+  if (idleUnloadTimer) {
+    clearTimeout(idleUnloadTimer);
+    idleUnloadTimer = null;
+  }
+  kuroshiroInstance = null;
+  kuroshiroPromise = null;
+  sharedRomanizerPromise = null;
+  transliterateFn = null;
+}
+
+function scheduleIdleUnload(): void {
+  if (batchModeActive) return;
+  if (idleUnloadTimer) clearTimeout(idleUnloadTimer);
+  idleUnloadTimer = setTimeout(() => {
+    idleUnloadTimer = null;
+    if (!batchModeActive) {
+      unloadRomanizerEngines();
+    }
+  }, IDLE_UNLOAD_MS);
+}
+
+function setMemRomanizedCache(key: string, lines: ParsedLyricLine[]): void {
+  if (memRomanizedCache.has(key)) memRomanizedCache.delete(key);
+  else if (memRomanizedCache.size >= MAX_MEM_ROMANIZED_CACHE) {
+    const oldest = memRomanizedCache.keys().next().value;
+    if (oldest) memRomanizedCache.delete(oldest);
+  }
+  memRomanizedCache.set(key, lines);
+}
+
+export async function enrichLyricsWithCache(
+  trackId: string,
+  rawLrc: string,
+  formatted: ParsedLyricLine[],
+  inferWordSync: boolean
+): Promise<ParsedLyricLine[]> {
+  const allContents = formatted.map((l) => l.content);
+  if (!hasNonLatinScript(allContents)) {
+    return formatted;
+  }
+
+  const cacheKey = computeLyricsCacheKey(trackId, rawLrc, inferWordSync);
+  const memHit = memRomanizedCache.get(cacheKey);
+  if (memHit) {
+    setMemRomanizedCache(cacheKey, memHit);
+    return memHit;
+  }
+
+  if (typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__) {
+    try {
+      const diskJson = await invoke<string | null>('get_cached_romanized_lyrics', { cacheKey });
+      if (diskJson) {
+        const parsed = JSON.parse(diskJson) as ParsedLyricLine[];
+        if (Array.isArray(parsed) && parsed.length === formatted.length) {
+          setMemRomanizedCache(cacheKey, parsed);
+          return parsed;
+        }
+      }
+    } catch {
+      // Fall through to compute
+    }
+  }
+
+  const [trackScript, romanizer] = await Promise.all([
+    detectLyricsScript(allContents),
+    getSharedRomanizer(),
+  ]);
+
+  const enriched = await Promise.all(
+    formatted.map((line) => enrichLineWithRomanization(line, trackScript, romanizer))
+  );
+  scheduleIdleUnload();
+
+  setMemRomanizedCache(cacheKey, enriched);
+  if (typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__) {
+    invoke('save_cached_romanized_lyrics', {
+      cacheKey,
+      payloadJson: JSON.stringify(enriched),
+    }).catch(() => {});
+  }
+
+  return enriched;
+}
 
 async function getTransliterate(): Promise<(text: string) => string> {
   if (!transliterateFn) {
@@ -14,6 +139,7 @@ async function getTransliterate(): Promise<(text: string) => string> {
 }
 
 export async function getSharedRomanizer(japaneseDictPath: string = '/dict'): Promise<any> {
+  scheduleIdleUnload();
   if (!sharedRomanizerPromise) {
     sharedRomanizerPromise = import('lyric-romanizer').then((mod) =>
       mod.createRomanizer({ japaneseDictPath })

@@ -40,7 +40,7 @@ import {
   Server,
 } from 'lucide-react';
 
-import { detectLyricsScript, enrichLineWithRomanization, getSharedRomanizer } from '../utils/japaneseRomanizer';
+import { enrichLyricsWithCache, setRomanizerBatchMode } from '../utils/japaneseRomanizer';
 
 export interface WordSyncCandidate {
   track: Track;
@@ -421,15 +421,12 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
     let isMounted = true;
     async function enrich() {
       let res = formatted;
-      if (isRomanizationEnabled) {
-        const allContents = res.map((l) => l.content);
-        const [trackScript, romanizer] = await Promise.all([
-          detectLyricsScript(allContents),
-          getSharedRomanizer(),
-        ]);
-
-        res = await Promise.all(
-          res.map((line) => enrichLineWithRomanization(line, trackScript, romanizer))
+      if (isRomanizationEnabled && activeCandidate?.lyrics) {
+        res = await enrichLyricsWithCache(
+          activeCandidate.track.id || activeCandidate.track.path || 'finder',
+          activeCandidate.lyrics,
+          res,
+          inferWordSyncedLyrics
         );
       }
       if (isMounted) {
@@ -808,6 +805,7 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
       if (activeWorkersCountRef.current <= 0 && isScanningRef.current) {
         setIsScanning(false);
         isScanningRef.current = false;
+        setRomanizerBatchMode(false);
         setScanProgress(null);
         setRateLimitStatus(null);
         abortControllerRef.current = null;
@@ -856,6 +854,7 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
     abortControllerRef.current = controller;
     isScanningRef.current = true;
     setIsScanning(true);
+    setRomanizerBatchMode(true);
 
     targetTracksRef.current = targetTracks;
     nextTrackIdxRef.current = 0;
@@ -883,6 +882,7 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
     }
     isScanningRef.current = false;
     setIsScanning(false);
+    setRomanizerBatchMode(false);
     setScanProgress(null);
     setRateLimitStatus(null);
 

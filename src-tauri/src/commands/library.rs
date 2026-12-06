@@ -1,6 +1,7 @@
 use crate::metadata::{
-    self, extract_track_art, extract_track_lyrics, load_library_from_disk, save_library_to_disk,
-    scan_configured_directories, scan_directory_for_tracks, RefreshLibraryResult, TrackMetadata,
+    self, extract_track_art_with_dir, extract_track_lyrics, load_library_from_disk,
+    save_library_to_disk, scan_configured_directories, scan_directory_for_tracks,
+    RefreshLibraryResult, TrackMetadata,
 };
 use std::env;
 use std::path::PathBuf;
@@ -142,16 +143,26 @@ pub async fn load_library_chunk(
 
 
 #[tauri::command]
-pub async fn get_track_art(path: String, max_size: Option<u32>) -> Option<String> {
-    tokio::task::spawn_blocking(move || extract_track_art(&path, max_size))
+pub async fn get_track_art(
+    app_handle: AppHandle,
+    path: String,
+    max_size: Option<u32>,
+) -> Option<String> {
+    let dir = app_handle.path().app_data_dir().ok();
+    tokio::task::spawn_blocking(move || extract_track_art_with_dir(dir.as_deref(), &path, max_size))
         .await
         .ok()
         .flatten()
 }
 
 #[tauri::command]
-pub fn clear_art_cache() {
+pub fn clear_art_cache(app_handle: AppHandle, clear_disk: Option<bool>) {
     metadata::clear_art_cache();
+    if clear_disk.unwrap_or(false) {
+        if let Ok(dir) = app_handle.path().app_data_dir() {
+            metadata::clear_art_disk_cache(&dir);
+        }
+    }
 }
 
 #[tauri::command]
@@ -174,4 +185,54 @@ pub async fn embed_lyrics(app_handle: AppHandle, path: String, lyrics: String) -
     })
     .await
     .map_err(|e| format!("Task execution failed: {}", e))?
+}
+
+#[tauri::command]
+pub async fn get_cached_romanized_lyrics(app_handle: AppHandle, cache_key: String) -> Option<String> {
+    let dir = app_handle.path().app_data_dir().ok()?;
+    tokio::task::spawn_blocking(move || crate::library_db::get_romanized_lyrics(&dir, &cache_key).ok().flatten())
+        .await
+        .ok()
+        .flatten()
+}
+
+#[tauri::command]
+pub async fn save_cached_romanized_lyrics(
+    app_handle: AppHandle,
+    cache_key: String,
+    payload_json: String,
+) -> Result<(), String> {
+    let dir = app_handle.path().app_data_dir().map_err(|e| e.to_string())?;
+    tokio::task::spawn_blocking(move || crate::library_db::save_romanized_lyrics(&dir, &cache_key, &payload_json))
+        .await
+        .map_err(|e| format!("Task execution failed: {}", e))?
+}
+
+#[tauri::command]
+pub async fn get_cached_album_palette(app_handle: AppHandle, album_key: String) -> Option<String> {
+    let dir = app_handle.path().app_data_dir().ok()?;
+    tokio::task::spawn_blocking(move || crate::library_db::get_album_palette(&dir, &album_key).ok().flatten())
+        .await
+        .ok()
+        .flatten()
+}
+
+#[tauri::command]
+pub async fn save_cached_album_palette(
+    app_handle: AppHandle,
+    album_key: String,
+    stops_json: String,
+) -> Result<(), String> {
+    let dir = app_handle.path().app_data_dir().map_err(|e| e.to_string())?;
+    tokio::task::spawn_blocking(move || crate::library_db::save_album_palette(&dir, &album_key, &stops_json))
+        .await
+        .map_err(|e| format!("Task execution failed: {}", e))?
+}
+
+#[tauri::command]
+pub async fn search_tracks_by_lyrics(app_handle: AppHandle, query: String) -> Result<Vec<String>, String> {
+    let dir = app_handle.path().app_data_dir().map_err(|e| e.to_string())?;
+    tokio::task::spawn_blocking(move || crate::library_db::search_tracks_by_lyrics(&dir, &query))
+        .await
+        .map_err(|e| format!("Task execution failed: {}", e))?
 }

@@ -5,7 +5,7 @@ import { useTrackArt } from '../../utils/useTrackArt';
 import { usePopoutSync } from '../../hooks/usePopoutSync';
 import { parseRichLyrics, ParsedLyricLine } from '../../utils/lyricsParser';
 import { fetchLrclibLyrics } from '../../utils/lrclibFetcher';
-import { detectLyricsScript, enrichLineWithRomanization, getSharedRomanizer } from '../../utils/japaneseRomanizer';
+import { enrichLyricsWithCache } from '../../utils/japaneseRomanizer';
 import { ensureLyricsFontsLoaded } from '../../utils/lyricsFonts';
 import { InterludeGap, computeActiveLyricState, getLineEndSecs, ANIMATION_OPTIONS } from './types';
 import { LyricLineRow } from './LyricLineRow';
@@ -110,10 +110,14 @@ export const LyricsPopoutView: React.FC = () => {
 
   // Update album art gradient CSS variables across document
   useEffect(() => {
-    if (trackArt) {
-      updateLogoGradientFromImage(trackArt);
+    const art = bgTrackArt || trackArt;
+    if (art) {
+      const albumKey = currentTrack
+        ? `${currentTrack.artist || ''}::${currentTrack.album || currentTrack.id}`
+        : null;
+      updateLogoGradientFromImage(art, albumKey);
     }
-  }, [trackArt]);
+  }, [bgTrackArt, trackArt, currentTrack]);
 
   // Ensure body background is transparent in popout mode
   useEffect(() => {
@@ -309,17 +313,17 @@ export const LyricsPopoutView: React.FC = () => {
 
     const processRomanization = async () => {
       let processed = formatted;
-      try {
-        const allContents = processed.map((l) => l.content);
-        const [trackScript, romanizer] = await Promise.all([
-          detectLyricsScript(allContents),
-          getSharedRomanizer(),
-        ]);
-        processed = await Promise.all(
-          processed.map((line) => enrichLineWithRomanization(line, trackScript, romanizer))
-        );
-      } catch (e) {
-        console.warn('Romanization enrichment in popout failed:', e);
+      if (isRomanizationEnabled) {
+        try {
+          processed = await enrichLyricsWithCache(
+            currentTrack?.id || currentTrack?.path || 'unknown',
+            rawLrc,
+            formatted,
+            inferWordSyncedLyrics
+          );
+        } catch (e) {
+          console.warn('Romanization enrichment in popout failed:', e);
+        }
       }
 
       if (!isCancelled) {
@@ -335,7 +339,7 @@ export const LyricsPopoutView: React.FC = () => {
     return () => {
       isCancelled = true;
     };
-  }, [rawLrc, inferWordSyncedLyrics]);
+  }, [rawLrc, inferWordSyncedLyrics, isRomanizationEnabled, currentTrack?.id, currentTrack?.path]);
 
   // Interludes
   const interludeList = useMemo<InterludeGap[]>(() => {

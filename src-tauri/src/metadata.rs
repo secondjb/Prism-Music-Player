@@ -46,7 +46,7 @@ fn parse_replay_gain_peak(peak_str: &str) -> Option<f32> {
 }
 
 const MAX_FULL_ART_CACHE_ENTRIES: usize = 32;
-const MAX_THUMB_ART_CACHE_ENTRIES: usize = 1024;
+const MAX_THUMB_ART_CACHE_ENTRIES: usize = 256;
 
 struct BoundedArtCache {
     map: std::collections::HashMap<String, Option<String>>,
@@ -99,6 +99,28 @@ fn get_thumb_art_cache() -> &'static parking_lot::Mutex<BoundedArtCache> {
 pub fn clear_art_cache() {
     get_full_art_cache().lock().clear();
     get_thumb_art_cache().lock().clear();
+}
+
+pub fn clear_art_disk_cache(app_data_dir: &Path) {
+    let dir = app_data_dir.join("art_thumbs");
+    if dir.exists() {
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+fn fnv1a_64_hex(input: &str) -> String {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for b in input.as_bytes() {
+        hash ^= *b as u64;
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    format!("{:016x}", hash)
+}
+
+fn art_thumb_disk_path(app_data_dir: &Path, path_str: &str, dim: u32) -> PathBuf {
+    app_data_dir
+        .join("art_thumbs")
+        .join(format!("{}_{}.jpg", fnv1a_64_hex(path_str), dim))
 }
 
 #[cfg(test)]
@@ -255,6 +277,14 @@ fn extract_raw_track_art_bytes(path_str: &str) -> Option<(Vec<u8>, String)> {
 }
 
 pub fn extract_track_art(path_str: &str, max_size: Option<u32>) -> Option<String> {
+    extract_track_art_with_dir(None, path_str, max_size)
+}
+
+pub fn extract_track_art_with_dir(
+    app_data_dir: Option<&Path>,
+    path_str: &str,
+    max_size: Option<u32>,
+) -> Option<String> {
     if let Some(dim) = max_size.filter(|&d| d > 0) {
         let thumb_key = format!("{}#{}", path_str, dim);
         {
@@ -264,8 +294,34 @@ pub fn extract_track_art(path_str: &str, max_size: Option<u32>) -> Option<String
             }
         }
 
+        if let Some(dir) = app_data_dir {
+            let disk_path = art_thumb_disk_path(dir, path_str, dim);
+            if let Ok(disk_bytes) = std::fs::read(&disk_path) {
+                if !disk_bytes.is_empty() {
+                    let data_url = format!("data:image/jpeg;base64,{}", STANDARD.encode(&disk_bytes));
+                    get_thumb_art_cache()
+                        .lock()
+                        .insert(thumb_key, Some(data_url.clone()));
+                    return Some(data_url);
+                }
+            }
+        }
+
         let found = extract_raw_track_art_bytes(path_str)
             .and_then(|(bytes, mime)| encode_art_data_url(&bytes, &mime, Some(dim)));
+
+        if let (Some(dir), Some(ref data_url)) = (app_data_dir, &found) {
+            if let Some(b64) = data_url.strip_prefix("data:image/jpeg;base64,") {
+                if let Ok(jpeg_bytes) = STANDARD.decode(b64) {
+                    let disk_path = art_thumb_disk_path(dir, path_str, dim);
+                    if let Some(parent) = disk_path.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                    let _ = std::fs::write(&disk_path, jpeg_bytes);
+                }
+            }
+        }
+
         get_thumb_art_cache().lock().insert(thumb_key, found.clone());
         return found;
     }

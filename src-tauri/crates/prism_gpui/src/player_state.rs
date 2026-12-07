@@ -62,11 +62,14 @@ impl Track {
     }
 }
 
-/// Parsed CLI arguments (`--track <path>`, `--db <app_data_dir>`).
+/// Parsed CLI arguments (`--track <path>`, `--db <app_data_dir>`, `--autoplay`, `--wavy-off`, `--fullscreen`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LaunchArgs {
     pub track_path: Option<String>,
     pub app_data_dir: PathBuf,
+    pub autoplay: bool,
+    pub wavy_off: bool,
+    pub fullscreen: bool,
 }
 
 impl Default for LaunchArgs {
@@ -74,6 +77,9 @@ impl Default for LaunchArgs {
         Self {
             track_path: None,
             app_data_dir: default_app_data_dir(),
+            autoplay: false,
+            wavy_off: false,
+            fullscreen: false,
         }
     }
 }
@@ -108,6 +114,15 @@ where
                         result.app_data_dir = PathBuf::from(val);
                     }
                 }
+            }
+            "--autoplay" => {
+                result.autoplay = true;
+            }
+            "--wavy-off" => {
+                result.wavy_off = true;
+            }
+            "--fullscreen" => {
+                result.fullscreen = true;
             }
             _ => {}
         }
@@ -148,6 +163,13 @@ impl PlayerState {
             has_started: false,
         };
         state.load_initial_state(args.track_path.as_deref());
+        if args.autoplay {
+            state.toggle_play();
+            if !state.is_playing {
+                // Allow demo/benchmark animation even when no library.db track exists.
+                state.is_playing = true;
+            }
+        }
         state
     }
 

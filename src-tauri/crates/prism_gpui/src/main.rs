@@ -27,12 +27,12 @@ struct PrismPlayerShell {
 }
 
 impl PrismPlayerShell {
-    fn new(player: Entity<PlayerState>, cx: &mut Context<Self>) -> Self {
+    fn new(player: Entity<PlayerState>, wavy_enabled: bool, cx: &mut Context<Self>) -> Self {
         Self {
             player,
             lyrics_view: LyricsView::new(),
             slider: WavyAudioSlider::new(),
-            wavy_enabled: true,
+            wavy_enabled,
             wavy_off_timer_active: false,
             focus_handle: cx.focus_handle(),
         }
@@ -359,22 +359,25 @@ fn format_duration_ms(ms: u64) -> String {
 
 fn main() {
     let args = parse_launch_args(std::env::args());
+    let wavy_enabled = !args.wavy_off;
+    let fullscreen = args.fullscreen;
 
     Application::new().run(move |cx| {
         let player = cx.new(|_| PlayerState::new(args.clone()));
+        let window_bounds = if fullscreen {
+            WindowBounds::Fullscreen(Bounds::centered(None, size(px(1920.0), px(1080.0)), cx))
+        } else {
+            WindowBounds::Windowed(Bounds::centered(None, size(px(1280.0), px(800.0)), cx))
+        };
 
         cx.open_window(
             WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-                    None,
-                    size(px(1280.0), px(800.0)),
-                    cx,
-                ))),
+                window_bounds: Some(window_bounds),
                 window_background: WindowBackgroundAppearance::Opaque,
                 ..Default::default()
             },
             |window, cx| {
-                let shell = cx.new(|cx| PrismPlayerShell::new(player.clone(), cx));
+                let shell = cx.new(|cx| PrismPlayerShell::new(player.clone(), wavy_enabled, cx));
                 let focus = shell.read(cx).focus_handle.clone();
                 window.focus(&focus);
                 shell

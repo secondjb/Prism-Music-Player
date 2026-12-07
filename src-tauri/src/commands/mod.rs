@@ -4,6 +4,9 @@ pub mod library;
 pub mod loudness;
 pub mod media;
 pub mod playback;
+pub mod playback_state;
+pub mod stats;
+pub mod sync;
 
 pub use analysis::*;
 pub use filter::*;
@@ -11,3 +14,6 @@ pub use library::*;
 pub use loudness::*;
 pub use media::*;
 pub use playback::*;
+pub use playback_state::*;
+pub use stats::*;
+pub use sync::*;

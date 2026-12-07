@@ -6,7 +6,8 @@ use futures::{SinkExt, StreamExt};
 use mdns_sd::{ServiceDaemon, ServiceInfo};
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, State};
+use crate::events::{CoreEvent, CoreEventSink};
+use crate::stats::DbState;
 use tokio::net::{TcpListener, TcpStream};
 use tokio_tungstenite::accept_hdr_async;
 use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
@@ -452,9 +453,14 @@ fn urlencoding_simple(s: &str) -> String {
 }
 
 /// Spawns the dedicated WebSocket listener on LAN port 9876 and fallback/compat port 8765
-pub fn start_p2p_sync_server(app_handle: AppHandle, sync_state: Arc<SyncState>) {
+pub fn start_p2p_sync_server(
+    event_sink: Arc<dyn CoreEventSink>,
+    sync_state: Arc<SyncState>,
+    stats_db: Option<Arc<DbState>>,
+) {
     let state_for_server = sync_state.clone();
-    let app_for_server = app_handle.clone();
+    let sink_for_server = event_sink;
+    let stats_for_server = stats_db;
 
     // Advertise on mDNS
     sync_state.register_mdns_services();
@@ -484,7 +490,8 @@ pub fn start_p2p_sync_server(app_handle: AppHandle, sync_state: Arc<SyncState>) 
 
             for port in ports {
                 let client_state = state_for_server.clone();
-                let client_app = app_for_server.clone();
+                let client_sink = sink_for_server.clone();
+                let client_stats = stats_for_server.clone();
                 let addr = SocketAddr::from(([0, 0, 0, 0], port));
 
                 match TcpListener::bind(addr).await {
@@ -493,9 +500,10 @@ pub fn start_p2p_sync_server(app_handle: AppHandle, sync_state: Arc<SyncState>) 
                         tokio::spawn(async move {
                             while let Ok((stream, peer_addr)) = listener.accept().await {
                                 let s = client_state.clone();
-                                let a = client_app.clone();
+                                let sink = client_sink.clone();
+                                let stats = client_stats.clone();
                                 tokio::spawn(async move {
-                                    handle_client_connection(stream, peer_addr, s, a).await;
+                                    handle_client_connection(stream, peer_addr, s, sink, stats).await;
                                 });
                             }
                         });
@@ -516,7 +524,8 @@ async fn handle_client_connection(
     stream: TcpStream,
     peer_addr: SocketAddr,
     sync_state: Arc<SyncState>,
-    app_handle: AppHandle,
+    event_sink: Arc<dyn CoreEventSink>,
+    stats_db: Option<Arc<DbState>>,
 ) {
     let peer_ip = peer_addr.ip();
     if sync_state.rate_limiter.is_ip_blocked(&peer_ip) {
@@ -576,7 +585,7 @@ async fn handle_client_connection(
 
     let current_clients = sync_state.connected_clients.fetch_add(1, Ordering::SeqCst) + 1;
     eprintln!("[P2P Sync] Companion connected from {} (total clients: {})", peer_addr, current_clients);
-    let _ = app_handle.emit("p2p-client-count-changed", current_clients);
+    event_sink.emit(CoreEvent::P2pClientCountChanged(current_clients));
 
     let (mut ws_sender, mut ws_receiver) = ws_stream.split();
     let mut broadcast_rx = sync_state.broadcast_tx.subscribe();
@@ -629,7 +638,7 @@ async fn handle_client_connection(
 
     // If pre-authenticated by header, ask frontend to push state_sync
     if is_authenticated {
-        let _ = app_handle.emit("p2p-request-state-sync", ());
+        event_sink.emit(CoreEvent::P2pRequestStateSync);
     }
 
     // Incoming reader loop with 7-second dead-peer detection (or 5s strict auth window for unauthenticated sockets)
@@ -704,19 +713,19 @@ async fn handle_client_connection(
                                     let _ = outgoing_tx.send(resp_json).await;
                                 }
                                 eprintln!("[P2P Sync] Handshake approved for device '{}' (v{}) from {}", device_name, client_version, peer_addr);
-                                let _ = app_handle.emit("p2p-client-paired", serde_json::json!({
-                                    "deviceName": device_name,
-                                    "clientVersion": client_version
-                                }));
+                                event_sink.emit(CoreEvent::P2pClientPaired {
+                                    device_name,
+                                    client_version,
+                                });
                                 // Trigger state sync to companion immediately
-                                let _ = app_handle.emit("p2p-request-state-sync", ());
+                                event_sink.emit(CoreEvent::P2pRequestStateSync);
 
                                 // Automatically send listening statistics to companion on connect asynchronously
-                                let app_handle_for_stats = app_handle.clone();
+                                let stats_db_for_task = stats_db.clone();
                                 let outgoing_tx_for_stats = outgoing_tx.clone();
                                 tokio::task::spawn(async move {
                                     let events = tokio::task::spawn_blocking(move || {
-                                        if let Some(db_state) = app_handle_for_stats.try_state::<crate::stats::DbState>() {
+                                        if let Some(db_state) = stats_db_for_task.as_ref() {
                                             if let Ok(lock) = db_state.db.lock() {
                                                 if let Some(conn) = lock.as_ref() {
                                                     crate::stats::fetch_synced_events_internal(conn).ok()
@@ -808,7 +817,7 @@ async fn handle_client_connection(
                                 _ => None,
                             });
 
-                            let _ = app_handle.emit("p2p-command", serde_json::json!({
+                            event_sink.emit(CoreEvent::P2pCommand(serde_json::json!({
                                 "action": action,
                                 "seekPositionMs": sanitized_seek,
                                 "volume": sanitized_volume,
@@ -823,43 +832,43 @@ async fn handle_client_connection(
                                 "index": index,
                                 "fromIndex": from_index,
                                 "toIndex": to_index,
-                            }));
+                            })));
                         }
                         SyncFrame::StateSync { playback_state } => {
                             if !is_authenticated {
                                 break;
                             }
-                            let _ = app_handle.emit("p2p-remote-state-sync", playback_state);
+                            event_sink.emit(CoreEvent::P2pRemoteStateSync(playback_state));
                         }
                         SyncFrame::SwapDevice { target_device_id } => {
                             if !is_authenticated {
                                 break;
                             }
                             *sync_state.active_device_id.write() = target_device_id.clone();
-                            let _ = app_handle.emit("p2p-swap-device", serde_json::json!({
-                                "targetDeviceId": target_device_id
-                            }));
+                            event_sink.emit(CoreEvent::P2pSwapDevice {
+                                target_device_id,
+                            });
                         }
                         SyncFrame::RoutingSync { is_desktop_enabled, is_companion_enabled, starred_device_id } => {
                             if !is_authenticated {
                                 break;
                             }
-                            let _ = app_handle.emit("p2p-routing-sync", serde_json::json!({
-                                "isDesktopEnabled": is_desktop_enabled,
-                                "isCompanionEnabled": is_companion_enabled,
-                                "starredDeviceId": starred_device_id
-                            }));
+                            event_sink.emit(CoreEvent::P2pRoutingSync {
+                                is_desktop_enabled,
+                                is_companion_enabled,
+                                starred_device_id,
+                            });
                         }
                         SyncFrame::StatsSync { events } => {
                             if !is_authenticated {
                                 break;
                             }
-                            if let Some(db_state) = app_handle.try_state::<crate::stats::DbState>() {
+                            if let Some(db_state) = stats_db.as_ref() {
                                 if let Ok(lock) = db_state.db.lock() {
                                     if let Some(conn) = lock.as_ref() {
                                         if let Ok(inserted) = crate::stats::insert_synced_events(conn, &events) {
                                             eprintln!("[P2P Sync] Synced {} new listening stats events from companion", inserted);
-                                            let _ = app_handle.emit("p2p-stats-synced", inserted);
+                                            event_sink.emit(CoreEvent::P2pStatsSynced(inserted));
                                         }
                                     }
                                 }
@@ -869,32 +878,32 @@ async fn handle_client_connection(
                             if !is_authenticated {
                                 break;
                             }
-                            let _ = app_handle.emit("p2p-playlist-sync", serde_json::json!({
+                            event_sink.emit(CoreEvent::P2pPlaylistSync(serde_json::json!({
                                 "playlists": playlists
-                            }));
+                            })));
                         }
                         SyncFrame::ManifestReq { client_type } => {
                             if !is_authenticated {
                                 break;
                             }
                             eprintln!("[P2P Sync] Received ManifestReq from {}", client_type);
-                            let _ = app_handle.emit("p2p-manifest-req", ());
+                            event_sink.emit(CoreEvent::P2pManifestReq);
                         }
                         SyncFrame::ManifestResp { tracks } => {
                             if !is_authenticated {
                                 break;
                             }
-                            let _ = app_handle.emit("p2p-manifest-resp", serde_json::to_value(&tracks).unwrap_or_default());
+                            event_sink.emit(CoreEvent::P2pManifestResp(serde_json::to_value(&tracks).unwrap_or_default()));
                         }
                         SyncFrame::TrackNotFound { track_title, track_artist, track_filename } => {
                             if !is_authenticated {
                                 break;
                             }
-                            let _ = app_handle.emit("p2p-track-not-found", serde_json::json!({
-                                "trackTitle": track_title,
-                                "trackArtist": track_artist,
-                                "trackFilename": track_filename
-                            }));
+                            event_sink.emit(CoreEvent::P2pTrackNotFound {
+                                track_title,
+                                track_artist,
+                                track_filename,
+                            });
                         }
                         SyncFrame::Disconnect { reason } => {
                             eprintln!("[P2P Sync] Client {} sent disconnect (reason: {}), closing connection", peer_addr, reason);
@@ -974,7 +983,7 @@ async fn handle_client_connection(
                                     if !target_file.exists() {
                                         let _ = std::fs::rename(&tmp_file, &target_file);
                                         eprintln!("[P2P Sync] Successfully received audio file: {:?}", target_file);
-                                        let _ = app_handle.emit("p2p-file-received", target_file.to_string_lossy().to_string());
+                                        event_sink.emit(CoreEvent::P2pFileReceived(target_file.to_string_lossy().to_string()));
                                     } else {
                                         let _ = std::fs::remove_file(&tmp_file);
                                     }
@@ -1002,11 +1011,11 @@ async fn handle_client_connection(
     writer_task.abort();
     let remaining_clients = sync_state.connected_clients.fetch_sub(1, Ordering::SeqCst).saturating_sub(1);
     eprintln!("[P2P Sync] Companion disconnected from {} (remaining: {})", peer_addr, remaining_clients);
-    let _ = app_handle.emit("p2p-client-count-changed", remaining_clients);
+    event_sink.emit(CoreEvent::P2pClientCountChanged(remaining_clients));
 }
 
 // ---------------------------------------------------------
-// Tauri Commands
+// Core Sync Operations (Tauri-free)
 // ---------------------------------------------------------
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1016,7 +1025,6 @@ pub struct AdbReverseResult {
     pub device_found: bool,
 }
 
-#[tauri::command]
 pub fn setup_adb_reverse() -> AdbReverseResult {
     let local_app_data = std::env::var("LOCALAPPDATA").unwrap_or_default();
     let sdk_adb = std::path::PathBuf::from(&local_app_data)
@@ -1068,59 +1076,8 @@ pub fn setup_adb_reverse() -> AdbReverseResult {
     }
 }
 
-#[tauri::command]
-pub fn get_p2p_sync_info(sync_state: State<'_, Arc<SyncState>>) -> P2pSyncInfo {
-
-    sync_state.refresh_local_ip();
-    sync_state.get_info()
-}
-
-#[tauri::command]
-pub fn regenerate_p2p_pairing_token(sync_state: State<'_, Arc<SyncState>>) -> P2pSyncInfo {
-    let new_token = generate_token();
-    save_persistent_token(&new_token);
-    *sync_state.token.write() = new_token;
-    sync_state.refresh_local_ip();
-    sync_state.update_mdns_token();
-    sync_state.get_info()
-}
-
-#[tauri::command]
-pub fn broadcast_p2p_frame(sync_state: State<'_, Arc<SyncState>>, frame_json: String) -> Result<(), String> {
-    let _ = sync_state.broadcast_tx.send(frame_json);
-    Ok(())
-}
-
-#[tauri::command]
-pub fn send_p2p_stats_sync(app_handle: AppHandle, sync_state: State<'_, Arc<SyncState>>) -> Result<usize, String> {
-    let db_state = app_handle.try_state::<crate::stats::DbState>().ok_or("Database state missing")?;
-    let lock = db_state.db.lock().map_err(|_| "Failed to acquire db lock")?;
-    let conn = lock.as_ref().ok_or("Database not initialized")?;
-
-    let events = crate::stats::fetch_synced_events_internal(conn)?;
-    let count = events.len();
-    let frame = SyncFrame::StatsSync { events };
-    let json = serde_json::to_string(&frame).map_err(|e| e.to_string())?;
-
-    let _ = sync_state.broadcast_tx.send(json);
-    Ok(count)
-}
-
-#[tauri::command]
-pub fn set_p2p_active_device(sync_state: State<'_, Arc<SyncState>>, device_id: String) -> Result<(), String> {
-    *sync_state.active_device_id.write() = device_id.clone();
-    let frame = SyncFrame::SwapDevice {
-        target_device_id: device_id,
-    };
-    if let Ok(json) = serde_json::to_string(&frame) {
-        let _ = sync_state.broadcast_tx.send(json);
-    }
-    Ok(())
-}
-
-#[tauri::command]
 pub async fn send_p2p_file(
-    sync_state: State<'_, Arc<SyncState>>,
+    sync_state: &SyncState,
     file_path: String,
     file_id: String,
 ) -> Result<(), String> {
@@ -1174,12 +1131,11 @@ pub async fn send_p2p_file(
     Ok(())
 }
 
-#[tauri::command]
-pub async fn unpair_p2p_device(
-    sync_state: State<'_, Arc<SyncState>>,
-    app_handle: AppHandle,
-    device_name: String,
-) -> Result<(), String> {
+pub fn unpair_p2p_device(
+    sync_state: &SyncState,
+    event_sink: &dyn CoreEventSink,
+    device_name: &str,
+) {
     eprintln!("[P2P Sync] Unpairing device: {}", device_name);
     let disconnect_frame = SyncFrame::Disconnect {
         reason: "host_unpaired".to_string(),
@@ -1188,6 +1144,5 @@ pub async fn unpair_p2p_device(
         let _ = sync_state.broadcast_tx.send(json_str);
     }
     sync_state.connected_clients.store(0, Ordering::SeqCst);
-    let _ = app_handle.emit("p2p-client-count-changed", 0);
-    Ok(())
+    event_sink.emit(CoreEvent::P2pClientCountChanged(0));
 }

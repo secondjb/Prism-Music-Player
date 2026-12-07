@@ -1,0 +1,42 @@
+[package]
+name = "prism_core"
+version = "0.4.0"
+edition = "2021"
+license = "MIT"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+symphonia = { version = "0.5.4", features = ["all"] }
+cpal = "0.15"
+base64 = "0.22"
+walkdir = "2"
+metaflac = "0.2"
+parking_lot = "0.12"
+crossbeam-channel = "0.5"
+rayon = "1.10"
+lofty = "0.21"
+rusqlite = { version = "0.40.2", features = ["bundled"] }
+rustfft = "6.4.1"
+stratum-dsp = "1.0.0"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "macros", "time", "io-util"] }
+tokio-tungstenite = "0.24"
+mdns-sd = "0.13"
+local-ip-address = "0.6"
+rand = "0.8"
+sha2 = "0.10"
+futures = "0.3"
+num_cpus = "1.16"
+rubato = "0.12"
+rtrb = "0.4"
+ebur128 = "0.1.10"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "bmp", "gif", "webp"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-core = "0.58"
+windows = { version = "0.58", features = [
+    "implement",
+    "Win32_Media_Audio",
+    "Win32_System_Com",
+    "Win32_UI_Shell_PropertiesSystem",
+] }

@@ -692,6 +692,7 @@ body.is-popout {
 
 .prism-syl[data-syl-state='active'][data-syl-glow='true'] {
   color: color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, #ffffff);
+  text-shadow: 0 0 16px var(--color-stop-1, #6366f1);
 }
 
 .prism-syl[data-syl-state='past'] {

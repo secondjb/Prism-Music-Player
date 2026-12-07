@@ -1368,12 +1368,12 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
     };
 
     container.addEventListener('prism-open-context-menu', handleOpenMenu);
-    container.addEventListener('prism-play-track', handlePlayTrackEvt);
+    window.addEventListener('prism-play-track', handlePlayTrackEvt);
     container.addEventListener('prism-row-select', handleRowSelectEvt);
 
     return () => {
       container.removeEventListener('prism-open-context-menu', handleOpenMenu);
-      container.removeEventListener('prism-play-track', handlePlayTrackEvt);
+      window.removeEventListener('prism-play-track', handlePlayTrackEvt);
       container.removeEventListener('prism-row-select', handleRowSelectEvt);
     };
   }, [playTrack, tracks, selectTrackRange, toggleSelectTrack, selectSingleTrack]);

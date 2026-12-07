@@ -208,7 +208,7 @@ const handleCellClick = (e: React.MouseEvent, track: Track) => {
       ctrlKey: e.ctrlKey || e.metaKey,
     },
   });
-  e.currentTarget.dispatchEvent(evt);
+  window.dispatchEvent(evt);
 };
 
 const handleCellContextMenu = (e: React.MouseEvent, track: Track, openPlaylistSubmenu = false) => {
@@ -236,7 +236,7 @@ const handleCellContextMenu = (e: React.MouseEvent, track: Track, openPlaylistSu
       openPlaylistSubmenu,
     },
   });
-  e.currentTarget.dispatchEvent(evt);
+  window.dispatchEvent(evt);
 };
 
 // Ultra-fast native Stencil VNode template for pure text/metadata cells.
@@ -247,8 +247,9 @@ const createTextCellTemplate = (
 ) => {
   return (h: any, p: any) => {
     if (!h) return null;
-    const track = (p?.model || {}) as Track;
-    if (!track.id) return null;
+    const model = p?.model;
+    const track = (model || {}) as Track;
+    if (!track.id || model?.__isSpacer) return null;
     const text = getText(track);
     const density = usePlayerStore.getState().trackGridDensity;
     const fontSizeClass =
@@ -264,13 +265,7 @@ const createTextCellTemplate = (
         onDragStart: (e: any) => handleTrackDragStart(e, track),
         onClick: (e: any) => handleCellClick(e, track),
         onContextMenu: (e: any) => handleCellContextMenu(e, track),
-        onDblClick: () => {
-          const evt = new CustomEvent('prism-play-track', {
-            bubbles: true,
-            detail: { track },
-          });
-          window.dispatchEvent(evt);
-        },
+        onDblClick: () => dispatchPlayTrack(track),
       },
       [
         h(
@@ -434,8 +429,9 @@ const createOrderCellTemplate = () => (h: any, p: any) => {
 
 const createNavLinkCellTemplate = (field: 'artist' | 'album') => (h: any, p: any) => {
   if (!h) return null;
-  const track = (p?.model || {}) as Track;
-  if (!track.id) return null;
+  const model = p?.model;
+  const track = (model || {}) as Track;
+  if (!track.id || model?.__isSpacer) return null;
   const density = usePlayerStore.getState().trackGridDensity;
   const sizeClass = density === 'massive' ? 'text-base' : density === 'huge' ? 'text-sm' : 'text-xs';
   const value = field === 'artist' ? track.artist : track.album;
@@ -485,8 +481,9 @@ const createNavLinkCellTemplate = (field: 'artist' | 'album') => (h: any, p: any
 
 const createFavoriteCellTemplate = () => (h: any, p: any) => {
   if (!h) return null;
-  const track = (p?.model || {}) as Track;
-  if (!track.id) return null;
+  const model = p?.model;
+  const track = (model || {}) as Track;
+  if (!track.id || model?.__isSpacer) return null;
   const store = usePlayerStore.getState();
   const isLiked = store.likedTrackIds.includes(track.id);
   const config = ACTION_DENSITY_CONFIG[store.trackGridDensity] || ACTION_DENSITY_CONFIG.normal;
@@ -530,8 +527,9 @@ const createFavoriteCellTemplate = () => (h: any, p: any) => {
 
 const createQueueActionCellTemplate = (mode: 'playNext' | 'addToQueue') => (h: any, p: any) => {
   if (!h) return null;
-  const track = (p?.model || {}) as Track;
-  if (!track.id) return null;
+  const model = p?.model;
+  const track = (model || {}) as Track;
+  if (!track.id || model?.__isSpacer) return null;
   const config = ACTION_DENSITY_CONFIG[usePlayerStore.getState().trackGridDensity] || ACTION_DENSITY_CONFIG.normal;
   const isPlayNext = mode === 'playNext';
 
@@ -621,38 +619,48 @@ const createTrackArtCellTemplate = () => (h: any, p: any) => {
       h(
         'div',
         {
-          class: `${sizeClass} overflow-hidden shrink-0 bg-zinc-800 border border-white/10 shadow-sm flex items-center justify-center pointer-events-none`,
-          ref: (container: HTMLElement | null) => {
-            if (!container || cachedArt) return;
-            const trackPath = track.path;
-            container.dataset.artPath = trackPath;
-            loadTrackThumb(trackPath, 96).then((art) => {
-              if (!art || !container.isConnected || container.dataset.artPath !== trackPath) return;
-              container.innerHTML = '';
-              const img = document.createElement('img');
-              img.src = art;
-              img.alt = track.title || '';
-              img.className = 'w-full h-full object-cover';
-              container.appendChild(img);
-            });
-          },
+          class: `${sizeClass} relative overflow-hidden shrink-0 bg-zinc-800 border border-white/10 shadow-sm flex items-center justify-center pointer-events-none`,
         },
-        cachedArt
-          ? [h('img', { src: cachedArt, alt: track.title || '', class: 'w-full h-full object-cover', loading: 'lazy' })]
-          : [
-              h(
-                'div',
-                {
-                  class: 'w-full h-full flex items-center justify-center',
-                  style: {
-                    background:
-                      'linear-gradient(135deg, color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, #18181b), color-mix(in srgb, var(--color-stop-2, #8b5cf6) 20%, #09090b))',
-                    color: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 75%, white)',
-                  },
-                },
-                [stencilSvg(h, iconClass, SVG_MUSIC)]
-              ),
-            ]
+        [
+          h(
+            'div',
+            {
+              class: 'w-full h-full flex items-center justify-center',
+              style: {
+                background:
+                  'linear-gradient(135deg, color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, #18181b), color-mix(in srgb, var(--color-stop-2, #8b5cf6) 20%, #09090b))',
+                color: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 75%, white)',
+              },
+            },
+            [stencilSvg(h, iconClass, SVG_MUSIC)]
+          ),
+          h('img', {
+            src: cachedArt || undefined,
+            alt: track.title || '',
+            class: 'absolute inset-0 w-full h-full object-cover',
+            style: { opacity: cachedArt ? '1' : '0' },
+            loading: 'lazy',
+            ref: (img: HTMLImageElement | null) => {
+              if (!img) return;
+              const trackPath = track.path;
+              img.dataset.artPath = trackPath;
+              if (cachedArt) {
+                if (img.getAttribute('src') !== cachedArt) {
+                  img.src = cachedArt;
+                }
+                img.style.opacity = '1';
+                return;
+              }
+              img.style.opacity = '0';
+              img.removeAttribute('src');
+              loadTrackThumb(trackPath, 96).then((art) => {
+                if (!art || !img.isConnected || img.dataset.artPath !== trackPath) return;
+                img.src = art;
+                img.style.opacity = '1';
+              });
+            },
+          }),
+        ]
       ),
     ]
   );
@@ -662,8 +670,9 @@ const createTitleCellTemplate = () => (h: any, p: any) => {
   if (!h) return null;
   const model = p?.model;
   const track = (model || {}) as Track & { __matchedLyricSnippet?: string | null };
-  const title = track.title || (typeof p?.value === 'string' ? p.value : '');
-  if (!title || !title.trim() || model?.__isSpacer) return null;
+  if (!track.id || model?.__isSpacer) return null;
+  const rawTitle = track.title || (typeof p?.value === 'string' ? p.value : '');
+  const title = rawTitle && rawTitle.trim() ? rawTitle : (track.path?.split(/[\\/]/).pop() || 'Untitled');
 
   const store = usePlayerStore.getState();
   const isCurrentPlaying = store.currentTrack?.id === track.id;
@@ -808,8 +817,9 @@ const createTitleCellTemplate = () => (h: any, p: any) => {
 
 const createContextActionCellTemplate = (openPlaylistSubmenu: boolean) => (h: any, p: any) => {
   if (!h) return null;
-  const track = (p?.model || {}) as Track;
-  if (!track.id) return null;
+  const model = p?.model;
+  const track = (model || {}) as Track;
+  if (!track.id || model?.__isSpacer) return null;
   const config = ACTION_DENSITY_CONFIG[usePlayerStore.getState().trackGridDensity] || ACTION_DENSITY_CONFIG.normal;
 
   return h('div', { class: 'w-full h-full flex items-center justify-center' }, [
@@ -1367,14 +1377,14 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
       }
     };
 
-    container.addEventListener('prism-open-context-menu', handleOpenMenu);
+    window.addEventListener('prism-open-context-menu', handleOpenMenu);
     window.addEventListener('prism-play-track', handlePlayTrackEvt);
-    container.addEventListener('prism-row-select', handleRowSelectEvt);
+    window.addEventListener('prism-row-select', handleRowSelectEvt);
 
     return () => {
-      container.removeEventListener('prism-open-context-menu', handleOpenMenu);
+      window.removeEventListener('prism-open-context-menu', handleOpenMenu);
       window.removeEventListener('prism-play-track', handlePlayTrackEvt);
-      container.removeEventListener('prism-row-select', handleRowSelectEvt);
+      window.removeEventListener('prism-row-select', handleRowSelectEvt);
     };
   }, [playTrack, tracks, selectTrackRange, toggleSelectTrack, selectSingleTrack]);
 
@@ -1734,7 +1744,7 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
 
     const handleScroll = (e: Event) => {
       const target = e.target as HTMLElement | null;
-      if (target && typeof target.scrollTop === 'number') {
+      if (target && target.matches?.('revogr-viewport-scroll') && typeof target.scrollTop === 'number') {
         lastScrollTopMap.set(scrollCacheKey, target.scrollTop);
       }
     };

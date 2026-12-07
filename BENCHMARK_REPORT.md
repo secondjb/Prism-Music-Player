@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-06  
 **Worktree / Branch:** `prism-windows-rust-ui` (`exp/gpui-lyrics-poc`)  
-**Binary:** `src-tauri/target/release/prism_gpui.exe` (`10.42 MB`, `gpui = "0.2.2"` Apache-2.0, DirectX 11 + DirectWrite)  
+**Binary:** `src-tauri/target/release/prism_gpui.exe` (`gpui = "0.2.2"` Apache-2.0, DirectX 11 + DirectWrite)  
 **Test Environment:** 16 logical cores, Windows 11, 4K @ 239 Hz display, Fullscreen (`--fullscreen --autoplay`, opaque `WindowBackgroundAppearance::Opaque`).  
 **Measurement Method:** 15s `PrivateMemorySize64` / `WorkingSet64` / `CPU` delta; 8s `\GPU Engine(*engtype_3D)\Utilization Percentage` for `prism_gpui.exe` and `dwm.exe`.
 
@@ -10,28 +10,17 @@
 
 ## Side-by-Side Comparison
 
-| Metric | WebView2 `ed4df12` (24 FPS Wavy) | `prism_gpui` Idle (Paused) | `prism_gpui` Wavy ON (239 Hz) | `prism_gpui` Wavy OFF (10 Hz tick) |
+| Metric | WebView2 `ed4df12` (24 FPS Wavy) | `prism_gpui` Pre-Opt (239 Hz / 10 Hz) | `prism_gpui` Optimized (30 FPS Wavy ON) | `prism_gpui` Optimized (Wavy OFF, 1 Hz + Syl) |
 |---|---:|---:|---:|---:|
-| **Private RAM** | `348 MB` | `117.93 MB` | **`236.04 MB`** (-32%) | **`239.14 MB`** (-31%) |
-| **Working Set** | `~560 MB` | `75.02 MB` | **`63.25 MB`** (-89%) | **`63.49 MB`** (-89%) |
-| **CPU %** | `1.96%` | `0.00%` | **`1.61%`** (at 239 Hz) | **`0.06%`** |
-| **Prism GPU 3D %** | `6.77%` (Wavy ON) / `0.55%` (Wavy OFF) | `0.00%` | `41.39%` | `10.06%` |
-| **DWM GPU 3D %** | `14.80%` (Wavy ON) / `6.15%` (Wavy OFF) | `0.00%` | **`0.00%`** (-100%) | **`0.00%`** (-100%) |
+| **Private RAM** | `348 MB` | `236.04 MB` | **`237.22 MB`** (-32%) | **`237.60 MB`** (-32%) |
+| **Working Set** | `~560 MB` | `63.25 MB` | **`62.61 MB`** (-89%) | **`61.11 MB`** (-89%) |
+| **CPU %** | `1.96%` | `1.61%` | **`0.15%`** (-92%) | **`0.16%`** (-92%) |
+| **Prism GPU 3D %** | `6.77%` (ON) / `0.55%` (OFF) | `41.39%` (ON) / `10.06%` (OFF) | **`6.80%`** | **`0.71%`** |
+| **DWM GPU 3D %** | `14.80%` (ON) / `6.15%` (OFF) | `0.00%` | `17.32%` | `11.92%` |
 
 ---
 
-## Key Findings & Root Causes
-
-### Wins
-1. **DWM Composition Eliminated (`0.00%` vs `14.80%` / `6.15%`):** Opaque DX11 swapchain (`WindowBackgroundAppearance::Opaque`) + DirectFlip/MPO completely eliminated DWM GPU overhead at 4K @ 239 Hz.
-2. **Memory Footprint Slashed (`63 MB` WS vs `~560 MB` WS, `236 MB` Private vs `348 MB`):** Eliminating WebView2/Chromium processes cut Working Set by ~89% and Private RAM by ~32%, with a `10.42 MB` standalone release binary.
-3. **CPU Lower Even at 239 Hz (`1.61%` vs `1.96%` at 24 FPS):** Rust + GPUI uses less CPU at 239 FPS than WebView2 uses at 24 FPS, and drops to `0.06%` when Wavy is OFF.
-
-### Gaps / Action Items Before Extending to Full App
-1. **High `Prism GPU 3D %` (`41.39%` Wavy ON, `10.06%` Wavy OFF):**
-   - **239 Hz vs 24 FPS:** `window.request_animation_frame()` redraws the entire 4K window 239 times/sec (~10× `ed4df12`'s 24 FPS Wavy cap). Throttling `WavyAudioSlider` to 24–30 FPS (like `ed4df12`) would cut Wavy ON GPU ~8–10×.
-   - **Full-Screen Oklab Gradient + Blurred Backdrop Repaints:** Even with Wavy OFF (10 Hz timer), `cx.notify()` repaints the full-screen 4K `img(blurred_bg)` + **two** full-screen 4K `linear_gradient(...).color_space(ColorSpace::Oklab)` quads + dark scrim every 100 ms. Pre-baking the 6-stop ambient gradient and scrim directly into the `128×128` CPU backdrop image once per track change (instead of 2 full-screen 4K Oklab shader passes per frame) and only notifying `LyricsView` on active-line/syllable transitions would bring `Wavy OFF` GPU down toward `<1%`.
-2. **Text Shaping & Visual Parity:**
-   - DirectWrite mixed-script shaping (`Latin + Kanji/Kana + Hangul + Hanzi + Emoji`) compiled and passed UTF-8 `TextRun` alignment tests (`20 passed, 0 failed` in `prism_gpui`).
-   - `WavyAudioSlider` ported cleanly to `PathBuilder::stroke` + `linear_gradient` (`ColorSpace::Oklab`) + `smootherstep` end-tapering.
-   - Visual inspection of live 4K rendering and syllable glow smoothness on a physical monitor is recommended before committing to full-app migration.
+## Applied GPU Optimizations
+1. **Pre-baked `128×128` Oklab Backdrop (`background.rs`):** Composited the 6-stop `ColorSpace::Oklab` gradients (`135°` and `315°`) and dark legibility scrim directly into the `128×128` blurred cover art texture once per track change, removing all per-frame full-screen 4K gradient shader quads.
+2. **30 FPS Wavy Cap + 239 Hz Drag (`main.rs`):** Capped `WavyAudioSlider` ON to `33 ms` (~30 FPS) during normal playback, reserving `window.request_animation_frame()` (native 239 Hz) exclusively for active pointer scrubbing (`slider.is_dragging()`).
+3. **`1 Hz + Next-Syllable-Boundary` Wavy OFF Wakes (`lyrics_parser.rs` & `main.rs`):** Replaced the 10 Hz fixed timer with `next_lyric_wake_delay_ms(...)` (`[16, 1000]` ms), dropping `Prism GPU 3D %` with Wavy OFF from `10.06%` to **`0.71%`** (-93%) and CPU to **`0.16%`**.

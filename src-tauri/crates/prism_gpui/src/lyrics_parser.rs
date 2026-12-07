@@ -1,3 +1,5 @@
+use crate::settings::{FontSizePreset, LyricsSettings, SubLineMode};
+
 /// A single timed syllable or word segment within an enhanced LRC lyric line.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LyricSyllable {
@@ -16,6 +18,225 @@ pub struct ParsedLyricLine {
     pub syllables: Vec<LyricSyllable>,
     pub romanized: Option<String>,
     pub translation: Option<String>,
+}
+
+/// An instrumental interlude gap (`>= 4000 ms`) before a lyric line.
+#[derive(Clone, Debug, PartialEq)]
+pub struct InterludeGap {
+    pub insert_index: usize,
+    pub start_ms: u64,
+    pub end_ms: u64,
+}
+
+const MIN_INTERLUDE_GAP_MS: u64 = 4000;
+
+/// Detect instrumental gaps `>= 4000 ms` before the first line (intro) or between consecutive lines.
+///
+/// Uses `time_ms + duration_ms` as the end of a line, or `time_ms + 3000` when `duration_ms == 0`.
+pub fn compute_interlude_gaps(lines: &[ParsedLyricLine]) -> Vec<InterludeGap> {
+    if lines.is_empty() {
+        return Vec::new();
+    }
+
+    if lines
+        .iter()
+        .all(|line| line.time_ms == 0 && line.duration_ms == 0)
+    {
+        return Vec::new();
+    }
+
+    let mut gaps = Vec::new();
+
+    if lines[0].time_ms >= MIN_INTERLUDE_GAP_MS {
+        gaps.push(InterludeGap {
+            insert_index: 0,
+            start_ms: 0,
+            end_ms: lines[0].time_ms,
+        });
+    }
+
+    for i in 0..lines.len().saturating_sub(1) {
+        let line_end = if lines[i].duration_ms == 0 {
+            lines[i].time_ms.saturating_add(3000)
+        } else {
+            lines[i].time_ms.saturating_add(lines[i].duration_ms)
+        };
+        let next_start = lines[i + 1].time_ms;
+        if next_start >= line_end.saturating_add(MIN_INTERLUDE_GAP_MS) {
+            gaps.push(InterludeGap {
+                insert_index: i + 1,
+                start_ms: line_end,
+                end_ms: next_start,
+            });
+        }
+    }
+
+    gaps
+}
+
+/// Return the active [`InterludeGap`] at `position_ms`, if any.
+pub fn active_interlude_at<'a>(
+    gaps: &'a [InterludeGap],
+    position_ms: u64,
+) -> Option<&'a InterludeGap> {
+    gaps.iter()
+        .find(|gap| position_ms >= gap.start_ms && position_ms < gap.end_ms)
+}
+
+/// Compare two lyric strings ignoring case, whitespace, and punctuation.
+pub(crate) fn is_identical_lyric_text(a: &str, b: &str) -> bool {
+    let normalize = |s: &str| -> String {
+        s.chars()
+            .filter(|c| !c.is_whitespace() && !c.is_ascii_punctuation())
+            .flat_map(char::to_lowercase)
+            .collect()
+    };
+    normalize(a) == normalize(b)
+}
+
+/// Compute the dynamic balanced font size (in px) ported from `src/utils/lyricsTypography.ts`
+/// so ~3 lines (active + 1 before + 1 after) fit cleanly inside `avail_width x target_height`.
+pub fn calculate_balanced_font_size(
+    lines: &[ParsedLyricLine],
+    avail_width: f32,
+    target_height: f32,
+    settings: &LyricsSettings,
+) -> f32 {
+    let min_candidate = 22.0_f32;
+    let max_candidate = 56.0_f32;
+    let avail_width = avail_width.max(1.0);
+    let target_height = target_height.max(1.0);
+
+    let valid_lines: Vec<&ParsedLyricLine> = lines
+        .iter()
+        .filter(|l| !l.text.trim().is_empty())
+        .collect();
+
+    if valid_lines.is_empty() {
+        return (target_height * 0.12)
+            .round()
+            .clamp(min_candidate, max_candidate);
+    }
+
+    fn effective_text<'a>(l: &'a ParsedLyricLine, settings: &LyricsSettings) -> &'a str {
+        if settings.translation_mode == SubLineMode::Replace {
+            if let Some(ref trans) = l.translation {
+                let t = trans.trim();
+                if !t.is_empty() && !is_identical_lyric_text(&l.text, t) {
+                    return t;
+                }
+            }
+        }
+        if settings.romanization_mode == SubLineMode::Replace {
+            if let Some(ref rom) = l.romanized {
+                let r = rom.trim();
+                if !r.is_empty() {
+                    return r;
+                }
+            }
+        }
+        l.text.trim()
+    }
+
+    let mut norm_widths: Vec<f32> = valid_lines
+        .iter()
+        .map(|l| {
+            let text = effective_text(l, settings);
+            let mut w = 0.0_f32;
+            for ch in text.chars() {
+                let code = ch as u32;
+                if (0x4E00..=0x9FFF).contains(&code)
+                    || (0x3040..=0x30FF).contains(&code)
+                    || (0xAC00..=0xD7AF).contains(&code)
+                {
+                    w += 0.95;
+                } else {
+                    w += 0.54;
+                }
+            }
+            w.max(1.0)
+        })
+        .collect();
+
+    norm_widths.sort_by(|a, b| a.total_cmp(b));
+
+    let p90_idx = (norm_widths.len() - 1).min((norm_widths.len() as f32 * 0.9).floor() as usize);
+    let p50_idx = (norm_widths.len() as f32 * 0.5).floor() as usize;
+    let rep_norm_width = norm_widths[p90_idx];
+    let median_norm_width = norm_widths[p50_idx];
+
+    let has_trans = settings.translation_mode == SubLineMode::Below
+        && valid_lines.iter().any(|l| {
+            l.translation
+                .as_deref()
+                .is_some_and(|t| !t.trim().is_empty() && !is_identical_lyric_text(&l.text, t))
+        });
+    let has_rom = settings.romanization_mode == SubLineMode::Below
+        && valid_lines
+            .iter()
+            .any(|l| l.romanized.as_deref().is_some_and(|r| !r.trim().is_empty()));
+    let sub_line_count = (u8::from(has_trans) + u8::from(has_rom)) as f32;
+
+    let mut best_size = min_candidate;
+
+    for candidate in (min_candidate as i32..=max_candidate as i32).rev() {
+        let cf = candidate as f32;
+        let active_wrapped_lines = ((rep_norm_width * cf) / avail_width).ceil().max(1.0);
+        let inactive_wrapped_lines = ((median_norm_width * cf) / avail_width).ceil().max(1.0);
+
+        let active_height = active_wrapped_lines * (cf * 1.35)
+            + 24.0
+            + sub_line_count * ((cf * 0.45).max(12.0) * 1.3 + 8.0);
+        let inactive_height = 2.0 * (inactive_wrapped_lines * (cf * 1.35) + 24.0);
+        let gaps_height = 48.0;
+
+        if active_height + inactive_height + gaps_height <= target_height
+            && active_wrapped_lines <= 2.0
+        {
+            best_size = cf;
+            break;
+        }
+    }
+
+    if (best_size - min_candidate).abs() < f32::EPSILON {
+        for candidate in (min_candidate as i32..=max_candidate as i32).rev() {
+            let cf = candidate as f32;
+            let active_wrapped_lines = ((rep_norm_width * cf) / avail_width).ceil().max(1.0);
+            let inactive_wrapped_lines = ((median_norm_width * cf) / avail_width).ceil().max(1.0);
+
+            let active_height = active_wrapped_lines * (cf * 1.35) + 24.0;
+            let inactive_height = 2.0 * (inactive_wrapped_lines * (cf * 1.35) + 24.0);
+            if active_height + inactive_height + 48.0 <= target_height {
+                best_size = cf;
+                break;
+            }
+        }
+    }
+
+    best_size
+}
+
+/// Resolve `(active_px, inactive_px)` font sizes for the configured [`FontSizePreset`].
+pub fn resolve_font_sizes(
+    lines: &[ParsedLyricLine],
+    viewport_w: f32,
+    viewport_h: f32,
+    settings: &LyricsSettings,
+) -> (f32, f32) {
+    match settings.font_size_preset {
+        FontSizePreset::Balanced => {
+            let active = calculate_balanced_font_size(lines, viewport_w, viewport_h, settings);
+            let inactive = (active * 0.80).max(16.0);
+            (active, inactive)
+        }
+        FontSizePreset::Small => (24.0, 20.0),
+        FontSizePreset::Large => (44.0, 34.0),
+        FontSizePreset::Custom => {
+            let active = settings.custom_font_size.clamp(16.0, 72.0);
+            let inactive = (active * 0.80).max(16.0);
+            (active, inactive)
+        }
+    }
 }
 
 /// Parse standard LRC, enhanced word/syllable LRC (`<mm:ss.xx>`), or plain unsynced lyrics,
@@ -538,5 +759,122 @@ mod tests {
         assert!(!demo[0].syllables.is_empty());
         assert!(demo[0].romanized.is_some());
         assert!(demo[0].translation.is_some());
+    }
+
+    #[test]
+    fn test_compute_interlude_gaps_and_active_lookup() {
+        let lines = vec![
+            ParsedLyricLine {
+                id: 0,
+                time_ms: 5_000,
+                duration_ms: 2_000,
+                text: "First".to_string(),
+                syllables: Vec::new(),
+                romanized: None,
+                translation: None,
+            },
+            ParsedLyricLine {
+                id: 1,
+                time_ms: 12_500,
+                duration_ms: 0, // falls back to +3000 -> ends at 15_500
+                text: "Second".to_string(),
+                syllables: Vec::new(),
+                romanized: None,
+                translation: None,
+            },
+            ParsedLyricLine {
+                id: 2,
+                time_ms: 18_000, // 18_000 - 15_500 = 2_500 < 4000 -> no gap
+                duration_ms: 2_000,
+                text: "Third".to_string(),
+                syllables: Vec::new(),
+                romanized: None,
+                translation: None,
+            },
+            ParsedLyricLine {
+                id: 3,
+                time_ms: 26_000, // 26_000 - 20_000 = 6_000 >= 4000 -> gap
+                duration_ms: 2_000,
+                text: "Fourth".to_string(),
+                syllables: Vec::new(),
+                romanized: None,
+                translation: None,
+            },
+        ];
+
+        let gaps = compute_interlude_gaps(&lines);
+        assert_eq!(
+            gaps,
+            vec![
+                InterludeGap {
+                    insert_index: 0,
+                    start_ms: 0,
+                    end_ms: 5_000,
+                },
+                InterludeGap {
+                    insert_index: 1,
+                    start_ms: 7_000,
+                    end_ms: 12_500,
+                },
+                InterludeGap {
+                    insert_index: 3,
+                    start_ms: 20_000,
+                    end_ms: 26_000,
+                },
+            ]
+        );
+
+        assert_eq!(active_interlude_at(&gaps, 0), Some(&gaps[0]));
+        assert_eq!(active_interlude_at(&gaps, 4_999), Some(&gaps[0]));
+        assert_eq!(active_interlude_at(&gaps, 5_000), None);
+        assert_eq!(active_interlude_at(&gaps, 9_500), Some(&gaps[1]));
+        assert_eq!(active_interlude_at(&gaps, 12_500), None);
+        assert_eq!(active_interlude_at(&gaps, 22_000), Some(&gaps[2]));
+        assert_eq!(active_interlude_at(&gaps, 26_000), None);
+    }
+
+    #[test]
+    fn test_calculate_balanced_font_size_and_presets() {
+        let lines = vec![
+            ParsedLyricLine {
+                id: 0,
+                time_ms: 1_000,
+                duration_ms: 3_000,
+                text: "Short lyric line".to_string(),
+                syllables: Vec::new(),
+                romanized: Some("Short lyric line".to_string()),
+                translation: Some("A short translated line".to_string()),
+            },
+            ParsedLyricLine {
+                id: 1,
+                time_ms: 4_000,
+                duration_ms: 3_000,
+                text: "光と影が交差する夜".to_string(),
+                syllables: Vec::new(),
+                romanized: Some("Hikari to kage ga kousa suru yoru".to_string()),
+                translation: Some("The night where light and shadow intersect".to_string()),
+            },
+        ];
+
+        let mut settings = LyricsSettings::default();
+        let large_vp = calculate_balanced_font_size(&lines, 720.0, 640.0, &settings);
+        let small_vp = calculate_balanced_font_size(&lines, 320.0, 260.0, &settings);
+        assert!((22.0..=56.0).contains(&large_vp));
+        assert!((22.0..=56.0).contains(&small_vp));
+        assert!(large_vp >= small_vp);
+
+        // Empty lines fallback
+        let empty_size = calculate_balanced_font_size(&[], 500.0, 300.0, &settings);
+        assert_eq!(empty_size, 36.0);
+
+        settings.font_size_preset = FontSizePreset::Small;
+        assert_eq!(resolve_font_sizes(&lines, 600.0, 600.0, &settings), (24.0, 20.0));
+
+        settings.font_size_preset = FontSizePreset::Large;
+        assert_eq!(resolve_font_sizes(&lines, 600.0, 600.0, &settings), (44.0, 34.0));
+
+        settings.font_size_preset = FontSizePreset::Custom;
+        settings.custom_font_size = 40.0;
+        assert_eq!(resolve_font_sizes(&lines, 600.0, 600.0, &settings), (40.0, 32.0));
     }
 }

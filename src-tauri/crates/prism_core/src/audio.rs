@@ -14,7 +14,7 @@ use symphonia::core::formats::FormatOptions;
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
-use tauri::Emitter;
+use crate::events::{CoreEvent, CoreEventSink, NoopEventSink};
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct AudioDeviceInfo {
@@ -556,7 +556,7 @@ pub struct GlobalAudioEngine {
     pub current_duration_ms: Arc<AtomicU64>,
     pub seek_target_ms: Arc<AtomicU64>,
     cmd_tx: crossbeam_channel::Sender<AudioCommand>,
-    app_handle: Arc<Mutex<Option<tauri::AppHandle>>>,
+    event_sink: Arc<Mutex<Arc<dyn CoreEventSink>>>,
 }
 
 unsafe impl Send for GlobalAudioEngine {}
@@ -571,14 +571,15 @@ impl GlobalAudioEngine {
         let state_arc = Arc::new(Mutex::new(player_state));
 
         let (cmd_tx, cmd_rx) = crossbeam_channel::unbounded::<AudioCommand>();
-        let app_handle_arc = Arc::new(Mutex::new(None));
+        let event_sink_arc: Arc<Mutex<Arc<dyn CoreEventSink>>> =
+            Arc::new(Mutex::new(Arc::new(NoopEventSink)));
 
         let state_worker = Arc::clone(&state_arc);
-        let app_handle_worker = Arc::clone(&app_handle_arc);
+        let event_sink_worker = Arc::clone(&event_sink_arc);
         let cmd_tx_worker = cmd_tx.clone();
 
         let thread_handle = thread::spawn(move || {
-            run_audio_engine(cmd_rx, cmd_tx_worker, state_worker, app_handle_worker);
+            run_audio_engine(cmd_rx, cmd_tx_worker, state_worker, event_sink_worker);
         });
 
         Self {
@@ -588,12 +589,16 @@ impl GlobalAudioEngine {
             current_duration_ms,
             seek_target_ms,
             cmd_tx,
-            app_handle: app_handle_arc,
+            event_sink: event_sink_arc,
         }
     }
 
-    pub fn set_app_handle(&self, handle: tauri::AppHandle) {
-        *self.app_handle.lock() = Some(handle);
+    pub fn set_event_sink(&self, sink: Arc<dyn CoreEventSink>) {
+        *self.event_sink.lock() = sink;
+    }
+
+    pub fn position_atomic(&self) -> Arc<AtomicU64> {
+        Arc::clone(&self.current_position_ms)
     }
 
     pub fn play(
@@ -1060,7 +1065,7 @@ fn run_audio_engine(
     cmd_rx: crossbeam_channel::Receiver<AudioCommand>,
     cmd_tx: crossbeam_channel::Sender<AudioCommand>,
     state: Arc<Mutex<AudioPlayerState>>,
-    app_handle: Arc<Mutex<Option<tauri::AppHandle>>>,
+    event_sink: Arc<Mutex<Arc<dyn CoreEventSink>>>,
 ) {
     let flush_counter = Arc::new(AtomicU64::new(0));
     let device_changed = Arc::new(AtomicBool::new(false));
@@ -1288,17 +1293,13 @@ fn run_audio_engine(
                                     let _ = inc.reconfigure_target(target_sample_rate, target_channels);
                                 }
                             
-                                if let Some(app) = app_handle.lock().as_ref() {
-                                    let _ = app.emit("audio-device-changed", &active_dev_name);
-                                }
+                                event_sink.lock().emit(CoreEvent::AudioDeviceChanged(active_dev_name.clone()));
                             }
                             Err(e) => eprintln!("Failed to switch output device: {}", e),
                         }
                     }
                     AudioCommand::DeviceTopologyChanged => {
-                        if let Some(app) = app_handle.lock().as_ref() {
-                            let _ = app.emit("audio-device-changed", &active_dev_name);
-                        }
+                        event_sink.lock().emit(CoreEvent::AudioDeviceChanged(active_dev_name.clone()));
                     }
                 }
                 current_cmd = cmd_rx.try_recv().ok();
@@ -1366,9 +1367,7 @@ fn run_audio_engine(
                     if let Some(ref mut inc) = incoming_track {
                         let _ = inc.reconfigure_target(target_sample_rate, target_channels);
                     }
-                    if let Some(app) = app_handle.lock().as_ref() {
-                        let _ = app.emit("audio-device-changed", &active_dev_name);
-                    }
+                    event_sink.lock().emit(CoreEvent::AudioDeviceChanged(active_dev_name.clone()));
                     println!("Successfully migrated audio stream to device: {}", active_dev_name);
                 }
                 Err(e) => {
@@ -1421,9 +1420,7 @@ fn run_audio_engine(
                     let dur_ms = (inc.total_duration_secs * 1000.0) as u64;
                     dur_ms_atomic.store(dur_ms, Ordering::Relaxed);
                 }
-                if let Some(app) = app_handle.lock().as_ref() {
-                    let _ = app.emit("track-transitioned", ());
-                }
+                event_sink.lock().emit(CoreEvent::TrackTransitioned);
             }
         }
 
@@ -1492,9 +1489,7 @@ fn run_audio_engine(
                         current_track = incoming_track.take();
                         let new_dur_ms = (current_track.as_ref().unwrap().total_duration_secs * 1000.0) as u64;
                         dur_ms_atomic.store(new_dur_ms, Ordering::Relaxed);
-                        if let Some(app) = app_handle.lock().as_ref() {
-                            let _ = app.emit("track-transitioned", ());
-                        }
+                        event_sink.lock().emit(CoreEvent::TrackTransitioned);
                         break;
                     } else {
                         track_ended = true;
@@ -1524,9 +1519,7 @@ fn run_audio_engine(
                 }
                 stream_is_playing = false;
             }
-            if let Some(app) = app_handle.lock().as_ref() {
-                let _ = app.emit("track-finished", ());
-            }
+            event_sink.lock().emit(CoreEvent::TrackFinished);
         }
     }
 }

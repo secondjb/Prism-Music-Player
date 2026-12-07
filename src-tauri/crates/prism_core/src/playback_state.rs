@@ -1,9 +1,9 @@
 use crate::audio::GlobalAudioEngine;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
+use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::Mutex;
-use tauri::{AppHandle, Manager, State};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -214,10 +214,9 @@ pub fn load_state_inner(conn: &Connection) -> Result<Option<PersistedPlaybackSta
     }))
 }
 
-pub fn init_db(app_handle: &AppHandle) {
+pub fn init_db(app_data_dir: &Path) -> PlaybackStateDb {
     let conn = (|| -> Result<Connection, Box<dyn std::error::Error>> {
-        let app_data_dir = app_handle.path().app_data_dir()?;
-        std::fs::create_dir_all(&app_data_dir)?;
+        std::fs::create_dir_all(app_data_dir)?;
         let db_path = app_data_dir.join("playback_state.db");
         let conn = Connection::open(db_path)?;
         init_connection(&conn)?;
@@ -225,66 +224,57 @@ pub fn init_db(app_handle: &AppHandle) {
     })();
 
     match conn {
-        Ok(c) => {
-            app_handle.manage(PlaybackStateDb {
-                db: Mutex::new(Some(c)),
-            });
-        }
+        Ok(c) => PlaybackStateDb {
+            db: Mutex::new(Some(c)),
+        },
         Err(e) => {
             eprintln!("Warning: Failed to initialize playback_state database: {}", e);
-            app_handle.manage(PlaybackStateDb {
+            PlaybackStateDb {
                 db: Mutex::new(None),
-            });
+            }
         }
     }
 }
 
-#[tauri::command]
-pub fn save_playback_queue(
-    db_state: State<'_, PlaybackStateDb>,
-    queue: Vec<PersistedQueueItem>,
-    user_queue: Vec<PersistedQueueItem>,
-    current_index: i64,
-    current_track_id: Option<String>,
-    current_track_path: Option<String>,
-    current_track_json: Option<String>,
-    shuffle_enabled: bool,
-    repeat_mode: String,
-) -> Result<(), String> {
-    let mut guard = db_state.db.lock().map_err(|e| e.to_string())?;
-    let conn = guard.as_mut().ok_or("PlaybackStateDb unavailable")?;
-    save_queue_inner(
-        conn,
-        &queue,
-        &user_queue,
-        current_index,
-        current_track_id.as_deref(),
-        current_track_path.as_deref(),
-        current_track_json.as_deref(),
-        shuffle_enabled,
-        &repeat_mode,
-    )
-    .map_err(|e| e.to_string())
-}
+impl PlaybackStateDb {
+    pub fn save_queue(
+        &self,
+        queue: &[PersistedQueueItem],
+        user_queue: &[PersistedQueueItem],
+        current_index: i64,
+        current_track_id: Option<&str>,
+        current_track_path: Option<&str>,
+        current_track_json: Option<&str>,
+        shuffle_enabled: bool,
+        repeat_mode: &str,
+    ) -> Result<(), String> {
+        let mut guard = self.db.lock().map_err(|e| e.to_string())?;
+        let conn = guard.as_mut().ok_or("PlaybackStateDb unavailable")?;
+        save_queue_inner(
+            conn,
+            queue,
+            user_queue,
+            current_index,
+            current_track_id,
+            current_track_path,
+            current_track_json,
+            shuffle_enabled,
+            repeat_mode,
+        )
+        .map_err(|e| e.to_string())
+    }
 
-#[tauri::command]
-pub fn save_playback_position(
-    db_state: State<'_, PlaybackStateDb>,
-    position_secs: f64,
-    duration_secs: f64,
-) -> Result<(), String> {
-    let guard = db_state.db.lock().map_err(|e| e.to_string())?;
-    let conn = guard.as_ref().ok_or("PlaybackStateDb unavailable")?;
-    save_position_inner(conn, position_secs, duration_secs).map_err(|e| e.to_string())
-}
+    pub fn save_position(&self, position_secs: f64, duration_secs: f64) -> Result<(), String> {
+        let guard = self.db.lock().map_err(|e| e.to_string())?;
+        let conn = guard.as_ref().ok_or("PlaybackStateDb unavailable")?;
+        save_position_inner(conn, position_secs, duration_secs).map_err(|e| e.to_string())
+    }
 
-#[tauri::command]
-pub fn load_playback_state(
-    db_state: State<'_, PlaybackStateDb>,
-) -> Result<Option<PersistedPlaybackState>, String> {
-    let guard = db_state.db.lock().map_err(|e| e.to_string())?;
-    let conn = guard.as_ref().ok_or("PlaybackStateDb unavailable")?;
-    load_state_inner(conn).map_err(|e| e.to_string())
+    pub fn load_state(&self) -> Result<Option<PersistedPlaybackState>, String> {
+        let guard = self.db.lock().map_err(|e| e.to_string())?;
+        let conn = guard.as_ref().ok_or("PlaybackStateDb unavailable")?;
+        load_state_inner(conn).map_err(|e| e.to_string())
+    }
 }
 
 pub fn flush_engine_position_on_exit(db_state: &PlaybackStateDb, engine: &GlobalAudioEngine) {

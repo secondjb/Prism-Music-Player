@@ -105,6 +105,7 @@ export const LyricsSeekbar: React.FC<LyricsSeekbarProps> = memo(({
             size={size}
             className="flex-1"
             formatTooltip={handleFormatTooltip}
+            subscribeToCurrentTime={dragSeekVal === null}
           />
         )}
       </Box>

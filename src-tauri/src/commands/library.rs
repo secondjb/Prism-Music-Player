@@ -1,4 +1,4 @@
-use crate::metadata::{
+use prism_core::metadata::{
     self, extract_track_art_with_dir, extract_track_lyrics, load_library_from_disk,
     save_library_to_disk, scan_configured_directories, scan_directory_for_tracks,
     RefreshLibraryResult, TrackMetadata,

@@ -1,4 +1,4 @@
-use crate::audio::{self, GlobalAudioEngine};
+use prism_core::audio::{self, GlobalAudioEngine};
 use crate::commands::media::MediaControlState;
 use souvlaki::MediaPlayback;
 use tauri::{AppHandle, Manager, State};

@@ -2,7 +2,8 @@ use ebur128::{EbuR128, Mode};
 use metaflac::Tag;
 use parking_lot::Mutex;
 use rayon::prelude::*;
-use std::path::Path;
+use crate::events::{CoreEvent, CoreEventSink};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use symphonia::core::audio::SampleBuffer;
@@ -11,7 +12,6 @@ use symphonia::core::formats::FormatOptions;
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
-use tauri::{AppHandle, Emitter, Manager};
 
 static CANCEL_SIGNAL: AtomicBool = AtomicBool::new(false);
 
@@ -171,7 +171,8 @@ pub fn cancel_replaygain_scan() {
 
 /// Scans a batch of track paths concurrently across background threads with live event progress.
 pub fn scan_replaygain_batch(
-    app_handle: AppHandle,
+    app_data_dir: Option<PathBuf>,
+    event_sink: Arc<dyn CoreEventSink>,
     track_paths: Vec<String>,
     write_to_files: bool,
 ) -> Vec<TrackLoudnessResult> {
@@ -225,24 +226,21 @@ pub fn scan_replaygain_batch(
 
             let current = completed_count.fetch_add(1, Ordering::SeqCst) + 1;
 
-            let _ = app_handle.emit(
-                "replaygain-scan-progress",
-                ReplayGainProgressPayload {
-                    current,
-                    total,
-                    path: path_str,
-                    replay_gain_db: gain_db,
-                    replay_gain_peak: peak,
-                    error: err,
-                    is_finished: current == total,
-                },
-            );
+            event_sink.emit(CoreEvent::ReplayGainScanProgress(ReplayGainProgressPayload {
+                current,
+                total,
+                path: path_str,
+                replay_gain_db: gain_db,
+                replay_gain_peak: peak,
+                error: err,
+                is_finished: current == total,
+            }));
         });
     });
 
     let final_results = results.lock().clone();
-    if let Ok(app_data_dir) = app_handle.path().app_data_dir() {
-        let _ = crate::metadata::update_replaygain_in_library(&app_data_dir, &final_results);
+    if let Some(ref dir) = app_data_dir {
+        let _ = crate::metadata::update_replaygain_in_library(dir, &final_results);
     }
     final_results
 }

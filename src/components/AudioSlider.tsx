@@ -1,4 +1,6 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
+import { usePlayerStore } from '../store/usePlayerStore';
+import { isAppHidden, subscribeAppVisibility } from '../utils/windowVisibility';
 
 interface AudioSliderProps {
   value: number;
@@ -11,6 +13,7 @@ interface AudioSliderProps {
   className?: string;
   size?: 'sm' | 'md' | 'lg';
   title?: string;
+  subscribeToCurrentTime?: boolean;
 }
 
 export const AudioSlider: React.FC<AudioSliderProps> = ({
@@ -24,6 +27,7 @@ export const AudioSlider: React.FC<AudioSliderProps> = ({
   className = '',
   size = 'md',
   title,
+  subscribeToCurrentTime = false,
 }) => {
   const [isHovered, setIsHovered] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -42,7 +46,75 @@ export const AudioSlider: React.FC<AudioSliderProps> = ({
 
   const paddingX = size === 'sm' ? 8 : size === 'lg' ? 12 : 10;
   const effectiveVal = isDragging && hoverVal !== null ? hoverVal : value;
-  const percent = Math.max(0, Math.min(100, ((effectiveVal - min) / (max - min || 1)) * 100));
+  const ratio = Math.max(0, Math.min(1, (effectiveVal - min) / (max - min || 1)));
+  const percent = ratio * 100;
+
+  const applyVisualRatio = useCallback(
+    (r: number) => {
+      const clamped = Math.max(0, Math.min(1, r));
+      if (activeBarRef.current) {
+        activeBarRef.current.style.transform = `scaleX(${clamped})`;
+      }
+      if (thumbRef.current && containerRef.current) {
+        const trackWidth = Math.max(1, containerRef.current.clientWidth - 2 * paddingX);
+        thumbRef.current.style.transform = `translate3d(${clamped * trackWidth}px, 0, 0)`;
+      }
+    },
+    [paddingX]
+  );
+
+  // Smooth ~5 Hz (200ms) direct-DOM progress updates when subscribeToCurrentTime is enabled,
+  // avoiding both 1 Hz stepping and 239 Hz CSS transitions.
+  useEffect(() => {
+    if (!subscribeToCurrentTime) return;
+
+    let timerId: number | null = null;
+    let lastSyncVal = usePlayerStore.getState().currentTime || 0;
+    let lastSyncPerf = performance.now();
+
+    const syncFromStore = () => {
+      if (isDraggingRef.current) return;
+      const state = usePlayerStore.getState();
+      const baseVal = state.currentTime || 0;
+      const elapsedSec = state.isPlaying ? (performance.now() - lastSyncPerf) / 1000 : 0;
+      const val = state.isPlaying ? Math.min(max, Math.max(min, lastSyncVal + elapsedSec)) : baseVal;
+      applyVisualRatio((val - min) / (max - min || 1));
+    };
+
+    const unsubStore = usePlayerStore.subscribe((state, prev) => {
+      if (state.currentTime !== prev.currentTime || state.isPlaying !== prev.isPlaying) {
+        lastSyncVal = state.currentTime || 0;
+        lastSyncPerf = performance.now();
+        syncFromStore();
+      }
+    });
+
+    const startOrStopTimer = () => {
+      if (timerId !== null) {
+        window.clearInterval(timerId);
+        timerId = null;
+      }
+      if (!isAppHidden() && usePlayerStore.getState().isPlaying) {
+        timerId = window.setInterval(syncFromStore, 200);
+      }
+    };
+
+    syncFromStore();
+    startOrStopTimer();
+    const unsubVis = subscribeAppVisibility(startOrStopTimer);
+    const unsubPlay = usePlayerStore.subscribe((state, prev) => {
+      if (state.isPlaying !== prev.isPlaying) {
+        startOrStopTimer();
+      }
+    });
+
+    return () => {
+      if (timerId !== null) window.clearInterval(timerId);
+      unsubStore();
+      unsubVis();
+      unsubPlay();
+    };
+  }, [subscribeToCurrentTime, min, max, applyVisualRatio]);
 
   const formatDisplay = useCallback(
     (val: number) => {
@@ -63,7 +135,6 @@ export const AudioSlider: React.FC<AudioSliderProps> = ({
       // Continuous float precision during dragging for fluid analog movement
       const rawVal = min + ratio * (max - min);
       const clampedVal = Math.max(min, Math.min(max, rawVal));
-      const currentPercent = Math.max(0, Math.min(100, ((clampedVal - min) / (max - min || 1)) * 100));
 
       const rawCursorX = clientX - rect.left;
       const clampedCursorX = Math.max(0, Math.min(rect.width, rawCursorX));
@@ -76,10 +147,10 @@ export const AudioSlider: React.FC<AudioSliderProps> = ({
         tooltipTextRef.current.textContent = formatDisplay(clampedVal);
       }
       if (activeBarRef.current) {
-        activeBarRef.current.style.width = `${currentPercent}%`;
+        activeBarRef.current.style.transform = `scaleX(${ratio})`;
       }
       if (thumbRef.current) {
-        thumbRef.current.style.left = `calc(${paddingX}px + (${currentPercent} * (100% - ${2 * paddingX}px) / 100))`;
+        thumbRef.current.style.transform = `translate3d(${ratio * availableWidth}px, 0, 0)`;
       }
 
       // 2. React state & onChange throttling to requestAnimationFrame (prevents React frame flooding)
@@ -229,9 +300,10 @@ export const AudioSlider: React.FC<AudioSliderProps> = ({
           {/* Material 3 Active Capsule Fill with Dynamic Theme Gradient */}
           <div
             ref={activeBarRef}
-            className="h-full rounded-full"
+            className="w-full h-full rounded-full"
             style={{
-              width: `${percent}%`,
+              transformOrigin: 'left center',
+              transform: `scaleX(${ratio})`,
               background: 'linear-gradient(to right, var(--color-stop-1, #6366f1), var(--color-stop-2, #818cf8))',
             }}
           />
@@ -243,7 +315,8 @@ export const AudioSlider: React.FC<AudioSliderProps> = ({
         ref={thumbRef}
         className="absolute top-1/2 pointer-events-none z-10"
         style={{
-          left: `calc(${paddingX}px + (${percent} * (100% - ${2 * paddingX}px) / 100))`,
+          left: `${paddingX}px`,
+          transform: `translate3d(${(percent / 100) * Math.max(1, (containerRef.current?.clientWidth || 200) - 2 * paddingX)}px, 0, 0)`,
         }}
       >
         {/* Soft Theme Glow Halo */}

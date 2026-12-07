@@ -33,21 +33,24 @@ Prism Music Player is built on **Tauri v2**, combining a high-performance, low-l
 +-----------------------------------------▲-----------------------------------------+
                                           │ Tauri IPC (invoke, emit, listen)
 +-----------------------------------------▼-----------------------------------------+
-|                                 Rust Backend (Tauri v2)                           |
+|                                 Rust Backend (Tauri v2 + `prism_core`)                |
 |                                                                                   |
-|  [lib.rs]                                                                         |
+|  [src-tauri/src/lib.rs] Tauri Shell & Win32 Integration                           |
+|     ├── [events.rs] TauriEventSink(AppHandle) -> CoreEventSink                    |
 |     ├── Thread Pools (Rayon throttled to N-2 cores for UI responsiveness)         |
 |     ├── Taskbar Toolbar (Windows HWND thumbnail controls)                         |
 |     └── MediaControls (Souvlaki SMTC / DBus)                                      |
 |                                                                                   |
-|  Subsystems:                                                                      |
-|     ├── [audio.rs] GlobalAudioEngine (CPAL + Symphonia + Rubato + Lock-free IPC)  |
-|     ├── [commands/playback.rs] Realtime Playback Controls                         |
-|     ├── [commands/library.rs] File Scanner & Chunked Library Streaming            |
+|  Core Crate ([src-tauri/crates/prism_core], zero `tauri` deps):                   |
+|     ├── [events.rs] CoreEvent + CoreEventSink                                     |
+|     ├── [audio.rs] GlobalAudioEngine (CPAL + Symphonia + Rubato + AtomicU64)      |
+|     ├── [library_db.rs] SQLite Library, Lyrics Search & Palette Cache             |
+|     ├── [playback_state.rs] SQLite Queue & Position Persistence                   |
 |     ├── [metadata.rs] ID3 / Vorbis / MP4 Parser & Lyric Embedding                 |
 |     ├── [loudness.rs] EBU R128 ReplayGain 2.0 Scanner (BS.1770 LUFS)              |
 |     ├── [audio_analysis.rs] BPM & Key Analysis Engine                             |
-|     └── [stats.rs] SQLite Listening History (`listening_history.db`)             |
+|     ├── [stats.rs] SQLite Listening History (`listening_history.db`)              |
+|     └── [sync/mod.rs] P2P LAN WebSocket Sync Server & mDNS Beacon                 |
 +-----------------------------------------------------------------------------------+
 ```
 

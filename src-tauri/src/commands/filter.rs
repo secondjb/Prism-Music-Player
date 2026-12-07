@@ -1,4 +1,4 @@
-use crate::metadata::load_library_from_disk;
+use prism_core::metadata::load_library_from_disk;
 use rayon::prelude::*;
 use tauri::{AppHandle, Manager};
 

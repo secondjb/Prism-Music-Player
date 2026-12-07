@@ -1,5 +1,5 @@
-use crate::audio_analysis;
-use crate::metadata::{load_library_from_disk, save_library_to_disk, TrackMetadata};
+use prism_core::audio_analysis;
+use prism_core::metadata::{load_library_from_disk, save_library_to_disk, TrackMetadata};
 use tauri::{AppHandle, Emitter, Manager};
 
 #[derive(Clone, serde::Serialize)]

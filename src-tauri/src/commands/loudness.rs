@@ -1,5 +1,7 @@
-use crate::loudness;
-use tauri::AppHandle;
+use crate::events::TauriEventSink;
+use prism_core::loudness;
+use std::sync::Arc;
+use tauri::{AppHandle, Manager};
 
 #[tauri::command]
 pub async fn scan_replaygain_batch(
@@ -7,8 +9,10 @@ pub async fn scan_replaygain_batch(
     track_paths: Vec<String>,
     write_to_files: bool,
 ) -> Result<Vec<loudness::TrackLoudnessResult>, String> {
+    let app_data_dir = app_handle.path().app_data_dir().ok();
+    let event_sink = Arc::new(TauriEventSink(app_handle));
     tokio::task::spawn_blocking(move || {
-        loudness::scan_replaygain_batch(app_handle, track_paths, write_to_files)
+        loudness::scan_replaygain_batch(app_data_dir, event_sink, track_paths, write_to_files)
     })
     .await
     .map_err(|e| format!("Loudness scan failed: {}", e))

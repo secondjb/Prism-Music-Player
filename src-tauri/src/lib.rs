@@ -1,19 +1,17 @@
-pub mod audio;
-pub mod audio_analysis;
 pub mod commands;
-pub mod library_db;
-pub mod loudness;
-pub mod metadata;
-pub mod playback_state;
-pub mod stats;
-pub mod sync;
+pub mod events;
 #[cfg(target_os = "windows")]
 pub mod taskbar;
 
+pub use prism_core::{
+    audio, audio_analysis, library_db, loudness, metadata, playback_state, stats, sync,
+};
+
 use audio::GlobalAudioEngine;
 use commands::MediaControlState;
+use events::TauriEventSink;
 use souvlaki::{MediaControlEvent, MediaControls, MediaPlayback, PlatformConfig};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tauri::{Emitter, Manager};
 
 #[no_mangle]
@@ -61,11 +59,21 @@ pub fn run() {
 
     tauri::Builder::default()
         .setup(move |app| {
-            engine_setup.set_app_handle(app.handle().clone());
             let app_handle = app.handle().clone();
+            let event_sink: Arc<dyn prism_core::CoreEventSink> =
+                Arc::new(TauriEventSink(app_handle.clone()));
+            engine_setup.set_event_sink(event_sink.clone());
+
+            let app_data_dir = app
+                .path()
+                .app_data_dir()
+                .unwrap_or_else(|_| std::path::PathBuf::from("."));
+            let stats_db = Arc::new(stats::init_db(&app_data_dir));
+            app.manage(stats_db.clone());
+            app.manage(playback_state::init_db(&app_data_dir));
 
             // Initialize P2P LAN WebSocket sync server & mDNS beacon
-            sync::start_p2p_sync_server(app_handle.clone(), sync_state_server);
+            sync::start_p2p_sync_server(event_sink, sync_state_server, Some(stats_db));
 
             #[cfg(desktop)]
             {
@@ -135,9 +143,6 @@ pub fn run() {
             {
                 app.manage(MediaControlState(Mutex::new(None)));
             }
-
-            stats::init_db(&app.handle());
-            playback_state::init_db(&app.handle());
 
             #[cfg(debug_assertions)]
             {
@@ -238,23 +243,23 @@ pub fn run() {
             commands::scan_replaygain_batch,
             commands::cancel_replaygain_scan,
             commands::calculate_single_track_gain,
-            stats::log_listening_event,
-            stats::fetch_listening_events,
-            stats::delete_listening_history,
-            playback_state::save_playback_queue,
-            playback_state::save_playback_position,
-            playback_state::load_playback_state,
+            commands::log_listening_event,
+            commands::fetch_listening_events,
+            commands::delete_listening_history,
+            commands::save_playback_queue,
+            commands::save_playback_position,
+            commands::load_playback_state,
             commands::open_lyrics_popout,
             commands::close_lyrics_popout,
             commands::toggle_lyrics_popout,
-            sync::get_p2p_sync_info,
-            sync::regenerate_p2p_pairing_token,
-            sync::broadcast_p2p_frame,
-            sync::send_p2p_stats_sync,
-            sync::set_p2p_active_device,
-            sync::setup_adb_reverse,
-            sync::send_p2p_file,
-            sync::unpair_p2p_device,
+            commands::get_p2p_sync_info,
+            commands::regenerate_p2p_pairing_token,
+            commands::broadcast_p2p_frame,
+            commands::send_p2p_stats_sync,
+            commands::set_p2p_active_device,
+            commands::setup_adb_reverse,
+            commands::send_p2p_file,
+            commands::unpair_p2p_device,
             log_frontend_message
         ])
         .run(tauri::generate_context!())

@@ -712,6 +712,7 @@ body.is-popout {
 .prism-syl-sub[data-syl-state='active'] {
   color: #ffffff;
   transform: translate3d(0, -1px, 0) scale(1.06);
+  text-shadow: 0 0 12px var(--color-stop-1, #6366f1);
 }
 
 .prism-syl-sub[data-syl-state='past'] {
@@ -735,6 +736,7 @@ body.is-popout {
 .prism-syl-trans[data-syl-state='active'] {
   color: color-mix(in srgb, var(--color-stop-1, #6366f1) 25%, #ffffff);
   transform: translate3d(0, -1px, 0) scale(1.06);
+  text-shadow: 0 0 12px var(--color-stop-1, #6366f1);
 }
 
 .prism-syl-trans[data-syl-state='past'] {

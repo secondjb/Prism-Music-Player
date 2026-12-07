@@ -1,22 +1,41 @@
 pub mod background;
+pub mod lyrics_parser;
+pub mod lyrics_view;
 pub mod player_state;
 pub mod theme;
+pub mod wavy_slider;
 
+use crate::lyrics_view::LyricsView;
 use crate::player_state::{parse_launch_args, PlayerState};
 use crate::theme::with_alpha;
+use crate::wavy_slider::WavyAudioSlider;
 use gpui::{
     div, img, linear_color_stop, linear_gradient, prelude::*, px, rgb, rgba, size, Application,
-    Bounds, ColorSpace, Context, Entity, IntoElement, ObjectFit, Render, Window,
-    WindowBackgroundAppearance, WindowBounds, WindowOptions,
+    Bounds, ColorSpace, Context, Entity, FocusHandle, IntoElement, KeyDownEvent, ObjectFit,
+    Render, Window, WindowBackgroundAppearance, WindowBounds, WindowOptions,
 };
+use std::sync::Arc;
+use std::time::Duration;
 
 struct PrismPlayerShell {
     player: Entity<PlayerState>,
+    lyrics_view: LyricsView,
+    slider: WavyAudioSlider,
+    wavy_enabled: bool,
+    wavy_off_timer_active: bool,
+    focus_handle: FocusHandle,
 }
 
 impl PrismPlayerShell {
-    fn new(player: Entity<PlayerState>) -> Self {
-        Self { player }
+    fn new(player: Entity<PlayerState>, cx: &mut Context<Self>) -> Self {
+        Self {
+            player,
+            lyrics_view: LyricsView::new(),
+            slider: WavyAudioSlider::new(),
+            wavy_enabled: true,
+            wavy_off_timer_active: false,
+            focus_handle: cx.focus_handle(),
+        }
     }
 }
 
@@ -44,10 +63,42 @@ impl Render for PrismPlayerShell {
             ),
         };
 
-        // Only pace VSync frames while actively playing; never spin idle at 239 Hz.
-        if is_playing {
+        // Pace VSync frames only when actively playing AND WavyAudioSlider is ON.
+        // When Wavy is OFF, avoid spinning 239 Hz; use a light 100ms timer for lyric/time ticks.
+        if is_playing && self.wavy_enabled {
             window.request_animation_frame();
+        } else if is_playing && !self.wavy_off_timer_active {
+            self.wavy_off_timer_active = true;
+            cx.spawn(async move |this, cx| {
+                cx.background_executor()
+                    .timer(Duration::from_millis(100))
+                    .await;
+                let _ = this.update(cx, |shell, cx| {
+                    shell.wavy_off_timer_active = false;
+                    cx.notify();
+                });
+            })
+            .detach();
         }
+
+        let player_for_seek = self.player.clone();
+        let on_seek: Arc<dyn Fn(u64, &mut Window, &mut gpui::App) + Send + Sync> =
+            Arc::new(move |ms, _window, cx| {
+                player_for_seek.update(cx, |p, _| p.seek_ms(ms));
+            });
+
+        let wavy_enabled = self.wavy_enabled;
+        let slider_el = self.slider.render(
+            position_ms,
+            duration_ms,
+            is_playing,
+            wavy_enabled,
+            &palette,
+            on_seek,
+            window,
+            cx,
+        );
+        let lyrics_el = self.lyrics_view.render_lyrics(&self.player, window, cx);
 
         let primary = palette.primary();
         let secondary = palette.secondary();
@@ -57,6 +108,21 @@ impl Render for PrismPlayerShell {
         let stop_5 = with_alpha(palette.stops[5], 0.30);
 
         div()
+            .id("prism-gpui-shell")
+            .track_focus(&self.focus_handle)
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _window, cx| {
+                match event.keystroke.key.as_str() {
+                    "w" | "W" => {
+                        this.wavy_enabled = !this.wavy_enabled;
+                        cx.notify();
+                    }
+                    "space" => {
+                        this.player.update(cx, |p, _| p.toggle_play());
+                        cx.notify();
+                    }
+                    _ => {}
+                }
+            }))
             .relative()
             .size_full()
             .overflow_hidden()
@@ -170,36 +236,42 @@ impl Render for PrismPlayerShell {
                                             .child(album),
                                     ),
                             )
-                            // WavyAudioSlider placeholder region (wired in Task 5)
+                            // WavyAudioSlider
                             .child(
                                 div()
                                     .w_full()
                                     .flex()
                                     .flex_col()
                                     .gap(px(6.0))
-                                    .child(
-                                        div()
-                                            .w_full()
-                                            .h(px(36.0))
-                                            .rounded(px(10.0))
-                                            .bg(rgba(0xffffff12))
-                                            .border_1()
-                                            .border_color(rgba(0xffffff1a))
-                                            .flex()
-                                            .items_center()
-                                            .px(px(12.0))
-                                            .text_size(px(12.0))
-                                            .text_color(rgba(0xffffff88))
-                                            .child("WavyAudioSlider slot"),
-                                    )
+                                    .child(slider_el)
                                     .child(
                                         div()
                                             .w_full()
                                             .flex()
                                             .justify_between()
+                                            .items_center()
                                             .text_size(px(12.0))
                                             .text_color(rgba(0xcbd5e1aa))
                                             .child(format_duration_ms(position_ms))
+                                            .child(
+                                                div()
+                                                    .id("wavy-toggle-pill")
+                                                    .px(px(8.0))
+                                                    .py(px(2.0))
+                                                    .rounded(px(999.0))
+                                                    .bg(rgba(0xffffff12))
+                                                    .cursor_pointer()
+                                                    .text_size(px(11.0))
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.wavy_enabled = !this.wavy_enabled;
+                                                        cx.notify();
+                                                    }))
+                                                    .child(if wavy_enabled {
+                                                        "Wavy: ON (W)"
+                                                    } else {
+                                                        "Wavy: OFF (W)"
+                                                    }),
+                                            )
                                             .child(format_duration_ms(duration_ms)),
                                     ),
                             )
@@ -262,7 +334,7 @@ impl Render for PrismPlayerShell {
                                     ),
                             ),
                     )
-                    // Right column: LyricsView placeholder region (wired in Task 4)
+                    // Right column: Karaoke LyricsView
                     .child(
                         div()
                             .flex_1()
@@ -271,25 +343,8 @@ impl Render for PrismPlayerShell {
                             .bg(rgba(0xffffff0a))
                             .border_1()
                             .border_color(rgba(0xffffff14))
-                            .p(px(32.0))
-                            .flex()
-                            .flex_col()
-                            .justify_center()
-                            .items_center()
-                            .gap(px(8.0))
-                            .child(
-                                div()
-                                    .text_size(px(20.0))
-                                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    .text_color(rgba(0xf8fafccc))
-                                    .child("LyricsView Slot"),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(13.0))
-                                    .text_color(rgba(0x94a3b8aa))
-                                    .child("Ready for Task 4 (TTML/LRC kinetic lyrics)"),
-                            ),
+                            .overflow_hidden()
+                            .child(lyrics_el),
                     ),
             )
     }
@@ -318,7 +373,12 @@ fn main() {
                 window_background: WindowBackgroundAppearance::Opaque,
                 ..Default::default()
             },
-            |_window, cx| cx.new(|_| PrismPlayerShell::new(player.clone())),
+            |window, cx| {
+                let shell = cx.new(|cx| PrismPlayerShell::new(player.clone(), cx));
+                let focus = shell.read(cx).focus_handle.clone();
+                window.focus(&focus);
+                shell
+            },
         )
         .expect("open prism_gpui window");
     });

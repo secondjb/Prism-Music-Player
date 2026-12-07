@@ -57,6 +57,21 @@ impl AlbumThemePalette {
     pub fn backdrop_base(&self) -> Rgba {
         self.stops[0]
     }
+
+    /// High-contrast foreground text color (`#09090b` or `#ffffff`) for [`Self::primary`].
+    pub fn primary_text(&self) -> Rgba {
+        contrast_text_for(self.primary())
+    }
+}
+
+/// Return `#09090b` for bright backgrounds (relative luminance > 0.55) or `#ffffff` otherwise.
+pub fn contrast_text_for(color: Rgba) -> Rgba {
+    let luminance = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
+    if luminance > 0.55 {
+        rgb(0x09090b)
+    } else {
+        rgb(0xffffff)
+    }
 }
 
 /// Return a copy of `color` with alpha clamped to `[0.0, 1.0]`.
@@ -188,5 +203,26 @@ mod tests {
         assert_eq!(two.stops[0], rgb(0x6366f1));
         assert_eq!(two.stops[1], rgb(0x818cf8));
         assert_eq!(two.stops[5], rgb(0x818cf8));
+    }
+
+    #[test]
+    fn test_contrast_text_for_light_and_dark_backgrounds() {
+        assert_eq!(contrast_text_for(rgb(0xffffff)), rgb(0x09090b));
+        assert_eq!(contrast_text_for(rgb(0xe2e8f0)), rgb(0x09090b));
+        assert_eq!(contrast_text_for(rgb(0x09090b)), rgb(0xffffff));
+        assert_eq!(contrast_text_for(rgb(0x6366f1)), rgb(0xffffff));
+
+        let dark_palette = AlbumThemePalette::fallback();
+        assert_eq!(dark_palette.primary_text(), rgb(0xffffff));
+
+        let bright_palette = AlbumThemePalette::from_hex_stops(&[
+            "#f8fafc".to_string(),
+            "#f1f5f9".to_string(),
+            "#e2e8f0".to_string(),
+            "#fef08a".to_string(),
+            "#fef9c3".to_string(),
+            "#ffffff".to_string(),
+        ]);
+        assert_eq!(bright_palette.primary_text(), rgb(0x09090b));
     }
 }

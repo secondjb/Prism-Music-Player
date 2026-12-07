@@ -145,6 +145,14 @@ where
     result
 }
 
+/// Repeat mode for queue playback.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum RepeatMode {
+    Off,
+    All,
+    One,
+}
+
 /// Central GPUI entity binding `prism_core`'s `GlobalAudioEngine` and databases to the UI.
 pub struct PlayerState {
     pub engine: Arc<GlobalAudioEngine>,
@@ -157,6 +165,10 @@ pub struct PlayerState {
     pub cover_art: Option<Arc<RenderImage>>,
     pub blurred_bg: Option<Arc<RenderImage>>,
     pub app_data_dir: PathBuf,
+    pub volume: f32,
+    pub muted: bool,
+    pub shuffle_enabled: bool,
+    pub repeat_mode: RepeatMode,
     has_started: bool,
 }
 
@@ -175,6 +187,10 @@ impl PlayerState {
             cover_art: None,
             blurred_bg: Some(bake_palette_backdrop(&AlbumThemePalette::fallback())),
             app_data_dir: args.app_data_dir.clone(),
+            volume: 1.0,
+            muted: false,
+            shuffle_enabled: false,
+            repeat_mode: RepeatMode::Off,
             has_started: false,
         };
         state.load_initial_state(args.track_path.as_deref());
@@ -282,6 +298,68 @@ impl PlayerState {
             ms
         };
         self.engine.seek(clamped as f64 / 1000.0);
+    }
+
+    pub fn set_volume(&mut self, vol: f32) {
+        let clamped = vol.clamp(0.0, 1.0);
+        self.volume = clamped;
+        if clamped > 0.0 && self.muted {
+            self.muted = false;
+        }
+        self.engine.set_volume(if self.muted { 0.0 } else { self.volume });
+    }
+
+    pub fn toggle_mute(&mut self) {
+        self.muted = !self.muted;
+        let effective = if self.muted { 0.0 } else { self.volume };
+        self.engine.set_volume(effective);
+    }
+
+    pub fn toggle_shuffle(&mut self) {
+        self.shuffle_enabled = !self.shuffle_enabled;
+    }
+
+    pub fn cycle_repeat_mode(&mut self) {
+        self.repeat_mode = match self.repeat_mode {
+            RepeatMode::Off => RepeatMode::All,
+            RepeatMode::All => RepeatMode::One,
+            RepeatMode::One => RepeatMode::Off,
+        };
+    }
+
+    pub fn check_auto_advance(&mut self) {
+        if !self.is_playing {
+            return;
+        }
+        let duration_ms = self
+            .current_track
+            .as_ref()
+            .map(|t| t.duration_ms)
+            .unwrap_or(0);
+        if duration_ms == 0 || self.current_position_ms() < duration_ms {
+            return;
+        }
+
+        match self.repeat_mode {
+            RepeatMode::One => {
+                if self.queue_index < self.queue.len() {
+                    self.play_track_at(self.queue_index);
+                } else {
+                    self.seek_ms(0);
+                }
+            }
+            RepeatMode::All => {
+                self.next_track();
+            }
+            RepeatMode::Off => {
+                if self.queue_index + 1 < self.queue.len() {
+                    self.next_track();
+                } else {
+                    self.engine.pause();
+                    self.is_playing = false;
+                }
+            }
+        }
     }
 
     fn load_initial_state(&mut self, cli_track: Option<&str>) {
@@ -458,5 +536,66 @@ mod tests {
         let args = parse_launch_args(["prism_gpui.exe"]);
         assert_eq!(args.track_path, None);
         assert_eq!(args.app_data_dir, default_app_data_dir());
+    }
+
+    fn test_player_state() -> PlayerState {
+        PlayerState::new(LaunchArgs {
+            app_data_dir: PathBuf::from("__nonexistent_prism_gpui_test_dir__"),
+            ..Default::default()
+        })
+    }
+
+    #[test]
+    fn test_set_volume_clamps_and_unmutes() {
+        let mut state = test_player_state();
+        assert_eq!(state.volume, 1.0);
+        assert!(!state.muted);
+
+        state.set_volume(1.5);
+        assert_eq!(state.volume, 1.0);
+
+        state.set_volume(-0.25);
+        assert_eq!(state.volume, 0.0);
+
+        state.muted = true;
+        state.set_volume(0.42);
+        assert!((state.volume - 0.42).abs() < 1e-6);
+        assert!(!state.muted);
+    }
+
+    #[test]
+    fn test_toggle_mute_preserves_volume() {
+        let mut state = test_player_state();
+        state.set_volume(0.65);
+        assert!(!state.muted);
+
+        state.toggle_mute();
+        assert!(state.muted);
+        assert!((state.volume - 0.65).abs() < 1e-6);
+
+        state.toggle_mute();
+        assert!(!state.muted);
+        assert!((state.volume - 0.65).abs() < 1e-6);
+    }
+
+    #[test]
+    fn test_cycle_repeat_mode_and_toggle_shuffle() {
+        let mut state = test_player_state();
+        assert_eq!(state.repeat_mode, RepeatMode::Off);
+        assert!(!state.shuffle_enabled);
+
+        state.cycle_repeat_mode();
+        assert_eq!(state.repeat_mode, RepeatMode::All);
+
+        state.cycle_repeat_mode();
+        assert_eq!(state.repeat_mode, RepeatMode::One);
+
+        state.cycle_repeat_mode();
+        assert_eq!(state.repeat_mode, RepeatMode::Off);
+
+        state.toggle_shuffle();
+        assert!(state.shuffle_enabled);
+        state.toggle_shuffle();
+        assert!(!state.shuffle_enabled);
     }
 }

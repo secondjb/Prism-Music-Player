@@ -1,4 +1,5 @@
 pub mod background;
+pub mod icons;
 pub mod lyrics_parser;
 pub mod lyrics_view;
 pub mod player_state;
@@ -570,7 +571,9 @@ fn main() {
     let wavy_enabled = !args.wavy_off;
     let fullscreen = args.fullscreen;
 
-    Application::new().run(move |cx| {
+    Application::new()
+        .with_assets(icons::PrismAssets)
+        .run(move |cx| {
         let player = cx.new(|_| PlayerState::new(args.clone()));
         let window_bounds = if fullscreen {
             WindowBounds::Fullscreen(Bounds::centered(None, size(px(1920.0), px(1080.0)), cx))

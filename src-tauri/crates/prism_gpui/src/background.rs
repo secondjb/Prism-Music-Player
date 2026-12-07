@@ -1,5 +1,6 @@
+use crate::theme::{with_alpha, AlbumThemePalette};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
-use gpui::RenderImage;
+use gpui::{RenderImage, Rgba};
 use image::imageops::{fast_blur, FilterType};
 use image::{Frame, RgbaImage};
 use smallvec::smallvec;
@@ -28,16 +29,157 @@ pub fn build_render_image(mut rgba: RgbaImage) -> Arc<RenderImage> {
     Arc::new(RenderImage::new(smallvec![Frame::new(rgba)]))
 }
 
+/// Convert sRGB [0, 1] channel to linear light.
+fn srgb_to_linear(c: f32) -> f32 {
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// Convert linear light [0, 1] channel to sRGB.
+fn linear_to_srgb(c: f32) -> f32 {
+    let c = c.clamp(0.0, 1.0);
+    if c <= 0.0031308 {
+        c * 12.92
+    } else {
+        1.055 * c.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+/// Convert sRGB `Rgba` to Oklab `(L, a, b, alpha)`.
+fn rgba_to_oklab(c: Rgba) -> [f32; 4] {
+    let r = srgb_to_linear(c.r);
+    let g = srgb_to_linear(c.g);
+    let b = srgb_to_linear(c.b);
+
+    let l = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b).cbrt();
+    let m = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b).cbrt();
+    let s = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b).cbrt();
+
+    [
+        0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+        1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+        0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+        c.a,
+    ]
+}
+
+/// Convert Oklab `(L, a, b, alpha)` back to sRGB `[r, g, b, a]` in `[0.0, 1.0]`.
+fn oklab_to_rgba(lab: [f32; 4]) -> [f32; 4] {
+    let l_ = lab[0] + 0.3963377774 * lab[1] + 0.2158037573 * lab[2];
+    let m_ = lab[0] - 0.1055613458 * lab[1] - 0.0638541728 * lab[2];
+    let s_ = lab[0] - 0.0894841775 * lab[1] - 1.2914855480 * lab[2];
+
+    let l = l_ * l_ * l_;
+    let m = m_ * m_ * m_;
+    let s = s_ * s_ * s_;
+
+    let r = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+    let g = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+    let b = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s;
+
+    [
+        linear_to_srgb(r),
+        linear_to_srgb(g),
+        linear_to_srgb(b),
+        lab[3].clamp(0.0, 1.0),
+    ]
+}
+
+fn lerp_oklab(a: [f32; 4], b: [f32; 4], t: f32) -> [f32; 4] {
+    let t = t.clamp(0.0, 1.0);
+    oklab_to_rgba([
+        a[0] + (b[0] - a[0]) * t,
+        a[1] + (b[1] - a[1]) * t,
+        a[2] + (b[2] - a[2]) * t,
+        a[3] + (b[3] - a[3]) * t,
+    ])
+}
+
+fn alpha_over(dst: [f32; 3], src: [f32; 4]) -> [f32; 3] {
+    let a = src[3];
+    let inv = 1.0 - a;
+    [
+        src[0] * a + dst[0] * inv,
+        src[1] * a + dst[1] * inv,
+        src[2] * a + dst[2] * inv,
+    ]
+}
+
+/// Pre-bake the two 6-stop Oklab ambient gradients (`135°` and `315°`) and dark legibility scrim
+/// directly into a `128x128` `RgbaImage` on the CPU once per track change, eliminating per-frame
+/// full-screen 4K Oklab shader quads.
+pub fn composite_oklab_scrim_in_place(img: &mut RgbaImage, palette: &AlbumThemePalette) {
+    let w = img.width().max(1) as f32;
+    let h = img.height().max(1) as f32;
+
+    let stop_0 = rgba_to_oklab(with_alpha(palette.stops[0], 0.86));
+    let stop_2 = rgba_to_oklab(with_alpha(palette.stops[2], 0.52));
+    let stop_3 = rgba_to_oklab(with_alpha(palette.stops[3], 0.42));
+    let stop_5 = rgba_to_oklab(with_alpha(palette.stops[5], 0.30));
+    let scrim = [9.0 / 255.0, 11.0 / 255.0, 16.0 / 255.0, 0.60];
+
+    for (x, y, pixel) in img.enumerate_pixels_mut() {
+        let u = (x as f32 + 0.5) / w;
+        let v = (y as f32 + 0.5) / h;
+
+        // 135° diagonal gradient (top-left to bottom-right)
+        let t1 = (u + v) * 0.5;
+        // 315° diagonal gradient (bottom-right to top-left)
+        let t2 = 1.0 - t1;
+
+        let grad1 = lerp_oklab(stop_0, stop_2, t1);
+        let grad2 = lerp_oklab(stop_3, stop_5, t2);
+
+        let base = [
+            pixel.0[0] as f32 / 255.0,
+            pixel.0[1] as f32 / 255.0,
+            pixel.0[2] as f32 / 255.0,
+        ];
+        let c1 = alpha_over(base, grad1);
+        let c2 = alpha_over(c1, grad2);
+        let c3 = alpha_over(c2, scrim);
+
+        pixel.0 = [
+            (c3[0].clamp(0.0, 1.0) * 255.0).round() as u8,
+            (c3[1].clamp(0.0, 1.0) * 255.0).round() as u8,
+            (c3[2].clamp(0.0, 1.0) * 255.0).round() as u8,
+            255,
+        ];
+    }
+}
+
+/// Pre-bake a `128x128` Oklab-graded backdrop even when a track has no embedded cover art.
+pub fn bake_palette_backdrop(palette: &AlbumThemePalette) -> Arc<RenderImage> {
+    let mut img = RgbaImage::from_pixel(
+        BLUR_DOWNSCALE_DIM,
+        BLUR_DOWNSCALE_DIM,
+        image::Rgba([11, 13, 20, 255]),
+    );
+    composite_oklab_scrim_in_place(&mut img, palette);
+    build_render_image(img)
+}
+
 /// Decode raw image bytes (JPEG/PNG/WEBP/BMP/GIF) into:
 /// - full-res foreground `Arc<RenderImage>`
-/// - `128x128` downscaled + `fast_blur` backdrop `Arc<RenderImage>`
+/// - `128x128` downscaled + `fast_blur` + pre-baked Oklab gradient backdrop `Arc<RenderImage>`
 pub fn decode_cover_art_bytes(bytes: &[u8]) -> Option<ProcessedCoverArt> {
+    decode_cover_art_bytes_with_palette(bytes, &AlbumThemePalette::fallback())
+}
+
+pub fn decode_cover_art_bytes_with_palette(
+    bytes: &[u8],
+    palette: &AlbumThemePalette,
+) -> Option<ProcessedCoverArt> {
     let dynamic = image::load_from_memory(bytes).ok()?;
     let foreground_rgba = dynamic.to_rgba8();
 
     // Downscale BEFORE blurring so CPU blur stays sub-millisecond even for 3000x3000 covers.
     let downscaled = dynamic.resize_to_fill(BLUR_DOWNSCALE_DIM, BLUR_DOWNSCALE_DIM, FilterType::Triangle);
-    let blurred_rgba = fast_blur(&downscaled.to_rgba8(), BLUR_SIGMA);
+    let mut blurred_rgba = fast_blur(&downscaled.to_rgba8(), BLUR_SIGMA);
+    composite_oklab_scrim_in_place(&mut blurred_rgba, palette);
 
     Some(ProcessedCoverArt {
         foreground: build_render_image(foreground_rgba),
@@ -47,9 +189,16 @@ pub fn decode_cover_art_bytes(bytes: &[u8]) -> Option<ProcessedCoverArt> {
 
 /// Decode a `data:image/...;base64,...` URI (as returned by `prism_core::metadata::extract_track_art_with_dir`).
 pub fn decode_cover_art_data_url(data_url: &str) -> Option<ProcessedCoverArt> {
+    decode_cover_art_data_url_with_palette(data_url, &AlbumThemePalette::fallback())
+}
+
+pub fn decode_cover_art_data_url_with_palette(
+    data_url: &str,
+    palette: &AlbumThemePalette,
+) -> Option<ProcessedCoverArt> {
     let (_, b64) = data_url.split_once(";base64,")?;
     let bytes = STANDARD.decode(b64.trim()).ok()?;
-    decode_cover_art_bytes(&bytes)
+    decode_cover_art_bytes_with_palette(&bytes, palette)
 }
 
 #[cfg(test)]

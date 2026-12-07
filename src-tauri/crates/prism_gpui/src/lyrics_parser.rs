@@ -78,6 +78,48 @@ pub fn active_line_index(lines: &[ParsedLyricLine], position_ms: u64) -> Option<
     lines.iter().rposition(|line| line.time_ms <= position_ms)
 }
 
+/// Compute the optimal sleep delay (in ms) for Wavy-OFF mode:
+/// wakes at `1 Hz` (1000 ms) for clock ticks, or sooner if a lyric line or syllable boundary
+/// occurs before then (clamped to `[16, 1000]` ms).
+pub fn next_lyric_wake_delay_ms(lines: &[ParsedLyricLine], position_ms: u64) -> u64 {
+    let mut next_boundary: Option<u64> = None;
+
+    for line in lines {
+        if line.time_ms > position_ms {
+            next_boundary = Some(
+                next_boundary
+                    .map(|b| b.min(line.time_ms))
+                    .unwrap_or(line.time_ms),
+            );
+            break;
+        }
+        let line_end = line.time_ms.saturating_add(line.duration_ms);
+        if line_end > position_ms {
+            next_boundary = Some(next_boundary.map(|b| b.min(line_end)).unwrap_or(line_end));
+        }
+        for syl in &line.syllables {
+            if syl.time_ms > position_ms {
+                next_boundary = Some(
+                    next_boundary
+                        .map(|b| b.min(syl.time_ms))
+                        .unwrap_or(syl.time_ms),
+                );
+                break;
+            }
+            let syl_end = syl.time_ms.saturating_add(syl.duration_ms);
+            if syl_end > position_ms {
+                next_boundary = Some(next_boundary.map(|b| b.min(syl_end)).unwrap_or(syl_end));
+                break;
+            }
+        }
+    }
+
+    match next_boundary {
+        Some(target) => target.saturating_sub(position_ms).clamp(16, 1000),
+        None => 1000,
+    }
+}
+
 /// Realistic mixed-script demo fixture (Latin + Japanese + Korean + Chinese + Emoji)
 /// for verifying DirectWrite font fallback and Lossless Glow rendering when no track is loaded.
 pub fn mixed_script_demo_lyrics() -> Vec<ParsedLyricLine> {

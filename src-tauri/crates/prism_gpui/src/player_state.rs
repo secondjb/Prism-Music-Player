@@ -1,4 +1,4 @@
-use crate::background::decode_cover_art_data_url;
+use crate::background::{bake_palette_backdrop, decode_cover_art_data_url_with_palette};
 use crate::theme::AlbumThemePalette;
 use gpui::RenderImage;
 use prism_core::audio::GlobalAudioEngine;
@@ -23,6 +23,8 @@ pub struct Track {
     pub lyrics_raw: Option<String>,
     pub romanized_raw: Option<String>,
     pub translation_raw: Option<String>,
+    pub sample_rate: u32,
+    pub bit_rate_kbps: Option<u32>,
 }
 
 impl Track {
@@ -38,6 +40,8 @@ impl Track {
             lyrics_raw: meta.unsynced_lyrics,
             romanized_raw: None,
             translation_raw: None,
+            sample_rate: meta.sample_rate,
+            bit_rate_kbps: meta.bit_rate_kbps,
         }
     }
 
@@ -58,6 +62,8 @@ impl Track {
             lyrics_raw: None,
             romanized_raw: None,
             translation_raw: None,
+            sample_rate: 0,
+            bit_rate_kbps: None,
         }
     }
 }
@@ -158,7 +164,7 @@ impl PlayerState {
             queue_index: 0,
             palette: AlbumThemePalette::fallback(),
             cover_art: None,
-            blurred_bg: None,
+            blurred_bg: Some(bake_palette_backdrop(&AlbumThemePalette::fallback())),
             app_data_dir: args.app_data_dir.clone(),
             has_started: false,
         };
@@ -382,12 +388,15 @@ impl PlayerState {
 
         let art_data_url =
             metadata::extract_track_art_with_dir(Some(&self.app_data_dir), &track.path, None);
-        if let Some(processed) = art_data_url.as_deref().and_then(decode_cover_art_data_url) {
+        if let Some(processed) = art_data_url
+            .as_deref()
+            .and_then(|url| decode_cover_art_data_url_with_palette(url, &self.palette))
+        {
             self.cover_art = Some(processed.foreground);
             self.blurred_bg = Some(processed.blurred_bg);
         } else {
             self.cover_art = None;
-            self.blurred_bg = None;
+            self.blurred_bg = Some(bake_palette_backdrop(&self.palette));
         }
     }
 

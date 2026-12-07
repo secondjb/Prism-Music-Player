@@ -145,6 +145,11 @@ impl WavyAudioSlider {
         }
     }
 
+    /// True while the user is actively dragging the seekbar thumb.
+    pub fn is_dragging(&self) -> bool {
+        self.state.lock().map(|g| g.is_dragging).unwrap_or(false)
+    }
+
     /// Render the slider element with triple-wave animation (or flat bar when `wavy_enabled == false`).
     pub fn render(
         &mut self,

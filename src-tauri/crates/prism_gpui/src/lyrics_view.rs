@@ -25,6 +25,8 @@ pub struct LyricsView {
     cache_key: Option<LyricsCacheKey>,
     cached_lines: Vec<ParsedLyricLine>,
     using_demo: bool,
+    pub show_romanization: bool,
+    pub show_translation: bool,
 }
 
 impl Default for LyricsView {
@@ -41,7 +43,23 @@ impl LyricsView {
             cache_key: None,
             cached_lines: Vec::new(),
             using_demo: false,
+            show_romanization: true,
+            show_translation: true,
         }
+    }
+
+    pub fn cached_lines(&self) -> &[ParsedLyricLine] {
+        &self.cached_lines
+    }
+
+    pub fn is_word_synced(&self) -> bool {
+        self.cached_lines.iter().any(|l| !l.syllables.is_empty())
+    }
+
+    pub fn is_unsynced(&self) -> bool {
+        self.cached_lines
+            .iter()
+            .all(|l| l.time_ms == 0 && l.duration_ms == 0)
     }
 
     pub fn scroll_handle(&self) -> &ScrollHandle {
@@ -92,6 +110,8 @@ impl LyricsView {
         let primary = palette.primary();
         let secondary = palette.secondary();
         let using_demo = self.using_demo;
+        let show_romanization = self.show_romanization;
+        let show_translation = self.show_translation;
 
         let line_elements: Vec<_> = lines
             .iter()
@@ -137,8 +157,8 @@ impl LyricsView {
                     });
                 }
 
-                let primary_size = if is_active { px(28.0) } else { px(21.0) };
-                let primary_line_height = if is_active { px(36.0) } else { px(29.0) };
+                let primary_size = if is_active { px(30.0) } else { px(23.0) };
+                let primary_line_height = if is_active { px(38.0) } else { px(31.0) };
 
                 row = row.child(
                     div()
@@ -148,26 +168,30 @@ impl LyricsView {
                         .child(StyledText::new(SharedString::from(rendered_text)).with_runs(runs)),
                 );
 
-                if let Some(ref rom) = line.romanized {
-                    row = row.child(
-                        div()
-                            .w_full()
-                            .text_size(px(14.0))
-                            .line_height(px(20.0))
-                            .text_color(with_alpha(secondary, if is_active { 0.92 } else { 0.48 }))
-                            .child(rom.clone()),
-                    );
+                if show_romanization {
+                    if let Some(ref rom) = line.romanized {
+                        row = row.child(
+                            div()
+                                .w_full()
+                                .text_size(px(14.0))
+                                .line_height(px(20.0))
+                                .text_color(with_alpha(secondary, if is_active { 0.92 } else { 0.48 }))
+                                .child(rom.clone()),
+                        );
+                    }
                 }
 
-                if let Some(ref trans) = line.translation {
-                    row = row.child(
-                        div()
-                            .w_full()
-                            .text_size(px(14.0))
-                            .line_height(px(20.0))
-                            .text_color(rgba(if is_active { 0xe2e8f0d9 } else { 0x94a3b870 }))
-                            .child(trans.clone()),
-                    );
+                if show_translation {
+                    if let Some(ref trans) = line.translation {
+                        row = row.child(
+                            div()
+                                .w_full()
+                                .text_size(px(14.0))
+                                .line_height(px(20.0))
+                                .text_color(rgba(if is_active { 0xe2e8f0d9 } else { 0x94a3b870 }))
+                                .child(trans.clone()),
+                        );
+                    }
                 }
 
                 row

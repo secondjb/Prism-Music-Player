@@ -1,8 +1,9 @@
-use crate::theme::{with_alpha, AlbumThemePalette};
+use crate::settings::{BackgroundType, LyricsSettings, MAX_BLUR_AMOUNT, MAX_DIM_OPACITY, MIN_BLUR_AMOUNT, MIN_DIM_OPACITY};
+use crate::theme::{parse_css_color, with_alpha, AlbumThemePalette};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use gpui::{RenderImage, Rgba};
 use image::imageops::{fast_blur, FilterType};
-use image::{Frame, RgbaImage};
+use image::{DynamicImage, Frame, RgbaImage};
 use smallvec::smallvec;
 use std::sync::Arc;
 
@@ -112,14 +113,25 @@ fn alpha_over(dst: [f32; 3], src: [f32; 4]) -> [f32; 3] {
 /// directly into a `128x128` `RgbaImage` on the CPU once per track change, eliminating per-frame
 /// full-screen 4K Oklab shader quads.
 pub fn composite_oklab_scrim_in_place(img: &mut RgbaImage, palette: &AlbumThemePalette) {
+    composite_oklab_scrim_with_dim(img, palette, 0.56, 1.0);
+}
+
+fn composite_oklab_scrim_with_dim(
+    img: &mut RgbaImage,
+    palette: &AlbumThemePalette,
+    dim_opacity: f32,
+    gradient_strength: f32,
+) {
     let w = img.width().max(1) as f32;
     let h = img.height().max(1) as f32;
+    let dim = dim_opacity.clamp(MIN_DIM_OPACITY, MAX_DIM_OPACITY);
+    let gs = gradient_strength.clamp(0.0, 2.0);
 
-    let stop_0 = rgba_to_oklab(with_alpha(palette.stops[0], 0.28));
-    let stop_2 = rgba_to_oklab(with_alpha(palette.stops[2], 0.18));
-    let stop_3 = rgba_to_oklab(with_alpha(palette.stops[3], 0.14));
-    let stop_5 = rgba_to_oklab(with_alpha(palette.stops[5], 0.10));
-    let scrim = [9.0 / 255.0, 9.0 / 255.0, 11.0 / 255.0, 0.56];
+    let stop_0 = rgba_to_oklab(with_alpha(palette.stops[0], (0.28 * gs).clamp(0.0, 1.0)));
+    let stop_2 = rgba_to_oklab(with_alpha(palette.stops[2], (0.18 * gs).clamp(0.0, 1.0)));
+    let stop_3 = rgba_to_oklab(with_alpha(palette.stops[3], (0.14 * gs).clamp(0.0, 1.0)));
+    let stop_5 = rgba_to_oklab(with_alpha(palette.stops[5], (0.10 * gs).clamp(0.0, 1.0)));
+    let scrim = [9.0 / 255.0, 9.0 / 255.0, 11.0 / 255.0, dim];
 
     for (x, y, pixel) in img.enumerate_pixels_mut() {
         let u = (x as f32 + 0.5) / w;
@@ -149,6 +161,162 @@ pub fn composite_oklab_scrim_in_place(img: &mut RgbaImage, palette: &AlbumThemeP
             255,
         ];
     }
+}
+
+fn apply_dim_scrim_in_place(img: &mut RgbaImage, dim_opacity: f32) {
+    let dim = dim_opacity.clamp(MIN_DIM_OPACITY, MAX_DIM_OPACITY);
+    if dim <= 0.0 {
+        return;
+    }
+    let scrim = [9.0 / 255.0, 9.0 / 255.0, 11.0 / 255.0, dim];
+    for pixel in img.pixels_mut() {
+        let base = [
+            pixel.0[0] as f32 / 255.0,
+            pixel.0[1] as f32 / 255.0,
+            pixel.0[2] as f32 / 255.0,
+        ];
+        let out = alpha_over(base, scrim);
+        pixel.0 = [
+            (out[0].clamp(0.0, 1.0) * 255.0).round() as u8,
+            (out[1].clamp(0.0, 1.0) * 255.0).round() as u8,
+            (out[2].clamp(0.0, 1.0) * 255.0).round() as u8,
+            255,
+        ];
+    }
+}
+
+fn bake_backdrop_image(
+    dynamic_art: Option<&DynamicImage>,
+    palette: &AlbumThemePalette,
+    background_type: BackgroundType,
+    blur_amount: f32,
+    dim_opacity: f32,
+    custom_bg_color: &str,
+) -> RgbaImage {
+    let blur_sigma = blur_amount.clamp(MIN_BLUR_AMOUNT, MAX_BLUR_AMOUNT);
+    let dim = dim_opacity.clamp(MIN_DIM_OPACITY, MAX_DIM_OPACITY);
+
+    match background_type {
+        BackgroundType::AlbumArtBlur => {
+            if let Some(dynamic) = dynamic_art {
+                let downscaled = dynamic.resize_to_fill(
+                    BLUR_DOWNSCALE_DIM,
+                    BLUR_DOWNSCALE_DIM,
+                    FilterType::Triangle,
+                );
+                let rgba = downscaled.to_rgba8();
+                let mut blurred = if blur_sigma > 0.05 {
+                    fast_blur(&rgba, blur_sigma)
+                } else {
+                    rgba
+                };
+                composite_oklab_scrim_with_dim(&mut blurred, palette, dim, 1.0);
+                blurred
+            } else {
+                let mut img = RgbaImage::from_pixel(
+                    BLUR_DOWNSCALE_DIM,
+                    BLUR_DOWNSCALE_DIM,
+                    image::Rgba([11, 13, 20, 255]),
+                );
+                composite_oklab_scrim_with_dim(&mut img, palette, dim, 1.25);
+                img
+            }
+        }
+        BackgroundType::DynamicGlow => {
+            let mut img = RgbaImage::from_pixel(
+                BLUR_DOWNSCALE_DIM,
+                BLUR_DOWNSCALE_DIM,
+                image::Rgba([11, 13, 20, 255]),
+            );
+            composite_oklab_scrim_with_dim(&mut img, palette, dim, 1.75);
+            img
+        }
+        BackgroundType::AlbumArtColor => {
+            let base = palette.backdrop_base();
+            let mut img = RgbaImage::from_pixel(
+                BLUR_DOWNSCALE_DIM,
+                BLUR_DOWNSCALE_DIM,
+                image::Rgba([
+                    (base.r.clamp(0.0, 1.0) * 255.0).round() as u8,
+                    (base.g.clamp(0.0, 1.0) * 255.0).round() as u8,
+                    (base.b.clamp(0.0, 1.0) * 255.0).round() as u8,
+                    255,
+                ]),
+            );
+            composite_oklab_scrim_with_dim(&mut img, palette, dim, 0.85);
+            img
+        }
+        BackgroundType::SolidColor => {
+            let color = parse_css_color(custom_bg_color).unwrap_or_else(|| gpui::rgb(0x09090b));
+            let mut img = RgbaImage::from_pixel(
+                BLUR_DOWNSCALE_DIM,
+                BLUR_DOWNSCALE_DIM,
+                image::Rgba([
+                    (color.r.clamp(0.0, 1.0) * 255.0).round() as u8,
+                    (color.g.clamp(0.0, 1.0) * 255.0).round() as u8,
+                    (color.b.clamp(0.0, 1.0) * 255.0).round() as u8,
+                    255,
+                ]),
+            );
+            apply_dim_scrim_in_place(&mut img, dim);
+            img
+        }
+        BackgroundType::AmoledBlack => RgbaImage::from_pixel(
+            BLUR_DOWNSCALE_DIM,
+            BLUR_DOWNSCALE_DIM,
+            image::Rgba([0, 0, 0, 255]),
+        ),
+    }
+}
+
+/// Pre-bake a `128x128` backdrop according to the active [`LyricsSettings`].
+pub fn bake_backdrop_for_settings(
+    art_bytes: Option<&[u8]>,
+    palette: &AlbumThemePalette,
+    settings: &LyricsSettings,
+) -> Arc<RenderImage> {
+    let dynamic_art = if settings.background_type == BackgroundType::AlbumArtBlur {
+        art_bytes.and_then(|bytes| image::load_from_memory(bytes).ok())
+    } else {
+        None
+    };
+    let img = bake_backdrop_image(
+        dynamic_art.as_ref(),
+        palette,
+        settings.background_type,
+        settings.bg_blur_amount,
+        settings.bg_dim_opacity,
+        &settings.custom_bg_color,
+    );
+    build_render_image(img)
+}
+
+/// Decode raw image bytes into foreground artwork and a settings-parameterized `128x128` backdrop.
+pub fn decode_cover_art_with_settings(
+    bytes: &[u8],
+    palette: &AlbumThemePalette,
+    settings: &LyricsSettings,
+) -> Option<ProcessedCoverArt> {
+    let dynamic = image::load_from_memory(bytes).ok()?;
+    let foreground_rgba = dynamic.to_rgba8();
+    let backdrop_rgba = bake_backdrop_image(
+        Some(&dynamic),
+        palette,
+        settings.background_type,
+        settings.bg_blur_amount,
+        settings.bg_dim_opacity,
+        &settings.custom_bg_color,
+    );
+    Some(ProcessedCoverArt {
+        foreground: build_render_image(foreground_rgba),
+        blurred_bg: build_render_image(backdrop_rgba),
+    })
+}
+
+/// Decode a `data:image/...;base64,...` URI into raw image bytes.
+pub fn decode_data_url_bytes(data_url: &str) -> Option<Vec<u8>> {
+    let (_, b64) = data_url.split_once(";base64,")?;
+    STANDARD.decode(b64.trim()).ok()
 }
 
 /// Pre-bake a `128x128` Oklab-graded backdrop even when a track has no embedded cover art.
@@ -231,5 +399,49 @@ mod tests {
         assert_eq!(fg_size.height, DevicePixels(512));
         assert_eq!(bg_size.width, DevicePixels(BLUR_DOWNSCALE_DIM as i32));
         assert_eq!(bg_size.height, DevicePixels(BLUR_DOWNSCALE_DIM as i32));
+    }
+
+    #[test]
+    fn test_bake_backdrop_for_settings_modes_and_dimensions() {
+        let palette = AlbumThemePalette::fallback();
+        let src = RgbaImage::from_pixel(64, 64, Rgba([120, 80, 200, 255]));
+        let mut png_bytes = Vec::new();
+        DynamicImage::ImageRgba8(src)
+            .write_to(&mut Cursor::new(&mut png_bytes), ImageFormat::Png)
+            .expect("encode test png");
+
+        for mode in BackgroundType::ALL {
+            let settings = LyricsSettings {
+                background_type: *mode,
+                bg_blur_amount: 0.0,
+                bg_dim_opacity: 0.40,
+                custom_bg_color: "#223344".to_string(),
+                ..Default::default()
+            };
+            let bg = bake_backdrop_for_settings(Some(&png_bytes), &palette, &settings);
+            let sz = bg.size(0);
+            assert_eq!(sz.width, DevicePixels(BLUR_DOWNSCALE_DIM as i32));
+            assert_eq!(sz.height, DevicePixels(BLUR_DOWNSCALE_DIM as i32));
+        }
+
+        let amoled_img = bake_backdrop_image(
+            None,
+            &palette,
+            BackgroundType::AmoledBlack,
+            18.0,
+            0.56,
+            "#09090b",
+        );
+        assert_eq!(amoled_img.get_pixel(0, 0).0, [0, 0, 0, 255]);
+
+        let solid_img = bake_backdrop_image(
+            None,
+            &palette,
+            BackgroundType::SolidColor,
+            18.0,
+            0.0,
+            "#112233",
+        );
+        assert_eq!(solid_img.get_pixel(0, 0).0, [0x11, 0x22, 0x33, 255]);
     }
 }

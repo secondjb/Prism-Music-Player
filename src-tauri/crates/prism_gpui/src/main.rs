@@ -3,6 +3,8 @@ pub mod icons;
 pub mod lyrics_parser;
 pub mod lyrics_view;
 pub mod player_state;
+pub mod settings;
+pub mod settings_modal;
 pub mod theme;
 pub mod wavy_slider;
 

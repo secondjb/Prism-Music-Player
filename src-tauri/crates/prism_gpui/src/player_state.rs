@@ -1,4 +1,8 @@
-use crate::background::{bake_palette_backdrop, decode_cover_art_data_url_with_palette};
+use crate::background::{
+    bake_backdrop_for_settings, bake_palette_backdrop, decode_cover_art_bytes_with_palette,
+    decode_data_url_bytes,
+};
+use crate::settings::LyricsSettings;
 use crate::theme::AlbumThemePalette;
 use gpui::RenderImage;
 use prism_core::audio::GlobalAudioEngine;
@@ -162,6 +166,7 @@ pub struct PlayerState {
     pub queue: Vec<Track>,
     pub queue_index: usize,
     pub palette: AlbumThemePalette,
+    pub raw_art_bytes: Option<Vec<u8>>,
     pub cover_art: Option<Arc<RenderImage>>,
     pub blurred_bg: Option<Arc<RenderImage>>,
     pub app_data_dir: PathBuf,
@@ -184,6 +189,7 @@ impl PlayerState {
             queue: Vec::new(),
             queue_index: 0,
             palette: AlbumThemePalette::fallback(),
+            raw_art_bytes: None,
             cover_art: None,
             blurred_bg: Some(bake_palette_backdrop(&AlbumThemePalette::fallback())),
             app_data_dir: args.app_data_dir.clone(),
@@ -206,6 +212,14 @@ impl PlayerState {
 
     pub fn current_position_ms(&self) -> u64 {
         self.position_ms.load(Ordering::Relaxed)
+    }
+
+    pub fn rebake_backdrop(&mut self, settings: &LyricsSettings) {
+        self.blurred_bg = Some(bake_backdrop_for_settings(
+            self.raw_art_bytes.as_deref(),
+            &self.palette,
+            settings,
+        ));
     }
 
     pub fn toggle_play(&mut self) {
@@ -475,9 +489,11 @@ impl PlayerState {
 
         let art_data_url =
             metadata::extract_track_art_with_dir(Some(&self.app_data_dir), &track.path, None);
-        if let Some(processed) = art_data_url
+        self.raw_art_bytes = art_data_url.as_deref().and_then(decode_data_url_bytes);
+        if let Some(processed) = self
+            .raw_art_bytes
             .as_deref()
-            .and_then(|url| decode_cover_art_data_url_with_palette(url, &self.palette))
+            .and_then(|bytes| decode_cover_art_bytes_with_palette(bytes, &self.palette))
         {
             self.cover_art = Some(processed.foreground);
             self.blurred_bg = Some(processed.blurred_bg);

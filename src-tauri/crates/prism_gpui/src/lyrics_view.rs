@@ -109,9 +109,9 @@ impl LyricsView {
         let base_font = window.text_style().font();
         let primary = palette.primary();
         let secondary = palette.secondary();
-        let using_demo = self.using_demo;
         let show_romanization = self.show_romanization;
         let show_translation = self.show_translation;
+        let _ = (primary, self.using_demo);
 
         let line_elements: Vec<_> = lines
             .iter()
@@ -135,21 +135,15 @@ impl LyricsView {
                 let mut row = div()
                     .id(("lyric-line", idx))
                     .w_full()
-                    .px(px(20.0))
-                    .py(px(if is_active { 14.0 } else { 10.0 }))
-                    .rounded(px(16.0))
+                    .px(px(24.0))
+                    .py(px(6.0))
+                    .rounded(px(14.0))
                     .flex()
                     .flex_col()
-                    .gap(px(5.0));
-
-                if is_active {
-                    row = row
-                        .bg(with_alpha(primary, 0.14))
-                        .border_1()
-                        .border_color(with_alpha(secondary, 0.36));
-                } else {
-                    row = row.hover(|s| s.bg(rgba(0xffffff0e)));
-                }
+                    .items_center()
+                    .text_center()
+                    .gap(px(6.0))
+                    .hover(|s| s.bg(rgba(0xffffff08)));
 
                 if is_synced {
                     row = row.cursor_pointer().on_click(move |_, _, cx| {
@@ -157,12 +151,13 @@ impl LyricsView {
                     });
                 }
 
-                let primary_size = if is_active { px(30.0) } else { px(23.0) };
-                let primary_line_height = if is_active { px(38.0) } else { px(31.0) };
+                let primary_size = if is_active { px(34.0) } else { px(28.0) };
+                let primary_line_height = if is_active { px(44.0) } else { px(36.0) };
 
                 row = row.child(
                     div()
                         .w_full()
+                        .text_center()
                         .text_size(primary_size)
                         .line_height(primary_line_height)
                         .child(StyledText::new(SharedString::from(rendered_text)).with_runs(runs)),
@@ -173,8 +168,9 @@ impl LyricsView {
                         row = row.child(
                             div()
                                 .w_full()
-                                .text_size(px(14.0))
-                                .line_height(px(20.0))
+                                .text_center()
+                                .text_size(px(15.0))
+                                .line_height(px(22.0))
                                 .text_color(with_alpha(secondary, if is_active { 0.92 } else { 0.48 }))
                                 .child(rom.clone()),
                         );
@@ -186,8 +182,9 @@ impl LyricsView {
                         row = row.child(
                             div()
                                 .w_full()
-                                .text_size(px(14.0))
-                                .line_height(px(20.0))
+                                .text_center()
+                                .text_size(px(15.0))
+                                .line_height(px(22.0))
                                 .text_color(rgba(if is_active { 0xe2e8f0d9 } else { 0x94a3b870 }))
                                 .child(trans.clone()),
                         );
@@ -199,59 +196,18 @@ impl LyricsView {
             .collect();
 
         div()
-            .flex_1()
-            .h_full()
-            .rounded(px(20.0))
-            .bg(rgba(0xffffff0a))
-            .border_1()
-            .border_color(rgba(0xffffff14))
-            .p(px(24.0))
+            .id("lyrics-scroll-container")
+            .size_full()
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll_handle)
+            .pt(px(96.0))
+            .pb(px(140.0))
+            .px(px(32.0))
             .flex()
             .flex_col()
-            .gap(px(14.0))
-            .overflow_hidden()
-            .child(
-                div()
-                    .w_full()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .px(px(8.0))
-                    .child(
-                        div()
-                            .text_size(px(12.0))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(with_alpha(secondary, 0.85))
-                            .child("LYRICS • LOSSLESS GLOW"),
-                    )
-                    .when(using_demo, |el| {
-                        el.child(
-                            div()
-                                .px(px(10.0))
-                                .py(px(3.0))
-                                .rounded(px(999.0))
-                                .bg(with_alpha(primary, 0.20))
-                                .border_1()
-                                .border_color(with_alpha(secondary, 0.35))
-                                .text_size(px(11.0))
-                                .text_color(rgba(0xf8fafccc))
-                                .child("MIXED-SCRIPT DEMO"),
-                        )
-                    }),
-            )
-            .child(
-                div()
-                    .id("lyrics-scroll-container")
-                    .flex_1()
-                    .w_full()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.scroll_handle)
-                    .flex()
-                    .flex_col()
-                    .gap(px(6.0))
-                    .pr(px(6.0))
-                    .children(line_elements),
-            )
+            .items_center()
+            .gap(px(22.0))
+            .children(line_elements)
     }
 
     fn sync_cache(&mut self, next_key: Option<LyricsCacheKey>) {

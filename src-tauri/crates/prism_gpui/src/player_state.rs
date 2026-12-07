@@ -92,7 +92,16 @@ impl Default for LaunchArgs {
 
 pub fn default_app_data_dir() -> PathBuf {
     if let Some(appdata) = std::env::var_os("APPDATA") {
-        PathBuf::from(appdata).join("com.secondjb.prism")
+        let base = PathBuf::from(appdata);
+        let primary = base.join("com.prism.musicplayer");
+        if primary.exists() {
+            return primary;
+        }
+        let legacy = base.join("com.secondjb.prism");
+        if legacy.exists() {
+            return legacy;
+        }
+        primary
     } else {
         PathBuf::from(".")
     }

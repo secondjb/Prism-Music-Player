@@ -355,9 +355,8 @@ impl Render for PrismPlayerShell {
                                             .justify_center()
                                             .child(
                                                 div()
-                                                    .size_full()
-                                                    .max_w(px(520.0))
-                                                    .max_h(px(520.0))
+                                                    .w(px(420.0))
+                                                    .h(px(420.0))
                                                     .rounded(px(22.0))
                                                     .overflow_hidden()
                                                     .flex()
@@ -368,7 +367,7 @@ impl Render for PrismPlayerShell {
                                                             card.child(
                                                                 img(art)
                                                                     .size_full()
-                                                                    .object_fit(ObjectFit::Contain),
+                                                                    .object_fit(ObjectFit::Cover),
                                                             )
                                                         } else {
                                                             card.bg(rgb(0x18181b)).child(

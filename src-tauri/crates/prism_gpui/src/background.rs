@@ -115,11 +115,11 @@ pub fn composite_oklab_scrim_in_place(img: &mut RgbaImage, palette: &AlbumThemeP
     let w = img.width().max(1) as f32;
     let h = img.height().max(1) as f32;
 
-    let stop_0 = rgba_to_oklab(with_alpha(palette.stops[0], 0.86));
-    let stop_2 = rgba_to_oklab(with_alpha(palette.stops[2], 0.52));
-    let stop_3 = rgba_to_oklab(with_alpha(palette.stops[3], 0.42));
-    let stop_5 = rgba_to_oklab(with_alpha(palette.stops[5], 0.30));
-    let scrim = [9.0 / 255.0, 11.0 / 255.0, 16.0 / 255.0, 0.60];
+    let stop_0 = rgba_to_oklab(with_alpha(palette.stops[0], 0.28));
+    let stop_2 = rgba_to_oklab(with_alpha(palette.stops[2], 0.18));
+    let stop_3 = rgba_to_oklab(with_alpha(palette.stops[3], 0.14));
+    let stop_5 = rgba_to_oklab(with_alpha(palette.stops[5], 0.10));
+    let scrim = [9.0 / 255.0, 9.0 / 255.0, 11.0 / 255.0, 0.56];
 
     for (x, y, pixel) in img.enumerate_pixels_mut() {
         let u = (x as f32 + 0.5) / w;

@@ -66,7 +66,16 @@ export const Sidebar: React.FC = () => {
         transition: 'width 0.22s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.18s ease, padding 0.22s ease',
       }}
     >
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, width: 224 }}>
+      <Box
+        sx={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 3,
+          width: 224,
+          flex: 1,
+          minHeight: 0,
+        }}
+      >
         {/* App Logo & Collapse Button */}
         <Box
           sx={{
@@ -75,6 +84,7 @@ export const Sidebar: React.FC = () => {
             justifyContent: 'space-between',
             px: 1,
             pt: 1,
+            flexShrink: 0,
           }}
         >
           <Box
@@ -119,32 +129,47 @@ export const Sidebar: React.FC = () => {
           </Tooltip>
         </Box>
 
-        {/* Quick Add Library Folder Button (only if 0 folders added) */}
-        {includedDirectories.length === 0 && (
-          <Button
-            variant="contained"
-            onClick={handleQuickAddDirectory}
-            startIcon={<FolderPlus size={16} />}
-            sx={{
-              bgcolor: 'var(--color-stop-1, #6366f1)',
-              color: '#ffffff',
-              borderRadius: '12px',
-              py: 1,
-              fontSize: '13px',
-              fontWeight: 600,
-              textTransform: 'none',
-              boxShadow: '0 4px 14px color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, transparent)',
-              '&:hover': {
-                bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 85%, #000000)',
-              },
-            }}
-          >
-            Add Library Folder
-          </Button>
-        )}
+        {/* Scrollable Navigation & Playlists */}
+        <Box
+          className="custom-scrollbar"
+          sx={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 3,
+            flex: 1,
+            minHeight: 0,
+            overflowY: 'auto',
+            overflowX: 'hidden',
+          }}
+        >
+          {/* Quick Add Library Folder Button (only if 0 folders added) */}
+          {includedDirectories.length === 0 && (
+            <Button
+              variant="contained"
+              onClick={handleQuickAddDirectory}
+              startIcon={<FolderPlus size={16} />}
+              sx={{
+                flexShrink: 0,
+                bgcolor: 'var(--color-stop-1, #6366f1)',
+                color: '#ffffff',
+                borderRadius: '12px',
+                py: 1,
+                fontSize: '13px',
+                fontWeight: 600,
+                textTransform: 'none',
+                boxShadow: '0 4px 14px color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, transparent)',
+                '&:hover': {
+                  bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 85%, #000000)',
+                },
+              }}
+            >
+              Add Library Folder
+            </Button>
+          )}
 
-        {/* Navigation List */}
-        <SidebarNav onOpenContextMenu={handleOpenContextMenu} />
+          {/* Navigation List */}
+          <SidebarNav onOpenContextMenu={handleOpenContextMenu} />
+        </Box>
       </Box>
 
       {/* Playlist Context Menu */}

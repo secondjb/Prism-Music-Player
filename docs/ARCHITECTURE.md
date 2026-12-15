@@ -273,36 +273,46 @@ Prism features a native LAN peer-to-peer synchronization engine enabling bi-dire
 └──────────────────────────────────────┘             └────────────────────────────────────────┘
 ```
 
-### 8.1 Rust Server & Discovery (`src-tauri/src/sync/mod.rs`)
+### 8.1 Rust Server & Discovery (`src-tauri/crates/prism_core/src/sync/mod.rs` & `discovery.rs`)
 - **WebSocket Listener**:
-  - Bound on `0.0.0.0:9876` (`ws://<ip>:9876/prism-sync`, with fallback listener on `8765`) with a dedicated multi-threaded Tokio runtime.
-  - Authenticates connections via the `X-Prism-Auth-Token` HTTP header, `?token=` query parameter, or immediate `handshake_req` with `clientToken` against the local cryptographic 32-character pairing secret using constant-time comparison and pruned per-IP brute-force rate limiting.
-  - Gates `broadcast_tx` frames in `writer_task` on `is_authenticated`, handles `RecvError::Lagged` without dropping connections, terminates active sessions cleanly on unpair/token-rotation via `session_generation` (avoiding `connected_clients` underflow), and offloads `StatsSync` / `FileChunk` / `send_p2p_file` I/O to `spawn_blocking`.
+  - Bound on `0.0.0.0:9876` (`ws://<ip>:9876/prism-sync`, with fallback listener on `8765`) with a dedicated multi-threaded Tokio runtime and resilient accept loop (`TCP_NODELAY`, surviving transient sleep/wake socket errors without terminating the listener).
+  - Authenticates connections via the `X-Prism-Auth-Token` HTTP header, `?token=` query parameter, or immediate `handshake_req` with `clientToken` against the local cryptographic 32-character pairing secret using constant-time comparison and pruned per-IP brute-force rate limiting. Includes a pre-auth handshake grace window so header-authenticated clients can supply `statsOnly` / `deviceId` before `state_sync` is requested.
+  - Enforces `AUTH_READ_TIMEOUT` (12s), `WS_WRITE_TIMEOUT` (5s), and `HEARTBEAT_PING_INTERVAL` (4s) to evict half-open TCP sockets cleanly; evicts older sockets sharing the same `deviceId` on reconnect; gates `broadcast_tx` frames on `is_authenticated`; tracks authenticated sessions accurately; handles `RecvError::Lagged` without dropping connections; terminates active sessions cleanly on unpair/token-rotation via `session_generation`; and offloads `StatsSync` / `FileChunk` / `send_p2p_file` I/O to `spawn_blocking`.
   - Encrypts post-handshake payload frames with a SHA-256 CTR stream cipher keyed by the pairing token.
-- **mDNS Service Advertising (`mdns-sd`)**:
-  - Registers `_prism._tcp.local.` (for Android `NsdManager`) and `_prism-sync._tcp.local.` with TXT records containing the protocol version (`1.0.0`) and host display name, shutting down prior daemons on re-advertisements and exit. Pairing tokens are never broadcast over mDNS.
+- **Persistent Identity, Stats-Only Mode & State Enforcement**:
+  - Persists a stable UUID v4 `deviceId` (`p2p_device_id.txt`) and `localStatsOnly` preference (`p2p_stats_only.txt`) under `APPDATA\com.prism.musicplayer\`.
+  - Tracks per-connection and aggregated `peerStatsOnly` state (`sync_mode_update` / `sync_mode_query` and optional `statsOnly` / `deviceId` handshake fields) and enforces `effectiveStatsOnly = localStatsOnly || peerStatsOnly`, suppressing outbound/inbound `state_sync`, `queue_sync`, `command`, `swap_device`, and `routing_sync` frames while keeping connections and `stats_sync` active.
+- **mDNS, UDP LAN Discovery (`45872`) & Sleep/Wake Watchdog (`discovery.rs`)**:
+  - Registers `_prism._tcp.local.` (for Android `NsdManager`) and `_prism-sync._tcp.local.` with `.enable_addr_auto()` and non-virtual LAN IPv4 selection (`select_lan_ipv4_candidates`), publishing TXT records (`deviceId`, `deviceName`, `name`, `port`, `platform`, `version`; never broadcasting the pairing token).
+  - Runs a lightweight UDP broadcast responder & active probe on port `45872` (`prism-discover-v1`) alongside mDNS browsing, exposed via `discover_p2p_peers` and `resolve_p2p_peer`.
+  - Runs `run_network_and_sleep_watchdog` to detect wall-clock sleep/wake jumps, DHCP/NIC IPv4 changes, and `mdns-sd` daemon failures, automatically re-registering mDNS advertisements and emitting `p2p-network-changed` / `p2p-sync-mode-update`.
 - **SQLite Stats Sync (`listening_stats.db`)**:
   - Uses WAL mode with `idx_listening_played_at` and `idx_listening_dedup` unique index, inserting companion listening events idempotently inside a single transaction (`insert_synced_events`).
   - Broadcasts local play events to paired companions on request.
 
-### 8.2 Frontend Bridge & Framing Protocol (`src/utils/p2pSync.ts`)
+### 8.2 Frontend Bridge & Framing Protocol (`src/utils/p2pSync.ts` & `src/utils/remoteP2pClient.ts`)
+- **Stats-Only Sync Mode (`effectiveStatsOnly`)**:
+  - Persists `statsOnlySync` (default `false`) and tracks `peerStatsOnlySync` in `usePlayerStore`. Uses `computeEffectiveStatsOnly`, `getSyncModeStatusMessage`, `shouldSuppressFrameInStatsOnly`, and `setP2pStatsOnlySync` / `sync_mode_query` to keep playback sharing off whenever either side enables Stats-Only Sync, displaying `"Peer has Stats-Only Sync enabled"` if the user disables local Stats-Only while the companion still has it on.
+  - Hides companion routing, device badges, and remote playback controls across `Header.tsx`, `AudioDeviceModal.tsx`, `CompanionPairingModal.tsx`, `CompanionSyncSection.tsx`, `useAudioPlayback.ts`, and `App.tsx` whenever `effectiveStatsOnly` is active, while keeping listening stats synchronization operational.
 - **State Sync (`state_sync`)**:
-  - Short-circuits when `p2pConnectedClients <= 0`; otherwise automatically serializes and debounces desktop playback state (`currentTrack`, `isPlaying`, `positionMs`, `durationMs`, `volume`, `repeatMode`, `isShuffled`, and `queue`) to companions.
+  - Short-circuits when `p2pConnectedClients <= 0` or `isEffectiveStatsOnlyState(...)` is true; otherwise automatically serializes and debounces desktop playback state (`currentTrack`, `isPlaying`, `positionMs`, `durationMs`, `volume`, `repeatMode`, `isShuffled`, and `queue`) to companions.
 - **Remote Commands (`command`)**:
-  - Executes incoming commands from companion (`PLAY`, `PAUSE`, `TOGGLE_PLAY_PAUSE`, `SEEK`, `SKIP_NEXT`, `SKIP_PREVIOUS`, `SET_VOLUME`, `TOGGLE_SHUFFLE`, `SET_REPEAT`).
-- **Device Hand-off (`swap_device`)**:
-  - Smoothly transfers audio output between desktop and companion. When transferred to phone, desktop audio automatically pauses; returning to desktop resumes playback seamlessly.
+  - Ignores incoming playback/queue/volume/routing commands when `effectiveStatsOnly` is active; otherwise executes (`PLAY`, `PAUSE`, `TOGGLE_PLAY_PAUSE`, `SEEK`, `SKIP_NEXT`, `SKIP_PREVIOUS`, `SET_VOLUME`, `TOGGLE_SHUFFLE`, `SET_REPEAT`).
+- **Device Hand-off (`swap_device` & `routing_sync`)**:
+  - Ignored/suppressed in Stats-Only Sync; otherwise transfers audio output between desktop and companion seamlessly.
+- **Resilient Remote Client (`remoteP2pClient.ts`) & Saved Hosts (`p2pSavedHosts`)**:
+  - Persists paired remote host entries (`deviceId`, `host`, `port`, `token`, `deviceName`), re-resolves stale/changed DHCP IPs by `deviceId` via `resolve_p2p_peer` (mDNS + UDP `45872`), monitors heartbeat timeouts, and reconnects automatically with bounded backoff.
 - **Disconnection & Unpairing Lifecycle (`disconnect`, `unpair_p2p_device`)**:
   - Bi-directional `disconnect` frame terminates WebSocket sessions cleanly and decrements client count to 0 immediately upon client or desktop cutoff.
   - `unpair_p2p_device` Tauri command severs companion connection, emits disconnect frames, and resets paired client state.
 - **Per-Device Volume Persistence**:
   - Remembers volume levels per output endpoint name (`deviceVolumes`), enabled by default with toggle in `AudioSettingsSection`.
 - **QR Code Pairing Modal (`src/components/CompanionPairingModal.tsx`)**:
-  - Generates SVG QR code encoding `prism://pair?host=<ip>&port=9876&token=<token>&name=<name>`.
-  - Provides direct pairing code fallback string (`<ip>:9876:<token>`), token rotation, manual stats sync, and quick output target handoff.
+  - Generates SVG QR code encoding `prism://pair?host=<ip>&port=9876&token=<token>&name=<name>&deviceId=<uuid>`.
+  - Provides direct pairing code fallback string (`<ip>:9876:<token>`), LAN peer scanning (`discover_p2p_peers`), `Stats-Only Sync` toggle, token rotation, manual stats sync, and quick output target handoff.
 - **Header & Settings Integration**:
-  - Header companion badge indicates live connected companion count and opens pairing modal with 1 click.
-  - `SettingsView.tsx` includes dedicated `CompanionSyncSection` for pairing, server status, and diagnostics.
+  - Header companion badge indicates live connected companion count (hidden when `effectiveStatsOnly` is active and not actively hosting another non-stats-only peer) and opens pairing modal with 1 click.
+  - `SettingsView.tsx` includes dedicated `CompanionSyncSection` for pairing, Stats-Only Sync toggle, LAN discovery, server status, and diagnostics.
 
 ---
 

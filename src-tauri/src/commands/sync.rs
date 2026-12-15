@@ -1,6 +1,8 @@
 use crate::events::TauriEventSink;
 use prism_core::stats::{fetch_synced_events_internal, DbState};
-use prism_core::sync::{self, AdbReverseResult, P2pSyncInfo, SyncFrame, SyncState};
+use prism_core::sync::{
+    self, AdbReverseResult, DiscoveredPeer, P2pSyncInfo, ResolvedPeerEndpoint, SyncFrame, SyncState,
+};
 use std::sync::Arc;
 use tauri::{AppHandle, Manager, State};
 
@@ -49,7 +51,7 @@ pub async fn broadcast_p2p_frame(
     sync_state: State<'_, Arc<SyncState>>,
     frame_json: String,
 ) -> Result<(), String> {
-    let _ = sync_state.broadcast_tx.send(frame_json);
+    sync_state.broadcast_frame_json(&frame_json);
     Ok(())
 }
 
@@ -86,6 +88,10 @@ pub async fn set_p2p_active_device(
     sync_state: State<'_, Arc<SyncState>>,
     device_id: String,
 ) -> Result<(), String> {
+    if sync_state.is_effective_stats_only() {
+        *sync_state.active_device_id.write() = "desktop".to_string();
+        return Ok(());
+    }
     *sync_state.active_device_id.write() = device_id.clone();
     let frame = SyncFrame::SwapDevice {
         target_device_id: device_id,
@@ -94,6 +100,51 @@ pub async fn set_p2p_active_device(
         let _ = sync_state.broadcast_tx.send(json);
     }
     Ok(())
+}
+
+#[tauri::command]
+pub async fn set_p2p_stats_only_sync(
+    app_handle: AppHandle,
+    sync_state: State<'_, Arc<SyncState>>,
+    stats_only: bool,
+) -> Result<bool, String> {
+    let sink = TauriEventSink(app_handle);
+    sync_state.set_local_stats_only(stats_only, &sink);
+    Ok(sync_state.is_effective_stats_only())
+}
+
+#[tauri::command]
+pub async fn get_p2p_stats_only_sync(
+    sync_state: State<'_, Arc<SyncState>>,
+) -> Result<bool, String> {
+    Ok(sync_state.local_stats_only())
+}
+
+#[tauri::command]
+pub async fn discover_p2p_peers(
+    sync_state: State<'_, Arc<SyncState>>,
+) -> Result<Vec<DiscoveredPeer>, String> {
+    let state = Arc::clone(&*sync_state);
+    Ok(sync::discover_p2p_peers(&state, 1400).await)
+}
+
+#[tauri::command]
+pub async fn resolve_p2p_peer(
+    sync_state: State<'_, Arc<SyncState>>,
+    device_id: Option<String>,
+    fallback_host: String,
+    fallback_port: u16,
+    device_name: Option<String>,
+) -> Result<Option<ResolvedPeerEndpoint>, String> {
+    let state = Arc::clone(&*sync_state);
+    Ok(sync::resolve_peer_endpoint(
+        &state,
+        device_id.as_deref(),
+        &fallback_host,
+        fallback_port,
+        device_name.as_deref(),
+    )
+    .await)
 }
 
 #[tauri::command]

@@ -17,6 +17,8 @@ import { ThemeProvider } from '@mui/material/styles';
 import { prismDarkTheme } from './theme/prismTheme';
 import { invoke } from '@tauri-apps/api/core';
 import { logListeningEvent } from './utils/stats';
+import { fetchP2pSyncInfo, setP2pStatsOnlySync } from './utils/p2pSync';
+import { remoteP2pClient } from './utils/remoteP2pClient';
 import { updateLogoGradientFromImage } from './utils/colorExtractor';
 import { hydratePlaybackFromDb } from './utils/playbackPersistence';
 import { isAppHidden, subscribeAppVisibility } from './utils/windowVisibility';
@@ -123,6 +125,14 @@ export const App: React.FC = () => {
           const store = usePlayerStore.getState();
           // Instantly sync stored volume level to Rust audio engine on startup
           await invoke('set_volume', { volume: store.volume });
+          // Ensure Rust P2P server reflects persisted stats-only preference and share deviceId with client manager
+          setP2pStatsOnlySync(store.statsOnlySync).catch(() => {});
+          fetchP2pSyncInfo()
+            .then((info) => {
+              usePlayerStore.getState().setP2pSyncInfo(info);
+              if (info.device_id) remoteP2pClient.setLocalDeviceId(info.device_id);
+            })
+            .catch(() => {});
 
           // Invalidate artwork caches on startup so newly embedded/modified art refreshes immediately
           try {

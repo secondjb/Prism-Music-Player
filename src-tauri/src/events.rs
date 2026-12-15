@@ -28,14 +28,31 @@ impl CoreEventSink for TauriEventSink {
             CoreEvent::P2pClientPaired {
                 device_name,
                 client_version,
+                device_id,
             } => {
                 let _ = self.0.emit(
                     "p2p-client-paired",
                     serde_json::json!({
                         "deviceName": device_name,
-                        "clientVersion": client_version
+                        "clientVersion": client_version,
+                        "deviceId": device_id
                     }),
                 );
+            }
+            CoreEvent::P2pSyncModeUpdate {
+                stats_only,
+                sender_device_id,
+            } => {
+                let _ = self.0.emit(
+                    "p2p-sync-mode-update",
+                    serde_json::json!({
+                        "statsOnly": stats_only,
+                        "senderDeviceId": sender_device_id
+                    }),
+                );
+            }
+            CoreEvent::P2pNetworkChanged(host) => {
+                let _ = self.0.emit("p2p-network-changed", host);
             }
             CoreEvent::P2pCommand(payload) => {
                 let _ = self.0.emit("p2p-command", payload);

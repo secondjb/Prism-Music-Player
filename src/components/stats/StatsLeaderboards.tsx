@@ -10,6 +10,8 @@ import { Music, User, Disc, Play, ChevronDown, ChevronUp } from 'lucide-react';
 import { TopItem, formatDuration } from '../../utils/statsAggregation';
 import { Track } from '../../types/player';
 import { useTrackArt } from '../../utils/useTrackArt';
+import { useArtistImage } from '../../utils/artistImageFetcher';
+import { getTrackArtists, normalizeArtistKey } from '../../utils/artistParser';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { observeVisibility } from '../../utils/sharedIntersectionObserver';
 
@@ -55,7 +57,16 @@ const LeaderboardItemRow: React.FC<LeaderboardItemRowProps> = React.memo(({
     onItemClick(item);
   }, [onItemClick, item]);
 
-  const art = useTrackArt(isVisible ? (matchedTrack ?? null) : null, { thumbnail: true, maxSize: 96 });
+  const trackArt = useTrackArt(
+    isVisible && type !== 'artist' ? (matchedTrack ?? null) : null,
+    { thumbnail: true, maxSize: 96 }
+  );
+  const { imageUrl: artistArt } = useArtistImage(
+    isVisible && type === 'artist' ? item.name : null,
+    isVisible && type === 'artist' ? (matchedTrack ?? null) : null,
+    { maxSize: 96 }
+  );
+  const art = type === 'artist' ? artistArt : trackArt;
 
   // Outlined Podium Medals (1: Gold, 2: Silver, 3: Bronze)
   const rankStyle = useMemo(() => {
@@ -368,8 +379,11 @@ export const StatsLeaderboards: React.FC<StatsLeaderboardsProps> = ({
         const songKey = `${t.title.toLowerCase()}::${(t.artist || '').toLowerCase()}`;
         if (!bySong.has(songKey)) bySong.set(songKey, t);
       }
-      if (t.artist && !byArtist.has(t.artist.toLowerCase())) {
-        byArtist.set(t.artist.toLowerCase(), t);
+      for (const individualArtist of getTrackArtists(t)) {
+        const k = normalizeArtistKey(individualArtist);
+        if (k && !byArtist.has(k)) {
+          byArtist.set(k, t);
+        }
       }
       if (t.album && !byAlbum.has(t.album.toLowerCase())) {
         byAlbum.set(t.album.toLowerCase(), t);

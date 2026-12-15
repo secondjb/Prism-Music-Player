@@ -9,6 +9,7 @@ import { Track } from '../../types/player';
 import { useTrackArt } from '../../utils/useTrackArt';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { PlayerContextMenu } from './PlayerContextMenu';
+import { ArtistLinks } from '../common/ArtistLinks';
 
 export interface PlayerTrackInfoProps {
   currentTrack: Track | null;
@@ -69,7 +70,6 @@ export const PlayerTrackInfo: React.FC<PlayerTrackInfoProps> = ({
   const addToQueue = usePlayerStore((s) => s.addToQueue);
   const playNext = usePlayerStore((s) => s.playNext);
   const setInfoModalTrack = usePlayerStore((s) => s.setInfoModalTrack);
-  const navigateToArtist = usePlayerStore((s) => s.navigateToArtist);
 
   const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -208,29 +208,21 @@ export const PlayerTrackInfo: React.FC<PlayerTrackInfoProps> = ({
         <Typography
           noWrap
           title={currentTrack.artist}
-          onClick={(e) => {
-            if (currentTrack.artist && currentTrack.artist !== 'Unknown Artist') {
-              e.stopPropagation();
-              navigateToArtist(currentTrack.artist);
-            }
-          }}
           sx={{
             fontSize: '11px',
             color: '#a1a1aa',
-            cursor: 'pointer',
             minWidth: 0,
             maxWidth: '100%',
             overflow: 'hidden',
             textOverflow: 'ellipsis',
             whiteSpace: 'nowrap',
             display: 'block',
-            '&:hover': {
-              color: 'var(--color-stop-1, #818cf8)',
-              textDecoration: 'underline',
-            },
           }}
         >
-          {currentTrack.artist}
+          <ArtistLinks
+            track={currentTrack}
+            linkClassName="hover:text-[var(--color-stop-1,#818cf8)]"
+          />
         </Typography>
 
         {showAudioSpecs && (

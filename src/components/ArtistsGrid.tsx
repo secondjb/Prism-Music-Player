@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import Box from '@mui/material/Box';
+import { useShallow } from 'zustand/react/shallow';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { Track } from '../types/player';
 import { ViewHeaderControls, SortOption } from './common/ViewHeaderControls';
 import { ArtistCard } from './artists/ArtistCard';
 import { ArtistListRow } from './artists/ArtistListRow';
+import { getTrackArtists, normalizeArtistKey } from '../utils/artistParser';
 
 type ArtistSortKey = 'alphabetical' | 'songs' | 'release_date';
 
@@ -23,6 +25,14 @@ export interface ArtistsGridProps {
 export const ArtistsGrid: React.FC<ArtistsGridProps> = ({ tracks }) => {
   const navigateToArtist = usePlayerStore((s) => s.navigateToArtist);
   const playTrack = usePlayerStore((s) => s.playTrack);
+  const artistSplitOptions = usePlayerStore(
+    useShallow((s) => ({
+      trackArtistOverrides: s.trackArtistOverrides,
+      artistStringOverrides: s.artistStringOverrides,
+      knownCommaArtists: s.knownCommaArtists,
+      verifiedCommaArtistsCache: s.verifiedCommaArtistsCache,
+    }))
+  );
 
   const [sortKey, setSortKey] = useState<ArtistSortKey>(() => {
     return (localStorage.getItem('prism_artist_sort_key') as ArtistSortKey) || 'alphabetical';
@@ -50,21 +60,29 @@ export const ArtistsGrid: React.FC<ArtistsGridProps> = ({ tracks }) => {
     localStorage.setItem('prism_artist_view_mode', mode);
   }, []);
 
-  // Group tracks by artist
+  // Group tracks by individual split artists (case-insensitive canonical bucket)
   const artistMap = useMemo(() => {
-    const map = new Map<string, Track[]>();
+    const bucketByKey = new Map<string, { displayName: string; tracks: Track[] }>();
     for (let i = 0; i < tracks.length; i++) {
       const track = tracks[i];
-      const name = track.artist || 'Unknown Artist';
-      const existing = map.get(name);
-      if (existing) {
-        existing.push(track);
-      } else {
-        map.set(name, [track]);
+      const individualArtists = getTrackArtists(track, artistSplitOptions);
+      for (let j = 0; j < individualArtists.length; j++) {
+        const name = individualArtists[j] || 'Unknown Artist';
+        const key = normalizeArtistKey(name) || 'unknown artist';
+        const existing = bucketByKey.get(key);
+        if (existing) {
+          existing.tracks.push(track);
+        } else {
+          bucketByKey.set(key, { displayName: name, tracks: [track] });
+        }
       }
     }
+    const map = new Map<string, Track[]>();
+    for (const { displayName, tracks: groupedTracks } of bucketByKey.values()) {
+      map.set(displayName, groupedTracks);
+    }
     return map;
-  }, [tracks]);
+  }, [tracks, artistSplitOptions]);
 
   // Sort artists
   const artistList = useMemo(() => {

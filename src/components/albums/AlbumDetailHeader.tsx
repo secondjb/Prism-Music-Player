@@ -4,7 +4,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import IconButton from '@mui/material/IconButton';
 import { ChevronLeft, Play, Disc } from 'lucide-react';
-import { usePlayerStore } from '../../store/usePlayerStore';
+import { ArtistLinks } from '../common/ArtistLinks';
 
 export interface AlbumDetailHeaderProps {
   albumName: string;
@@ -23,7 +23,6 @@ export const AlbumDetailHeader: React.FC<AlbumDetailHeaderProps> = ({
   onPlayAlbum,
   onBack,
 }) => {
-  const navigateToArtist = usePlayerStore((s) => s.navigateToArtist);
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, mb: 4 }}>
@@ -146,21 +145,14 @@ export const AlbumDetailHeader: React.FC<AlbumDetailHeaderProps> = ({
             variant="subtitle1"
             noWrap
             title={artistName}
-            onClick={() => {
-              if (artistName !== 'Unknown Artist') {
-                navigateToArtist(artistName);
-              }
-            }}
             sx={{
               color: 'var(--color-stop-1, #818cf8)',
               fontWeight: 600,
               mt: 0.5,
-              cursor: 'pointer',
               display: 'inline-block',
-              '&:hover': { textDecoration: 'underline' },
             }}
           >
-            {artistName}
+            <ArtistLinks artistText={artistName} />
           </Typography>
 
           <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.5 }}>

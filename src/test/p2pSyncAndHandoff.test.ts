@@ -276,4 +276,195 @@ describe('Prism Windows P2P Sync & Handoff Test Suite', () => {
       expect(playlist?.customCoverUri).toBeUndefined();
     });
   });
+
+  describe('Stats-Only Sync Mode State Machine & Isolation', () => {
+    it('computes effectiveStatsOnly as logical OR of local and peer preferences and reports peer status message', async () => {
+      const { computeEffectiveStatsOnly, getSyncModeStatusMessage } = await import('../utils/p2pSync');
+
+      expect(computeEffectiveStatsOnly(false, false)).toBe(false);
+      expect(computeEffectiveStatsOnly(true, false)).toBe(true);
+      expect(computeEffectiveStatsOnly(false, true)).toBe(true);
+      expect(computeEffectiveStatsOnly(true, true)).toBe(true);
+
+      expect(getSyncModeStatusMessage(false, false)).toBeNull();
+      expect(getSyncModeStatusMessage(false, true)).toBe('Peer has Stats-Only Sync enabled');
+      expect(getSyncModeStatusMessage(true, true)).toBeNull();
+      expect(getSyncModeStatusMessage(true, false)).toBeNull();
+    });
+
+    it('suppresses playback/queue/command/routing frames while keeping stats_sync allowed in stats-only mode', async () => {
+      const { shouldSuppressFrameInStatsOnly } = await import('../utils/p2pSync');
+
+      expect(shouldSuppressFrameInStatsOnly('state_sync', true)).toBe(true);
+      expect(shouldSuppressFrameInStatsOnly('queue_sync', true)).toBe(true);
+      expect(shouldSuppressFrameInStatsOnly('command', true)).toBe(true);
+      expect(shouldSuppressFrameInStatsOnly('swap_device', true)).toBe(true);
+      expect(shouldSuppressFrameInStatsOnly('routing_sync', true)).toBe(true);
+
+      expect(shouldSuppressFrameInStatsOnly('stats_sync', true)).toBe(false);
+      expect(shouldSuppressFrameInStatsOnly('sync_mode_update', true)).toBe(false);
+      expect(shouldSuppressFrameInStatsOnly('sync_mode_query', true)).toBe(false);
+      expect(shouldSuppressFrameInStatsOnly('state_sync', false)).toBe(false);
+    });
+
+    it('isolates playback/routing store state when statsOnlySync or peerStatsOnlySync is active and resets peer flag on disconnect', () => {
+      usePlayerStore.setState({
+        statsOnlySync: false,
+        peerStatsOnlySync: false,
+        p2pConnectedClients: 1,
+        p2pActiveDeviceId: 'local',
+        isDesktopAudioEnabled: false,
+        isCompanionAudioEnabled: true,
+        starredDeviceId: 'companion',
+      });
+
+      // Turning local statsOnlySync ON immediately isolates playback & routing
+      usePlayerStore.getState().setStatsOnlySync(true);
+      let s = usePlayerStore.getState();
+      expect(s.statsOnlySync).toBe(true);
+      expect(s.p2pActiveDeviceId).toBe('desktop');
+      expect(s.isDesktopAudioEnabled).toBe(true);
+      expect(s.isCompanionAudioEnabled).toBe(false);
+      expect(s.starredDeviceId).toBe('desktop');
+
+      // Peer also has stats-only enabled; turning local OFF keeps effectiveStatsOnly true
+      usePlayerStore.getState().setPeerStatsOnlySync(true);
+      usePlayerStore.getState().setStatsOnlySync(false);
+      s = usePlayerStore.getState();
+      expect(s.statsOnlySync).toBe(false);
+      expect(s.peerStatsOnlySync).toBe(true);
+
+      // Disconnecting clears peerStatsOnlySync
+      usePlayerStore.getState().setP2pConnectedClients(0);
+      expect(usePlayerStore.getState().peerStatsOnlySync).toBe(false);
+    });
+  });
+
+  describe('Device Identity, Pairing Parsing & Remote Client Stats-Only / Reconnect', () => {
+    it('parses deviceId from prism://pair URI while remaining backward compatible with legacy strings', async () => {
+      const { parsePairingInput } = await import('../utils/remoteP2pClient');
+
+      const withId = parsePairingInput(
+        'prism://pair?host=192.168.1.42&port=9876&token=abc123&name=StudioPC&deviceId=550e8400-e29b-41d4-a716-446655440000'
+      );
+      expect(withId).toEqual({
+        host: '192.168.1.42',
+        port: 9876,
+        token: 'abc123',
+        name: 'StudioPC',
+        deviceId: '550e8400-e29b-41d4-a716-446655440000',
+      });
+
+      const legacy = parsePairingInput('192.168.1.42:9876:abc123');
+      expect(legacy).toEqual({
+        host: '192.168.1.42',
+        port: 9876,
+        token: 'abc123',
+      });
+    });
+
+    it('computes bounded exponential reconnect delays for remote peer recovery', async () => {
+      const { computeReconnectDelayMs } = await import('../utils/remoteP2pClient');
+      expect(computeReconnectDelayMs(0)).toBe(2000);
+      expect(computeReconnectDelayMs(1)).toBe(4000);
+      expect(computeReconnectDelayMs(2)).toBe(8000);
+      expect(computeReconnectDelayMs(10)).toBe(30000);
+    });
+
+    it('reconciles handshake statsOnly, sync_mode_query/update, and blocks remote commands when effectiveStatsOnly is active', async () => {
+      const sentFrames: any[] = [];
+      class MockWebSocket {
+        static OPEN = 1;
+        readyState = 1;
+        onopen: (() => void) | null = null;
+        onmessage: ((ev: { data: string }) => void) | null = null;
+        onerror: ((ev: any) => void) | null = null;
+        onclose: (() => void) | null = null;
+        constructor(public url: string) {
+          MockWebSocket.instances.push(this);
+        }
+        send(raw: string) {
+          sentFrames.push(JSON.parse(raw));
+        }
+        close() {
+          this.readyState = 3;
+          this.onclose?.();
+        }
+        static instances: MockWebSocket[] = [];
+      }
+      const prevWs = (globalThis as any).WebSocket;
+      (globalThis as any).WebSocket = MockWebSocket as any;
+
+      try {
+        const { remoteP2pClient } = await import('../utils/remoteP2pClient');
+        remoteP2pClient.setLocalStatsOnly(false);
+        remoteP2pClient.connect('192.168.1.42:9876:token123');
+        const ws = MockWebSocket.instances[MockWebSocket.instances.length - 1];
+        expect(ws).toBeDefined();
+
+        // Trigger open -> sends handshake_req (plain fallback if subtle missing or enc if present)
+        await ws.onopen?.();
+        expect(sentFrames.length).toBeGreaterThanOrEqual(1);
+
+        // Server responds with statsOnly: true
+        await ws.onmessage?.({
+          data: JSON.stringify({
+            type: 'handshake_resp',
+            isApproved: true,
+            serverDeviceName: 'Host PC',
+            sessionId: 'sess-1',
+            deviceId: 'host-uuid-99',
+            statsOnly: true,
+          }),
+        });
+
+        let status = remoteP2pClient.getStatus();
+        expect(status.isConnected).toBe(true);
+        expect(status.peerStatsOnly).toBe(true);
+        expect(status.effectiveStatsOnly).toBe(true);
+        expect(status.syncModeStatusMessage).toBe('Peer has Stats-Only Sync enabled');
+        expect(status.serverDeviceId).toBe('host-uuid-99');
+
+        // Incoming state_sync must be ignored while effectiveStatsOnly == true
+        await ws.onmessage?.({
+          data: JSON.stringify({
+            type: 'state_sync',
+            playbackState: { isPlaying: true, currentTrack: { title: 'Blocked' } },
+          }),
+        });
+        expect(remoteP2pClient.getStatus().remotePlaybackState).toBeNull();
+
+        // sendCommand must be blocked while effectiveStatsOnly == true
+        const beforeCount = sentFrames.length;
+        await remoteP2pClient.sendCommand('PLAY');
+        expect(sentFrames.length).toBe(beforeCount);
+
+        // Peer sends sync_mode_update { statsOnly: false } -> playback resumes
+        await ws.onmessage?.({
+          data: JSON.stringify({
+            type: 'sync_mode_update',
+            statsOnly: false,
+            senderDeviceId: 'host-uuid-99',
+          }),
+        });
+        status = remoteP2pClient.getStatus();
+        expect(status.peerStatsOnly).toBe(false);
+        expect(status.effectiveStatsOnly).toBe(false);
+        expect(status.syncModeStatusMessage).toBeNull();
+
+        // Now state_sync applies and sendCommand sends
+        await ws.onmessage?.({
+          data: JSON.stringify({
+            type: 'state_sync',
+            playbackState: { isPlaying: true, currentTrack: { title: 'Allowed' } },
+          }),
+        });
+        expect(remoteP2pClient.getStatus().remotePlaybackState?.currentTrack?.title).toBe('Allowed');
+
+        remoteP2pClient.disconnect();
+      } finally {
+        (globalThis as any).WebSocket = prevWs;
+      }
+    });
+  });
 });

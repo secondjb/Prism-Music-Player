@@ -14,9 +14,9 @@ export const BottomBar: React.FC = () => {
   const togglePlay = usePlayerStore((s) => s.togglePlay);
   const nextTrack = usePlayerStore((s) => s.nextTrack);
   const previousTrack = usePlayerStore((s) => s.previousTrack);
-  const volume = usePlayerStore((s) => s.volume);
-  const setVolume = usePlayerStore((s) => s.setVolume);
-  const likedTrackIds = usePlayerStore((s) => s.likedTrackIds);
+  const isLiked = usePlayerStore((s) =>
+    s.currentTrack ? s.likedTrackIds.includes(s.currentTrack.id) : false
+  );
   const toggleLikeTrack = usePlayerStore((s) => s.toggleLikeTrack);
   const shuffleEnabled = usePlayerStore((s) => s.shuffleEnabled);
   const toggleShuffle = usePlayerStore((s) => s.toggleShuffle);
@@ -30,7 +30,6 @@ export const BottomBar: React.FC = () => {
 
   const [showCreatePlaylistModal, setShowCreatePlaylistModal] = useState(false);
 
-  const isLiked = currentTrack ? likedTrackIds.includes(currentTrack.id) : false;
   const isLyricsActive = showLyricsFullscreen || activeTab === 'lyrics';
 
   const handleCreatePlaylistConfirm = (playlistName: string) => {
@@ -115,7 +114,7 @@ export const BottomBar: React.FC = () => {
           flexShrink: 0,
         }}
       >
-        <PlayerVolumeControl volume={volume} setVolume={setVolume} />
+        <PlayerVolumeControl />
         <PlayerActions />
       </Box>
 

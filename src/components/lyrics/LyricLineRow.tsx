@@ -333,10 +333,6 @@ export const LyricLineRow = React.memo<LyricLineRowProps>(
     isTransparent = false,
     karaokeMode = 'word',
   }) => {
-    if (lyricsFontSizePreset === 'maximum' && !isUnsynced && distance > 1) {
-      return null;
-    }
-
     const showRom = isRomanizationEnabled && Boolean(line.romanized);
     const showTrans =
       isTranslationEnabled &&
@@ -480,6 +476,10 @@ export const LyricLineRow = React.memo<LyricLineRowProps>(
 
       return groups;
     }, [isActive, line.syllables]);
+
+    if (lyricsFontSizePreset === 'maximum' && !isUnsynced && distance > 1) {
+      return null;
+    }
 
     const lineMaxWidth =
       compact
@@ -669,6 +669,8 @@ export const LyricLineRow = React.memo<LyricLineRowProps>(
   (prev, next) => {
     if (!prev.isActive && !next.isActive && prev.distance >= 2 && next.distance >= 2) {
       return (
+        prev.isPast === next.isPast &&
+        prev.isUnsynced === next.isUnsynced &&
         prev.activeFontSize === next.activeFontSize &&
         prev.inactiveFontSize === next.inactiveFontSize &&
         prev.lyricsAnimationStyle === next.lyricsAnimationStyle &&
@@ -686,6 +688,7 @@ export const LyricLineRow = React.memo<LyricLineRowProps>(
     return (
       prev.isActive === next.isActive &&
       prev.isPast === next.isPast &&
+      prev.isUnsynced === next.isUnsynced &&
       prev.distance === next.distance &&
       prev.activeFontSize === next.activeFontSize &&
       prev.inactiveFontSize === next.inactiveFontSize &&

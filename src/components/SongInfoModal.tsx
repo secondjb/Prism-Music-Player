@@ -30,7 +30,7 @@ import Checkbox from '@mui/material/Checkbox';
 import { fetchListeningEvents } from '../utils/stats';
 
 const LinkedTrackThumbnail: React.FC<{ track: Track }> = ({ track }) => {
-  const art = useTrackArt(track);
+  const art = useTrackArt(track, { thumbnail: true, maxSize: 96 });
   if (art) {
     return <img src={art} alt={track.title} className="w-10 h-10 rounded-xl object-cover shrink-0" />;
   }

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
+import { persist, PersistStorage, StorageValue } from 'zustand/middleware';
 import { Track, ActiveTab, SleepTimer, RepeatMode, Playlist, RefreshLibraryResult, BackgroundType, LyricsLayoutMode, LyricsArtSize, PopoutLyricsSettings } from '../types/player';
 import { P2pSyncInfo } from '../types/sync';
 import { invoke } from '@tauri-apps/api/core';
@@ -184,8 +184,12 @@ export function clusterQueueWithLinks(tracks: Track[], linkedTracks: Record<stri
   return result;
 }
 
-export function groupLinkedTracks(tracks: Track[], linkedTracks: Record<string, string[]> = {}): Track[][] {
-  const clustered = clusterQueueWithLinks(tracks, linkedTracks);
+export function groupLinkedTracks(
+  tracks: Track[],
+  linkedTracks: Record<string, string[]> = {},
+  alreadyClustered = false
+): Track[][] {
+  const clustered = alreadyClustered ? tracks : clusterQueueWithLinks(tracks, linkedTracks);
   const clusters: Track[][] = [];
   const processed = new Set<string>();
   const trackMap = new Map<string, Track>();
@@ -655,6 +659,186 @@ const safeLocalStorage = {
   },
 };
 
+function arePersistedStatesEqual(
+  a: Record<string, unknown>,
+  b: Record<string, unknown>
+): boolean {
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  for (let i = 0; i < keysA.length; i++) {
+    const k = keysA[i];
+    if (!Object.prototype.hasOwnProperty.call(b, k) || !Object.is(a[k], b[k])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isVolumeOnlyDiff(
+  prev: Record<string, unknown>,
+  next: Record<string, unknown>
+): boolean {
+  const prevKeys = Object.keys(prev);
+  const nextKeys = Object.keys(next);
+  if (prevKeys.length !== nextKeys.length) return false;
+  let hasVolDiff = false;
+  for (let i = 0; i < nextKeys.length; i++) {
+    const k = nextKeys[i];
+    if (!Object.prototype.hasOwnProperty.call(prev, k)) return false;
+    if (!Object.is(prev[k], next[k])) {
+      if (k === 'volume' || k === 'deviceVolumes') {
+        hasVolDiff = true;
+      } else {
+        return false;
+      }
+    }
+  }
+  return hasVolDiff;
+}
+
+function createOptimizedPersistStorage<S extends Record<string, any>>(): PersistStorage<S> {
+  let lastPersistedName: string | null = null;
+  let lastPersistedState: Record<string, unknown> | null = null;
+  let lastPersistedVersion: number | undefined = undefined;
+  let pendingWrite: { name: string; value: StorageValue<S> } | null = null;
+  let pendingWriteTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const commitWrite = (name: string, value: StorageValue<S>) => {
+    try {
+      const serialized = JSON.stringify(value);
+      safeLocalStorage.setItem(name, serialized);
+      lastPersistedName = name;
+      lastPersistedState = (value?.state as Record<string, unknown>) ?? null;
+      lastPersistedVersion = value?.version;
+    } catch (e) {
+      console.warn(`[usePlayerStore] Failed to serialize '${name}' for localStorage:`, e);
+    }
+  };
+
+  const flushPendingWrite = () => {
+    if (pendingWriteTimer !== null) {
+      clearTimeout(pendingWriteTimer);
+      pendingWriteTimer = null;
+    }
+    if (pendingWrite) {
+      const toWrite = pendingWrite;
+      pendingWrite = null;
+      commitWrite(toWrite.name, toWrite.value);
+    }
+  };
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('beforeunload', flushPendingWrite);
+  }
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        flushPendingWrite();
+      }
+    });
+  }
+
+  return {
+    getItem: (name: string): StorageValue<S> | null => {
+      const raw = safeLocalStorage.getItem(name);
+      if (!raw) return null;
+      try {
+        const parsed = JSON.parse(raw) as StorageValue<S>;
+        if (parsed && parsed.state) {
+          lastPersistedName = name;
+          lastPersistedState = parsed.state as Record<string, unknown>;
+          lastPersistedVersion = parsed.version;
+        }
+        return parsed;
+      } catch {
+        return null;
+      }
+    },
+    setItem: (name: string, value: StorageValue<S>): void => {
+      const nextState = (value?.state as Record<string, unknown>) ?? null;
+      if (!nextState) {
+        commitWrite(name, value);
+        return;
+      }
+
+      if (
+        pendingWrite &&
+        pendingWrite.name === name &&
+        pendingWrite.value.version === value.version &&
+        arePersistedStatesEqual(pendingWrite.value.state as Record<string, unknown>, nextState)
+      ) {
+        return;
+      }
+
+      if (
+        !pendingWrite &&
+        lastPersistedName === name &&
+        lastPersistedState !== null &&
+        lastPersistedVersion === value.version &&
+        arePersistedStatesEqual(lastPersistedState, nextState)
+      ) {
+        return;
+      }
+
+      if (
+        lastPersistedName === name &&
+        lastPersistedState !== null &&
+        lastPersistedVersion === value.version &&
+        isVolumeOnlyDiff(lastPersistedState, nextState)
+      ) {
+        pendingWrite = { name, value };
+        if (pendingWriteTimer !== null) {
+          clearTimeout(pendingWriteTimer);
+        }
+        pendingWriteTimer = setTimeout(flushPendingWrite, 250);
+        return;
+      }
+
+      if (pendingWriteTimer !== null) {
+        clearTimeout(pendingWriteTimer);
+        pendingWriteTimer = null;
+      }
+      pendingWrite = null;
+      commitWrite(name, value);
+    },
+    removeItem: (name: string): void => {
+      if (pendingWriteTimer !== null) {
+        clearTimeout(pendingWriteTimer);
+        pendingWriteTimer = null;
+      }
+      pendingWrite = null;
+      if (lastPersistedName === name) {
+        lastPersistedName = null;
+        lastPersistedState = null;
+        lastPersistedVersion = undefined;
+      }
+      safeLocalStorage.removeItem(name);
+    },
+  };
+}
+
+const optimizedPersistStorage = createOptimizedPersistStorage<Partial<PlayerState>>();
+
+function resolvePlaylistTracks(
+  playlistId: string,
+  tracks: Track[],
+  playlists: Playlist[],
+  likedTrackIds: string[]
+): Track[] {
+  if (playlistId === '__liked__' || playlistId === 'liked') {
+    const likedSet = new Set(likedTrackIds);
+    return tracks.filter((t) => likedSet.has(t.id));
+  }
+  const pl = playlists.find((p) => p.id === playlistId);
+  if (!pl) return [];
+  const trackMap = new Map<string, Track>();
+  for (const t of tracks) trackMap.set(t.id, t);
+  return pl.trackIds
+    .map((tid) => trackMap.get(tid))
+    .filter((t): t is Track => Boolean(t));
+}
+
 export const usePlayerStore = create<PlayerState>()(
   persist(
     (set, get) => ({
@@ -718,17 +902,14 @@ export const usePlayerStore = create<PlayerState>()(
       crossfadeDuration: 0,
       setCrossfadeDuration: (dur) => {
         set({ crossfadeDuration: Math.max(0, Math.min(12, dur)) });
-        get().syncNextTrackToBackend();
       },
       isGaplessEnabled: true,
       toggleGaplessEnabled: () => {
         set((state) => ({ isGaplessEnabled: !state.isGaplessEnabled }));
-        get().syncNextTrackToBackend();
       },
       alwaysGaplessForLinkedSongs: true,
       toggleAlwaysGaplessForLinkedSongs: () => {
         set((state) => ({ alwaysGaplessForLinkedSongs: !state.alwaysGaplessForLinkedSongs }));
-        get().syncNextTrackToBackend();
       },
       alwaysGaplessSongIds: [],
       toggleSongAlwaysGapless: (songId: string) => {
@@ -740,7 +921,6 @@ export const usePlayerStore = create<PlayerState>()(
               : [...state.alwaysGaplessSongIds, songId],
           };
         });
-        get().syncNextTrackToBackend();
       },
       isSongAlwaysGapless: (songId: string) => {
         return (get().alwaysGaplessSongIds || []).includes(songId);
@@ -825,7 +1005,6 @@ export const usePlayerStore = create<PlayerState>()(
             currentTime: 0,
             isPlaying: true,
           });
-          get().syncNextTrackToBackend();
           return;
         }
 
@@ -845,9 +1024,9 @@ export const usePlayerStore = create<PlayerState>()(
             currentTime: 0,
             isPlaying: true,
           });
-          get().syncNextTrackToBackend();
         } else if (repeatMode === 'all' && queue.length > 0) {
           const nextTrack = queue[0];
+          const sameIndexAndTrack = currentIndex === 0 && get().currentTrack === nextTrack;
           set({
             currentIndex: 0,
             currentTrack: nextTrack,
@@ -855,7 +1034,9 @@ export const usePlayerStore = create<PlayerState>()(
             currentTime: 0,
             isPlaying: true,
           });
-          get().syncNextTrackToBackend();
+          if (sameIndexAndTrack) {
+            get().syncNextTrackToBackend();
+          }
         } else {
           set({ isPlaying: false, currentTime: 0 });
         }
@@ -1036,9 +1217,20 @@ export const usePlayerStore = create<PlayerState>()(
       },
 
       unlinkChain: (trackId) => {
-        const { tracks, linkedTracks, unlinkTrack } = get();
-        const currentChain = getLinkedChainTracks(trackId, linkedTracks, tracks);
-        currentChain.forEach((t) => unlinkTrack(t.id));
+        set((state) => {
+          const currentChain = getLinkedChainTracks(trackId, state.linkedTracks, state.tracks);
+          if (currentChain.length === 0) return state;
+          const chainIds = new Set(currentChain.map((t) => t.id));
+          const newLinks: Record<string, string[]> = {};
+          for (const [src, targets] of Object.entries(state.linkedTracks)) {
+            if (chainIds.has(src)) continue;
+            const remaining = targets.filter((id) => !chainIds.has(id));
+            if (remaining.length > 0) {
+              newLinks[src] = remaining;
+            }
+          }
+          return { linkedTracks: newLinks };
+        });
       },
 
       playLinkedSuite: (trackId) => {
@@ -1379,7 +1571,9 @@ export const usePlayerStore = create<PlayerState>()(
         set((state) => {
           const enrich = (t: Track) =>
             t.path === path ? { ...t, replay_gain_db: gain_db, replay_gain_peak: peak } : t;
-          const updatedTracks = state.tracks.map(enrich);
+          const updatedTracks = state.tracks.some((t) => t.path === path)
+            ? state.tracks.map(enrich)
+            : state.tracks;
           const updatedCurrent =
             state.currentTrack?.path === path
               ? { ...state.currentTrack, replay_gain_db: gain_db, replay_gain_peak: peak }
@@ -1388,8 +1582,12 @@ export const usePlayerStore = create<PlayerState>()(
             state.infoModalTrack?.path === path
               ? { ...state.infoModalTrack, replay_gain_db: gain_db, replay_gain_peak: peak }
               : state.infoModalTrack;
-          const updatedQueue = state.queue.map(enrich);
-          const updatedUserQueue = state.userQueue.map(enrich);
+          const updatedQueue = state.queue.some((t) => t.path === path)
+            ? state.queue.map(enrich)
+            : state.queue;
+          const updatedUserQueue = state.userQueue.some((t) => t.path === path)
+            ? state.userQueue.map(enrich)
+            : state.userQueue;
 
           if (state.currentTrack?.path === path && state.isPlaying && window.__TAURI_INTERNALS__) {
             const gain = getEffectiveReplayGain(updatedCurrent, state.replayGainMode, updatedTracks);
@@ -1437,7 +1635,8 @@ export const usePlayerStore = create<PlayerState>()(
         const allTracks = get().tracks;
         let targetTracks: Track[];
         if (targetPaths && targetPaths.length > 0) {
-          targetTracks = allTracks.filter((t) => targetPaths.includes(t.path));
+          const targetPathSet = new Set(targetPaths);
+          targetTracks = allTracks.filter((t) => targetPathSet.has(t.path));
         } else if (untaggedOnly) {
           targetTracks = allTracks.filter((t) => {
             if (t.replay_gain_db == null) return true;
@@ -1565,7 +1764,7 @@ export const usePlayerStore = create<PlayerState>()(
           let savedOriginal = clusteredQueue;
 
           if (shuffleEnabled) {
-            const clusters = groupLinkedTracks(clusteredQueue, linkedTracks);
+            const clusters = groupLinkedTracks(clusteredQueue, linkedTracks, true);
             newQueue = shuffleLinkedClusters(clusters, track.id);
             finalIndex = newQueue.findIndex((t) => t.id === track.id);
             if (finalIndex === -1) finalIndex = 0;
@@ -1606,7 +1805,6 @@ export const usePlayerStore = create<PlayerState>()(
               replayGainDb: getEffectiveReplayGain(track, get().replayGainMode, get().tracks),
               crossfadeSecs: crossfade,
             });
-            get().syncNextTrackToBackend();
           }
         } catch (e) {
           console.warn('Rust play_audio error:', e);
@@ -1641,7 +1839,6 @@ export const usePlayerStore = create<PlayerState>()(
                 replayGainDb: getEffectiveReplayGain(track, get().replayGainMode, get().tracks),
                 crossfadeSecs: crossfade,
               });
-              get().syncNextTrackToBackend();
             }
           } catch (e) {
             console.warn('Rust play_audio call pending:', e);
@@ -1840,7 +2037,6 @@ export const usePlayerStore = create<PlayerState>()(
               replayGainDb: getEffectiveReplayGain(nextUserTrack, get().replayGainMode, get().tracks),
               crossfadeSecs: crossfade,
             });
-            get().syncNextTrackToBackend();
           } catch (e) {
             console.warn('Rust play_audio error:', e);
           }
@@ -1913,6 +2109,16 @@ export const usePlayerStore = create<PlayerState>()(
 
       reorderUserQueue: (fromIndex, toIndex) => {
         set((state) => {
+          const len = state.userQueue.length;
+          if (
+            fromIndex < 0 ||
+            fromIndex >= len ||
+            toIndex < 0 ||
+            toIndex >= len ||
+            fromIndex === toIndex
+          ) {
+            return state;
+          }
           const newUserQueue = [...state.userQueue];
           const [moved] = newUserQueue.splice(fromIndex, 1);
           newUserQueue.splice(toIndex, 0, moved);
@@ -2172,7 +2378,14 @@ export const usePlayerStore = create<PlayerState>()(
         set((state) => {
           const playlist = state.playlists.find((p) => p.id === playlistId);
           if (!playlist) return state;
-          const toAdd = trackIds.filter((tid) => !playlist.trackIds.includes(tid));
+          const existingSet = new Set(playlist.trackIds);
+          const toAdd: string[] = [];
+          for (const tid of trackIds) {
+            if (!existingSet.has(tid)) {
+              existingSet.add(tid);
+              toAdd.push(tid);
+            }
+          }
           if (toAdd.length === 0) return state;
 
           const updatedPlaylists = state.playlists.map((p) =>
@@ -2180,8 +2393,12 @@ export const usePlayerStore = create<PlayerState>()(
           );
 
           if (state.activePlaylistId === playlistId) {
+            const trackMap = new Map<string, Track>();
+            for (const t of state.tracks) {
+              trackMap.set(t.id, t);
+            }
             const addedTracks = toAdd
-              .map((tid) => state.tracks.find((t) => t.id === tid))
+              .map((tid) => trackMap.get(tid))
               .filter((t): t is Track => Boolean(t));
 
             if (addedTracks.length > 0) {
@@ -2419,9 +2636,23 @@ export const usePlayerStore = create<PlayerState>()(
           if (state.activePlaylistId === playlistId) {
             const newOriginalQueue = state.originalQueue.filter((t) => !removeSet.has(t.id));
             const newQueue = state.queue.filter((t) => !removeSet.has(t.id));
-            const newCurrentIndex = state.currentTrack && removeSet.has(state.currentTrack.id)
-              ? Math.min(state.currentIndex, Math.max(0, newQueue.length - 1))
-              : state.currentIndex;
+
+            let newCurrentIndex = state.currentIndex;
+            if (state.currentIndex >= 0 && state.currentIndex < state.queue.length) {
+              let removedBefore = 0;
+              for (let i = 0; i < state.currentIndex; i++) {
+                if (removeSet.has(state.queue[i].id)) {
+                  removedBefore++;
+                }
+              }
+              newCurrentIndex = Math.max(0, state.currentIndex - removedBefore);
+              const currentWasRemoved = state.currentTrack
+                ? removeSet.has(state.currentTrack.id)
+                : removeSet.has(state.queue[state.currentIndex].id);
+              if (currentWasRemoved) {
+                newCurrentIndex = Math.min(newCurrentIndex, Math.max(0, newQueue.length - 1));
+              }
+            }
 
             return {
               playlists: updatedPlaylists,
@@ -2436,17 +2667,7 @@ export const usePlayerStore = create<PlayerState>()(
 
       playPlaylistNext: (playlistId) => {
         const { tracks, playlists, likedTrackIds, currentTrack, playTrack } = get();
-        let targetTracks: Track[] = [];
-        if (playlistId === '__liked__' || playlistId === 'liked') {
-          targetTracks = tracks.filter((t) => likedTrackIds.includes(t.id));
-        } else {
-          const pl = playlists.find((p) => p.id === playlistId);
-          if (pl) {
-            targetTracks = pl.trackIds
-              .map((tid) => tracks.find((t) => t.id === tid))
-              .filter((t): t is Track => Boolean(t));
-          }
-        }
+        const targetTracks = resolvePlaylistTracks(playlistId, tracks, playlists, likedTrackIds);
         if (targetTracks.length === 0) return;
 
         if (!currentTrack) {
@@ -2473,17 +2694,7 @@ export const usePlayerStore = create<PlayerState>()(
 
       addPlaylistToQueue: (playlistId) => {
         const { tracks, playlists, likedTrackIds, currentTrack, playTrack } = get();
-        let targetTracks: Track[] = [];
-        if (playlistId === '__liked__' || playlistId === 'liked') {
-          targetTracks = tracks.filter((t) => likedTrackIds.includes(t.id));
-        } else {
-          const pl = playlists.find((p) => p.id === playlistId);
-          if (pl) {
-            targetTracks = pl.trackIds
-              .map((tid) => tracks.find((t) => t.id === tid))
-              .filter((t): t is Track => Boolean(t));
-          }
-        }
+        const targetTracks = resolvePlaylistTracks(playlistId, tracks, playlists, likedTrackIds);
         if (targetTracks.length === 0) return;
 
         if (!currentTrack) {
@@ -2643,7 +2854,7 @@ export const usePlayerStore = create<PlayerState>()(
     }),
     {
       name: 'prism-music-player-store',
-      storage: createJSONStorage(() => safeLocalStorage),
+      storage: optimizedPersistStorage,
       partialize: (state) => ({
         likedTrackIds: state.likedTrackIds,
         volume: state.volume,

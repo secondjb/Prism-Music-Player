@@ -55,6 +55,14 @@ export async function broadcastP2pFrame(frame: any): Promise<void> {
  */
 export async function broadcastStateSync(forceImmediate = false): Promise<void> {
   if (!window.__TAURI_INTERNALS__) return;
+  const state = usePlayerStore.getState();
+  if (state.p2pConnectedClients <= 0) {
+    if (pendingBroadcastTimeout) {
+      clearTimeout(pendingBroadcastTimeout);
+      pendingBroadcastTimeout = null;
+    }
+    return;
+  }
 
   const now = performance.now();
   if (!forceImmediate && now - lastBroadcastTime < 200) {
@@ -72,8 +80,6 @@ export async function broadcastStateSync(forceImmediate = false): Promise<void> 
     clearTimeout(pendingBroadcastTimeout);
     pendingBroadcastTimeout = null;
   }
-
-  const state = usePlayerStore.getState();
   const userQueueDtos: AndroidTrackDto[] = state.userQueue
     .slice(0, 50)
     .map(trackToSyncDto)
@@ -114,6 +120,7 @@ export async function broadcastStateSync(forceImmediate = false): Promise<void> 
 export async function broadcastPlaylistsSync(): Promise<void> {
   if (!window.__TAURI_INTERNALS__) return;
   const state = usePlayerStore.getState();
+  if (state.p2pConnectedClients <= 0) return;
   if (!state.tracks || state.tracks.length === 0) {
     // Local library not loaded yet; avoid sending empty tracks to peers
     return;

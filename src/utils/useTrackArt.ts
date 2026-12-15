@@ -15,6 +15,8 @@ const fullArtCache = new Map<string, string>();
 const thumbnailCache = new Map<string, string>();
 const thumbPromiseCache = new Map<string, Promise<string>>();
 const pendingRequests = new Map<string, Promise<string | null>>();
+const blobUrlRefCounts = new Map<string, number>();
+const pendingRevokeBlobUrls = new Set<string>();
 
 function revokeIfBlobUrl(url: string | undefined) {
   if (url && url.startsWith('blob:') && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
@@ -22,6 +24,46 @@ function revokeIfBlobUrl(url: string | undefined) {
       URL.revokeObjectURL(url);
     } catch {}
   }
+}
+
+function retainBlobUrl(url: string | null | undefined) {
+  if (url && url.startsWith('blob:')) {
+    blobUrlRefCounts.set(url, (blobUrlRefCounts.get(url) || 0) + 1);
+    pendingRevokeBlobUrls.delete(url);
+  }
+}
+
+function releaseBlobUrl(url: string | null | undefined) {
+  if (!url || !url.startsWith('blob:')) return;
+  const count = blobUrlRefCounts.get(url) || 0;
+  if (count <= 1) {
+    blobUrlRefCounts.delete(url);
+    if (pendingRevokeBlobUrls.has(url)) {
+      pendingRevokeBlobUrls.delete(url);
+      revokeIfBlobUrl(url);
+    }
+  } else {
+    blobUrlRefCounts.set(url, count - 1);
+  }
+}
+
+function scheduleOrRevokeBlobUrl(url: string | undefined) {
+  if (!url || !url.startsWith('blob:')) return;
+  if ((blobUrlRefCounts.get(url) || 0) > 0) {
+    pendingRevokeBlobUrls.add(url);
+  } else {
+    pendingRevokeBlobUrls.delete(url);
+    revokeIfBlobUrl(url);
+  }
+}
+
+function getFullArt(path: string): string | undefined {
+  const existing = fullArtCache.get(path);
+  if (existing) {
+    fullArtCache.delete(path);
+    fullArtCache.set(path, existing);
+  }
+  return existing;
 }
 
 function dataUrlToBlobUrl(dataUrl: string): string {
@@ -51,16 +93,14 @@ function dataUrlToBlobUrl(dataUrl: string): string {
 }
 
 function setFullArt(path: string, art: string): string {
-  const existing = fullArtCache.get(path);
+  const existing = getFullArt(path);
   if (existing) {
-    fullArtCache.delete(path);
-    fullArtCache.set(path, existing);
     return existing;
   }
   if (fullArtCache.size >= MAX_FULL_ART_CACHE) {
     const oldestKey = fullArtCache.keys().next().value;
     if (oldestKey) {
-      revokeIfBlobUrl(fullArtCache.get(oldestKey));
+      scheduleOrRevokeBlobUrl(fullArtCache.get(oldestKey));
       fullArtCache.delete(oldestKey);
     }
   }
@@ -119,7 +159,7 @@ function setThumbnail(key: string, thumb: string) {
 
 export function invalidateTrackArtCache(path?: string) {
   if (path) {
-    revokeIfBlobUrl(fullArtCache.get(path));
+    scheduleOrRevokeBlobUrl(fullArtCache.get(path));
     fullArtCache.delete(path);
     pendingRequests.delete(path);
     for (const k of Array.from(thumbnailCache.keys())) {
@@ -129,7 +169,7 @@ export function invalidateTrackArtCache(path?: string) {
     }
   } else {
     for (const url of fullArtCache.values()) {
-      revokeIfBlobUrl(url);
+      scheduleOrRevokeBlobUrl(url);
     }
     fullArtCache.clear();
     thumbnailCache.clear();
@@ -208,13 +248,21 @@ export function useTrackArt(
     if (isThumbnail) {
       if (thumbnailCache.has(thumbKey)) return thumbnailCache.get(thumbKey)!;
     } else {
-      if (track.embedded_art_base64) return track.embedded_art_base64;
-      if (fullArtCache.has(track.path)) return fullArtCache.get(track.path)!;
+      const cached = getFullArt(track.path);
+      if (cached) return cached;
     }
     return null;
   };
 
   const [art, setArt] = useState<string | null>(getInitial);
+
+  useEffect(() => {
+    if (!art || !art.startsWith('blob:')) return;
+    retainBlobUrl(art);
+    return () => {
+      releaseBlobUrl(art);
+    };
+  }, [art]);
 
   useEffect(() => {
     if (!track) {
@@ -228,13 +276,14 @@ export function useTrackArt(
     }
 
     if (!isThumbnail) {
+      const cached = getFullArt(track.path);
+      if (cached) {
+        setArt(cached);
+        return;
+      }
       if (track.embedded_art_base64) {
         const stored = setFullArt(track.path, track.embedded_art_base64);
         setArt(stored);
-        return;
-      }
-      if (fullArtCache.has(track.path)) {
-        setArt(fullArtCache.get(track.path)!);
         return;
       }
     }

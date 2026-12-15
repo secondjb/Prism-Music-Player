@@ -5,10 +5,11 @@ import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 import { Volume2, VolumeX } from 'lucide-react';
 import { AudioSlider } from '../AudioSlider';
+import { usePlayerStore } from '../../store/usePlayerStore';
 
 export interface PlayerVolumeControlProps {
-  volume: number;
-  setVolume: (vol: number) => void;
+  volume?: number;
+  setVolume?: (vol: number) => void;
   width?: number | string | object;
   showNumericInput?: boolean;
   showAlways?: boolean;
@@ -16,21 +17,32 @@ export interface PlayerVolumeControlProps {
 }
 
 export const PlayerVolumeControl: React.FC<PlayerVolumeControlProps> = ({
-  volume,
-  setVolume,
+  volume: volumeProp,
+  setVolume: setVolumeProp,
   width,
   showNumericInput = true,
   showAlways = false,
   size = 'md',
 }) => {
+  const storeVolume = usePlayerStore((s) => (volumeProp !== undefined ? volumeProp : s.volume));
+  const storeSetVolume = usePlayerStore((s) => s.setVolume);
+  const volume = volumeProp !== undefined ? volumeProp : storeVolume;
+  const setVolume = setVolumeProp ?? storeSetVolume;
+
   const [isMuted, setIsMuted] = useState(false);
   const [prevVol, setPrevVol] = useState(volume);
   const [isEditingVol, setIsEditingVol] = useState(false);
   const [volInputText, setVolInputText] = useState(Math.round(volume * 100).toString());
 
   const volContainerRef = useRef<HTMLDivElement>(null);
+  const isMutedRef = useRef(isMuted);
+  isMutedRef.current = isMuted;
+  const volumePropRef = useRef(volumeProp);
+  volumePropRef.current = volumeProp;
+  const setVolumeRef = useRef(setVolume);
+  setVolumeRef.current = setVolume;
 
-  // Wheel listener for smooth volume adjustment
+  // Wheel listener for smooth volume adjustment (attaches once)
   useEffect(() => {
     const el = volContainerRef.current;
     if (!el) return;
@@ -38,16 +50,20 @@ export const PlayerVolumeControl: React.FC<PlayerVolumeControlProps> = ({
     const handleWheel = (e: WheelEvent) => {
       e.preventDefault();
       const step = 0.02;
-      const current = isMuted ? 0 : volume;
+      const latestVolume =
+        volumePropRef.current !== undefined
+          ? volumePropRef.current
+          : usePlayerStore.getState().volume;
+      const current = isMutedRef.current ? 0 : latestVolume;
       const delta = e.deltaY < 0 ? step : -step;
       const next = Math.min(1, Math.max(0, current + delta));
-      if (isMuted && next > 0) setIsMuted(false);
-      setVolume(next);
+      if (isMutedRef.current && next > 0) setIsMuted(false);
+      setVolumeRef.current(next);
     };
 
     el.addEventListener('wheel', handleWheel, { passive: false });
     return () => el.removeEventListener('wheel', handleWheel);
-  }, [volume, isMuted, setVolume]);
+  }, []);
 
   const handleMuteToggle = () => {
     if (isMuted) {

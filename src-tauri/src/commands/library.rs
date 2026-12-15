@@ -7,13 +7,22 @@ use std::env;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
+fn save_scanned_tracks_with_fingerprints(app_data_dir: &std::path::Path, tracks: &[TrackMetadata]) {
+    use rayon::prelude::*;
+    let fps: std::collections::HashMap<String, (Option<i64>, Option<i64>)> = tracks
+        .par_iter()
+        .map(|t| (t.path.clone(), metadata::file_fingerprint(std::path::Path::new(&t.path))))
+        .collect();
+    let _ = prism_core::library_db::save_all_tracks_with_fingerprints(app_data_dir, tracks, &fps);
+}
+
 #[tauri::command]
 pub async fn scan_directory(app_handle: AppHandle, dir_path: String) -> Result<Vec<TrackMetadata>, String> {
     let app_data_dir = app_handle.path().app_data_dir().ok();
     tokio::task::spawn_blocking(move || {
         let tracks = scan_directory_for_tracks(&dir_path);
         if let Some(dir) = app_data_dir {
-            let _ = save_library_to_disk(&dir, &tracks);
+            save_scanned_tracks_with_fingerprints(&dir, &tracks);
         }
         Ok(tracks)
     })
@@ -31,7 +40,7 @@ pub async fn scan_libraries(
     tokio::task::spawn_blocking(move || {
         let tracks = scan_configured_directories(&included_dirs, &excluded_dirs);
         if let Some(dir) = app_data_dir {
-            let _ = save_library_to_disk(&dir, &tracks);
+            save_scanned_tracks_with_fingerprints(&dir, &tracks);
         }
         Ok(tracks)
     })

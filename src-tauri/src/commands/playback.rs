@@ -18,7 +18,12 @@ pub fn play_audio(
     audio_engine.play(path, gain, start_position_secs, crossfade_secs, paused)?;
     if let Ok(mut guard) = controls_state.0.try_lock() {
         if let Some(controls) = guard.as_mut() {
-            let _ = controls.set_playback(MediaPlayback::Playing { progress: None });
+            let playback = if paused {
+                MediaPlayback::Paused { progress: None }
+            } else {
+                MediaPlayback::Playing { progress: None }
+            };
+            let _ = controls.set_playback(playback);
         }
     }
     Ok(())

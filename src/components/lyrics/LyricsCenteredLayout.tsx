@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import {
   Mic2,
@@ -41,7 +41,7 @@ export interface LyricsCenteredLayoutProps {
   repeatMode: RepeatMode;
   volRefCallback: (node: HTMLDivElement | null) => void;
   setVolume: (vol: number) => void;
-  volume: number;
+  volume?: number;
   containerRef: React.RefObject<HTMLDivElement | null>;
   isScrollbarVisible: boolean;
   isUserScrolled: boolean;
@@ -71,6 +71,29 @@ export interface LyricsCenteredLayoutProps {
   isCompact: boolean;
   onOpenSearch?: () => void;
 }
+
+const LyricsCenteredVolume: React.FC<{
+  volRefCallback: (node: HTMLDivElement | null) => void;
+  setVolume: (vol: number) => void;
+  volume?: number;
+  width: number | object;
+  showNumericInput?: boolean;
+  className?: string;
+}> = React.memo(({ volRefCallback, setVolume, volume: propVolume, width, showNumericInput = true, className }) => {
+  const storeVolume = usePlayerStore((s) => s.volume);
+  const volume = propVolume !== undefined ? propVolume : storeVolume;
+  return (
+    <div ref={volRefCallback} className={className}>
+      <PlayerVolumeControl
+        volume={volume}
+        setVolume={setVolume}
+        width={width}
+        showAlways
+        showNumericInput={showNumericInput}
+      />
+    </div>
+  );
+});
 
 export const LyricsCenteredLayout: React.FC<LyricsCenteredLayoutProps> = ({
   currentTrack,
@@ -137,24 +160,6 @@ export const LyricsCenteredLayout: React.FC<LyricsCenteredLayoutProps> = ({
       invoke('open_lyrics_popout').catch(() => {});
     }
   };
-
-  useEffect(() => {
-    if (!trackArt) {
-      setArtAspectRatio(null);
-      return;
-    }
-    const img = new Image();
-    img.src = trackArt;
-    if (img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
-      setArtAspectRatio(img.naturalWidth / img.naturalHeight);
-    } else {
-      img.onload = () => {
-        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-          setArtAspectRatio(img.naturalWidth / img.naturalHeight);
-        }
-      };
-    }
-  }, [trackArt]);
 
   return (
     <>
@@ -299,7 +304,7 @@ export const LyricsCenteredLayout: React.FC<LyricsCenteredLayoutProps> = ({
           <div
             onClick={() => setArtExpanded(!artExpanded)}
             style={{
-              aspectRatio: artAspectRatio ? `${artAspectRatio}` : '1 / 1',
+              aspectRatio: trackArt && artAspectRatio ? `${artAspectRatio}` : '1 / 1',
             }}
             className={`relative rounded-2xl overflow-hidden shrink-0 group cursor-pointer transition-all duration-300 bg-transparent ${
               artExpanded
@@ -437,15 +442,14 @@ export const LyricsCenteredLayout: React.FC<LyricsCenteredLayoutProps> = ({
 
         {/* Integrated Volume control when space is compact */}
         {isCompact && (
-          <div ref={volRefCallback} className="flex items-center pl-2 border-l border-white/10 shrink-0">
-            <PlayerVolumeControl
-              volume={volume}
-              setVolume={setVolume}
-              width={130}
-              showAlways
-              showNumericInput={false}
-            />
-          </div>
+          <LyricsCenteredVolume
+            volRefCallback={volRefCallback}
+            setVolume={setVolume}
+            volume={volume}
+            width={130}
+            showNumericInput={false}
+            className="flex items-center pl-2 border-l border-white/10 shrink-0"
+          />
         )}
 
         {/* Pop-Out & Exit Lyrics Buttons (Mobile/Compact Only) */}
@@ -482,14 +486,12 @@ export const LyricsCenteredLayout: React.FC<LyricsCenteredLayoutProps> = ({
             controlsVisible ? 'pointer-events-auto' : 'pointer-events-none'
           }`}
         >
-          <div ref={volRefCallback}>
-            <PlayerVolumeControl
-              volume={volume}
-              setVolume={setVolume}
-              width={{ xs: 120, sm: 140, md: 160 }}
-              showAlways
-            />
-          </div>
+          <LyricsCenteredVolume
+            volRefCallback={volRefCallback}
+            setVolume={setVolume}
+            volume={volume}
+            width={{ xs: 120, sm: 140, md: 160 }}
+          />
           {/* Pop Out Lyrics Button directly next to exit lyrics button */}
           <button
             onClick={handlePopout}

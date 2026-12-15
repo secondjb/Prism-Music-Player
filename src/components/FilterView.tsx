@@ -43,7 +43,7 @@ const FilterTrackRow: React.FC<{
   onShowInfo: () => void;
   formatDuration: (secs: number) => string;
 }> = ({ track, isPlayingCurrent, isLiked, onPlay, onToggleLike, onShowInfo, formatDuration }) => {
-  const trackArt = useTrackArt(track);
+  const trackArt = useTrackArt(track, { thumbnail: true, maxSize: 96 });
 
   return (
     <div

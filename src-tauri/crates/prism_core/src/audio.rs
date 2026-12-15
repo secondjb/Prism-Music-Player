@@ -44,7 +44,6 @@ pub struct AudioPlayerState {
     pub is_playing: Arc<AtomicBool>,
     pub volume: Arc<Mutex<f32>>,
     pub replay_gain_db: Arc<Mutex<f32>>,
-    pub seek_target_ms: Arc<AtomicU64>,
     pub current_position_ms: Arc<AtomicU64>,
     pub current_duration_ms: Arc<AtomicU64>,
     pub selected_device_name: Arc<Mutex<Option<String>>>,
@@ -62,7 +61,6 @@ impl AudioPlayerState {
             is_playing: Arc::new(AtomicBool::new(false)),
             volume: Arc::new(Mutex::new(0.8)),
             replay_gain_db: Arc::new(Mutex::new(0.0)),
-            seek_target_ms: Arc::new(AtomicU64::new(u64::MAX)),
             current_position_ms: Arc::new(AtomicU64::new(0)),
             current_duration_ms: Arc::new(AtomicU64::new(0)),
             selected_device_name: Arc::new(Mutex::new(None)),
@@ -128,6 +126,7 @@ pub struct TrackDecoder {
     delay_frames_remaining: usize,
     valid_frames_remaining: Option<u64>,
     frames_emitted: u64,
+    time_base: Option<symphonia::core::units::TimeBase>,
     pub eof: bool,
 }
 
@@ -162,7 +161,8 @@ impl TrackDecoder {
 
         let track_id = track.id;
         let input_sample_rate = track.codec_params.sample_rate.unwrap_or(44100);
-        let input_channels = track.codec_params.channels.map(|c| c.count()).unwrap_or(2);
+        let input_channels = track.codec_params.channels.map(|c| c.count().max(1)).unwrap_or(2);
+        let time_base = track.codec_params.time_base;
         let delay_frames = track.codec_params.delay.unwrap_or(0) as usize;
         let padding_frames = track.codec_params.padding.unwrap_or(0) as u64;
         let total_frames = track.codec_params.n_frames;
@@ -202,8 +202,13 @@ impl TrackDecoder {
                 )
             });
             decoder.reset();
-            if seek_res.is_ok() {
-                initial_frames_emitted = (clamped_secs * input_sample_rate as f64) as u64;
+            if let Ok(seeked) = seek_res {
+                initial_frames_emitted = if let Some(tb) = time_base {
+                    let t = tb.calc_time(seeked.actual_ts);
+                    ((t.seconds as f64 + t.frac) * input_sample_rate as f64) as u64
+                } else {
+                    (clamped_secs * input_sample_rate as f64) as u64
+                };
                 actual_delay_frames = 0;
             }
         }
@@ -238,6 +243,7 @@ impl TrackDecoder {
             delay_frames_remaining: actual_delay_frames,
             valid_frames_remaining,
             frames_emitted: initial_frames_emitted,
+            time_base,
             eof: false,
         })
     }
@@ -288,6 +294,16 @@ impl TrackDecoder {
         for b in &mut self.resampler_in_buffer {
             b.clear();
         }
+        if self.resampler.is_some() {
+            if let Ok(r) = Self::build_resampler(
+                self.input_sample_rate,
+                self.target_sample_rate,
+                self.resampler_chunk_size,
+                self.target_channels,
+            ) {
+                self.resampler = Some(r);
+            }
+        }
         self.delay_frames_remaining = 0;
 
         let clamped_secs = if self.total_duration_secs > 0.5 {
@@ -315,8 +331,13 @@ impl TrackDecoder {
         self.decoder.reset();
 
         match seek_res {
-            Ok(_) => {
-                self.frames_emitted = (clamped_secs * self.input_sample_rate as f64) as u64;
+            Ok(seeked) => {
+                self.frames_emitted = if let Some(tb) = self.time_base {
+                    let t = tb.calc_time(seeked.actual_ts);
+                    ((t.seconds as f64 + t.frac) * self.input_sample_rate as f64) as u64
+                } else {
+                    (clamped_secs * self.input_sample_rate as f64) as u64
+                };
                 self.eof = false;
             }
             Err(e) => {
@@ -375,13 +396,25 @@ impl TrackDecoder {
                 }
             }
 
+            const MAX_STACK_CH: usize = 8;
             while resampler_in_buffer[0].len() >= chunk_size {
-                let res_ok = {
+                let res_ok = if target_channels <= MAX_STACK_CH {
+                    let mut chunk_slices: [&[f32]; MAX_STACK_CH] = [&[]; MAX_STACK_CH];
+                    for (dst, ch) in chunk_slices[..target_channels]
+                        .iter_mut()
+                        .zip(resampler_in_buffer.iter())
+                    {
+                        *dst = &ch[..chunk_size];
+                    }
+                    res.process_into_buffer(&chunk_slices[..target_channels], resampler_out_buffer, None)
+                        .is_ok()
+                } else {
                     let chunk_slices: Vec<&[f32]> = resampler_in_buffer
                         .iter()
                         .map(|ch| &ch[..chunk_size])
                         .collect();
-                    res.process_into_buffer(&chunk_slices, resampler_out_buffer, None).is_ok()
+                    res.process_into_buffer(&chunk_slices, resampler_out_buffer, None)
+                        .is_ok()
                 };
                 for ch in resampler_in_buffer.iter_mut() {
                     ch.drain(..chunk_size);
@@ -464,15 +497,19 @@ impl TrackDecoder {
                 }
             };
 
-            if self.sample_buf.is_none() {
-                let spec = *decoded.spec();
-                let cap = decoded.capacity() as u64;
-                self.sample_buf = Some(symphonia::core::audio::SampleBuffer::<f32>::new(cap, spec));
+            let ch_count = decoded.spec().channels.count().max(1);
+            self.input_channels = ch_count;
+            let needed = decoded.frames() * ch_count;
+            if self.sample_buf.as_ref().map_or(true, |b| b.capacity() < needed) {
+                self.sample_buf = Some(symphonia::core::audio::SampleBuffer::<f32>::new(
+                    decoded.capacity().max(decoded.frames()) as u64,
+                    *decoded.spec(),
+                ));
             }
 
             self.sample_buf.as_mut().unwrap().copy_interleaved_ref(decoded);
             let raw_samples = self.sample_buf.as_ref().unwrap().samples();
-            let num_frames = raw_samples.len() / self.input_channels;
+            let num_frames = raw_samples.len() / ch_count;
 
             // 1. Gapless delay trimming
             let (start_frame, frames_after_delay) = if self.delay_frames_remaining > 0 {
@@ -518,8 +555,8 @@ impl TrackDecoder {
                 continue;
             }
 
-            let valid_start = start_frame * self.input_channels;
-            let valid_end = valid_start + frames_to_take * self.input_channels;
+            let valid_start = start_frame * ch_count;
+            let valid_end = valid_start + frames_to_take * ch_count;
             let slice = &self.sample_buf.as_ref().unwrap().samples()[valid_start..valid_end];
             Self::feed_frames_static(
                 &mut self.resampler,
@@ -527,11 +564,16 @@ impl TrackDecoder {
                 &mut self.resampler_in_buffer,
                 &mut self.resampler_out_buffer,
                 &mut self.ready_samples,
-                self.input_channels,
+                ch_count,
                 self.target_channels,
                 slice,
                 frames_to_take,
             );
+
+            if self.eof {
+                self.flush_resampler();
+                break;
+            }
         }
     }
 
@@ -554,7 +596,6 @@ pub struct GlobalAudioEngine {
     pub thread_handle: Arc<Mutex<Option<thread::JoinHandle<()>>>>,
     pub current_position_ms: Arc<AtomicU64>,
     pub current_duration_ms: Arc<AtomicU64>,
-    pub seek_target_ms: Arc<AtomicU64>,
     cmd_tx: crossbeam_channel::Sender<AudioCommand>,
     event_sink: Arc<Mutex<Arc<dyn CoreEventSink>>>,
 }
@@ -567,7 +608,6 @@ impl GlobalAudioEngine {
         let player_state = AudioPlayerState::new();
         let current_position_ms = Arc::clone(&player_state.current_position_ms);
         let current_duration_ms = Arc::clone(&player_state.current_duration_ms);
-        let seek_target_ms = Arc::clone(&player_state.seek_target_ms);
         let state_arc = Arc::new(Mutex::new(player_state));
 
         let (cmd_tx, cmd_rx) = crossbeam_channel::unbounded::<AudioCommand>();
@@ -587,7 +627,6 @@ impl GlobalAudioEngine {
             thread_handle: Arc::new(Mutex::new(Some(thread_handle))),
             current_position_ms,
             current_duration_ms,
-            seek_target_ms,
             cmd_tx,
             event_sink: event_sink_arc,
         }
@@ -644,7 +683,6 @@ impl GlobalAudioEngine {
     pub fn stop(&self) {
         self.current_position_ms.store(0, Ordering::Relaxed);
         self.current_duration_ms.store(0, Ordering::Relaxed);
-        self.seek_target_ms.store(0, Ordering::Release);
         let _ = self.cmd_tx.send(AudioCommand::Stop);
     }
 
@@ -652,7 +690,6 @@ impl GlobalAudioEngine {
     pub fn seek(&self, position_secs: f64) {
         let pos_ms = (position_secs.max(0.0) * 1000.0) as u64;
         self.current_position_ms.store(pos_ms, Ordering::Relaxed);
-        self.seek_target_ms.store(pos_ms, Ordering::Release);
         let _ = self.cmd_tx.send(AudioCommand::Seek { position_secs });
     }
 
@@ -843,10 +880,63 @@ impl GlobalAudioEngine {
     }
 }
 
+#[inline]
+fn db_to_linear(db: f32) -> f32 {
+    let clamped = if db.is_finite() {
+        db.clamp(-30.0, 24.0)
+    } else {
+        0.0
+    };
+    10.0f32.powf(clamped / 20.0)
+}
+
+#[inline]
+fn consume_ring_buffer<T: Copy, F: FnMut(f32) -> T>(
+    consumer: &mut rtrb::Consumer<f32>,
+    fc: &AtomicU64,
+    fa: &AtomicU64,
+    last_flush: &mut u64,
+    data: &mut [T],
+    silence: T,
+    mut convert: F,
+) {
+    let cur_flush = fc.load(Ordering::Relaxed);
+    if cur_flush != *last_flush {
+        *last_flush = cur_flush;
+        let avail = consumer.slots();
+        if avail > 0 {
+            if let Ok(chunk) = consumer.read_chunk(avail) {
+                chunk.commit_all();
+            }
+        }
+        fa.store(cur_flush, Ordering::Release);
+    }
+
+    let avail = consumer.slots().min(data.len());
+    if avail > 0 {
+        if let Ok(chunk) = consumer.read_chunk(avail) {
+            let (s1, s2) = chunk.as_slices();
+            let n1 = s1.len();
+            for (dst, &src) in data[..n1].iter_mut().zip(s1.iter()) {
+                *dst = convert(src);
+            }
+            for (dst, &src) in data[n1..avail].iter_mut().zip(s2.iter()) {
+                *dst = convert(src);
+            }
+            chunk.commit_all();
+        }
+    }
+    if avail < data.len() {
+        data[avail..].fill(silence);
+    }
+}
+
 fn create_cpal_stream(
     device_name_opt: Option<&str>,
     flush_counter: Arc<AtomicU64>,
+    flush_ack: Arc<AtomicU64>,
     device_changed: Arc<AtomicBool>,
+    cmd_tx: crossbeam_channel::Sender<AudioCommand>,
 ) -> Result<(cpal::Stream, rtrb::Producer<f32>, String, u32, usize, String), String> {
     let host = cpal::default_host();
     let device = match device_name_opt {
@@ -883,26 +973,23 @@ fn create_cpal_stream(
     let (producer, mut consumer) = rtrb::RingBuffer::<f32>::new(ring_buffer_capacity);
 
     let dc = Arc::clone(&device_changed);
+    let cmd_tx_err = cmd_tx;
     let err_fn = move |err| {
         eprintln!("CPAL Stream error: {}", err);
         dc.store(true, Ordering::SeqCst);
+        let _ = cmd_tx_err.try_send(AudioCommand::DeviceTopologyChanged);
     };
 
     let fc = Arc::clone(&flush_counter);
+    let fa = Arc::clone(&flush_ack);
     let mut last_flush = fc.load(Ordering::Relaxed);
+    fa.store(last_flush, Ordering::Release);
 
     let stream = match sample_format {
         SampleFormat::F32 => device.build_output_stream(
             &stream_config,
             move |data: &mut [f32], _| {
-                let cur_flush = fc.load(Ordering::Relaxed);
-                if cur_flush != last_flush {
-                    last_flush = cur_flush;
-                    while consumer.pop().is_ok() {}
-                }
-                for sample in data.iter_mut() {
-                    *sample = consumer.pop().unwrap_or(0.0);
-                }
+                consume_ring_buffer(&mut consumer, &fc, &fa, &mut last_flush, data, 0.0, |s| s);
             },
             err_fn,
             None,
@@ -910,15 +997,9 @@ fn create_cpal_stream(
         SampleFormat::I16 => device.build_output_stream(
             &stream_config,
             move |data: &mut [i16], _| {
-                let cur_flush = fc.load(Ordering::Relaxed);
-                if cur_flush != last_flush {
-                    last_flush = cur_flush;
-                    while consumer.pop().is_ok() {}
-                }
-                for sample in data.iter_mut() {
-                    let f_sample = consumer.pop().unwrap_or(0.0);
-                    *sample = (f_sample * i16::MAX as f32) as i16;
-                }
+                consume_ring_buffer(&mut consumer, &fc, &fa, &mut last_flush, data, 0, |s| {
+                    (s * i16::MAX as f32) as i16
+                });
             },
             err_fn,
             None,
@@ -926,15 +1007,15 @@ fn create_cpal_stream(
         SampleFormat::U16 => device.build_output_stream(
             &stream_config,
             move |data: &mut [u16], _| {
-                let cur_flush = fc.load(Ordering::Relaxed);
-                if cur_flush != last_flush {
-                    last_flush = cur_flush;
-                    while consumer.pop().is_ok() {}
-                }
-                for sample in data.iter_mut() {
-                    let f_sample = consumer.pop().unwrap_or(0.0);
-                    *sample = ((f_sample + 1.0) * 0.5 * u16::MAX as f32) as u16;
-                }
+                consume_ring_buffer(
+                    &mut consumer,
+                    &fc,
+                    &fa,
+                    &mut last_flush,
+                    data,
+                    (0.5 * u16::MAX as f32) as u16,
+                    |s| ((s + 1.0) * 0.5 * u16::MAX as f32) as u16,
+                );
             },
             err_fn,
             None,
@@ -955,8 +1036,8 @@ mod win_device_notify {
     use std::time::Instant;
     use windows::core::{implement, PCWSTR};
     use windows::Win32::Media::Audio::{
-        eRender, IMMDeviceEnumerator, IMMNotificationClient, IMMNotificationClient_Impl,
-        MMDeviceEnumerator, DEVICE_STATE, EDataFlow, ERole,
+        eMultimedia, eRender, IMMDeviceEnumerator, IMMNotificationClient,
+        IMMNotificationClient_Impl, MMDeviceEnumerator, DEVICE_STATE, EDataFlow, ERole,
     };
     use windows::Win32::System::Com::{
         CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED,
@@ -1002,10 +1083,10 @@ mod win_device_notify {
         fn OnDefaultDeviceChanged(
             &self,
             flow: EDataFlow,
-            _role: ERole,
+            role: ERole,
             _pwstrdefaultdeviceid: &PCWSTR,
         ) -> windows::core::Result<()> {
-            if flow == eRender {
+            if flow == eRender && role == eMultimedia {
                 self.notify(true);
             }
             Ok(())
@@ -1068,11 +1149,19 @@ fn run_audio_engine(
     event_sink: Arc<Mutex<Arc<dyn CoreEventSink>>>,
 ) {
     let flush_counter = Arc::new(AtomicU64::new(0));
+    let flush_ack = Arc::new(AtomicU64::new(0));
+    let mut pending_flush: Option<(u64, std::time::Instant)> = None;
     let device_changed = Arc::new(AtomicBool::new(false));
     let topology_changed = Arc::new(AtomicBool::new(false));
 
     let (current_stream_init, mut producer, mut active_dev_name, mut target_sample_rate, mut target_channels, active_fmt_init) =
-        match create_cpal_stream(None, Arc::clone(&flush_counter), Arc::clone(&device_changed)) {
+        match create_cpal_stream(
+            None,
+            Arc::clone(&flush_counter),
+            Arc::clone(&flush_ack),
+            Arc::clone(&device_changed),
+            cmd_tx.clone(),
+        ) {
             Ok(res) => (Some(res.0), Some(res.1), res.2, res.3, res.4, res.5),
             Err(e) => {
                 eprintln!("Initial CPAL initialization failed: {}", e);
@@ -1105,7 +1194,7 @@ fn run_audio_engine(
     let has_event_watcher = win_device_notify::start_watcher(
         Arc::clone(&topology_changed),
         Arc::clone(&cached_devices_arc),
-        cmd_tx,
+        cmd_tx.clone(),
     );
     #[cfg(not(target_os = "windows"))]
     let has_event_watcher = false;
@@ -1119,10 +1208,18 @@ fn run_audio_engine(
     let mut is_playing = false;
     let mut master_volume = 0.8f32;
     let mut last_device_check = std::time::Instant::now();
+    let mut staging_buf: Vec<f32> = Vec::with_capacity(512 * 8);
 
     loop {
-        // Drain commands (block with 0% CPU when idle and event-driven watcher is active)
-        let first_cmd = if !is_playing || current_track.is_none() || producer.is_none() {
+        // Drain commands (block with 0% CPU when idle and event-driven watcher is active;
+        // if playback is active without a producer due to transient device replug, retry every 250ms)
+        let first_cmd = if producer.is_none() && is_playing {
+            match cmd_rx.recv_timeout(Duration::from_millis(250)) {
+                Ok(cmd) => Some(cmd),
+                Err(crossbeam_channel::RecvTimeoutError::Timeout) => None,
+                Err(crossbeam_channel::RecvTimeoutError::Disconnected) => break,
+            }
+        } else if !is_playing || current_track.is_none() || producer.is_none() {
             if has_event_watcher {
                 match cmd_rx.recv() {
                     Ok(cmd) => Some(cmd),
@@ -1139,6 +1236,7 @@ fn run_audio_engine(
             cmd_rx.try_recv().ok()
         };
 
+        let mut saw_topology_cmd = false;
         if let Some(cmd) = first_cmd {
             let mut current_cmd = Some(cmd);
             while let Some(c) = current_cmd {
@@ -1157,15 +1255,14 @@ fn run_audio_engine(
                         // Fast path: if the requested track is already loaded, seek and resume without reloading
                         if let Some(ref mut cur) = current_track {
                             if cur.path == path {
-                                flush_counter.fetch_add(1, Ordering::SeqCst);
-                                cur.ready_samples.clear();
-                                for b in &mut cur.resampler_in_buffer {
-                                    b.clear();
-                                }
+                                let epoch = flush_counter.fetch_add(1, Ordering::SeqCst) + 1;
+                                pending_flush = Some((epoch, std::time::Instant::now()));
                                 cur.replay_gain_db = replay_gain_db;
-                                if let Some(pos) = start_position_secs {
-                                    let _ = cur.seek(pos);
-                                }
+                                let _ = cur.seek(start_position_secs.unwrap_or(0.0));
+                                let dur_ms = (cur.total_duration_secs * 1000.0) as u64;
+                                dur_ms_atomic.store(dur_ms, Ordering::Relaxed);
+                                let pos_ms = (cur.current_position_secs() * 1000.0) as u64;
+                                pos_ms_atomic.store(pos_ms, Ordering::Relaxed);
                                 if !init_paused {
                                     is_playing = true;
                                     is_playing_atomic.store(true, Ordering::SeqCst);
@@ -1182,7 +1279,8 @@ fn run_audio_engine(
                         }
 
                         // Instant switch: manual skip or play must NEVER crossfade.
-                        flush_counter.fetch_add(1, Ordering::SeqCst);
+                        let epoch = flush_counter.fetch_add(1, Ordering::SeqCst) + 1;
+                        pending_flush = Some((epoch, std::time::Instant::now()));
                         incoming_track = None;
                         crossfade_state = None;
                         pending_next = None;
@@ -1210,29 +1308,30 @@ fn run_audio_engine(
                     }
                     AudioCommand::SetNextTrack { path, replay_gain_db, force_gapless } => {
                         if let Some(p) = path {
+                            if crossfade_state.is_none()
+                                && incoming_track.as_ref().is_some_and(|inc| inc.path != p)
+                            {
+                                incoming_track = None;
+                            }
                             pending_next = Some((p, replay_gain_db.unwrap_or(0.0), force_gapless));
                         } else {
                             pending_next = None;
-                            incoming_track = None;
+                            if crossfade_state.is_none() {
+                                incoming_track = None;
+                            }
                         }
                     }
                     AudioCommand::Pause => {
-                        flush_counter.fetch_add(1, Ordering::SeqCst);
                         is_playing = false;
                         is_playing_atomic.store(false, Ordering::SeqCst);
-                        if let Some(ref mut cur) = current_track {
-                            cur.ready_samples.clear();
-                            for b in &mut cur.resampler_in_buffer {
-                                b.clear();
-                            }
-                        }
                     }
                     AudioCommand::Resume => {
                         is_playing = true;
                         is_playing_atomic.store(true, Ordering::SeqCst);
                     }
                     AudioCommand::Stop => {
-                        flush_counter.fetch_add(1, Ordering::SeqCst);
+                        let epoch = flush_counter.fetch_add(1, Ordering::SeqCst) + 1;
+                        pending_flush = Some((epoch, std::time::Instant::now()));
                         is_playing = false;
                         current_track = None;
                         incoming_track = None;
@@ -1243,7 +1342,8 @@ fn run_audio_engine(
                         dur_ms_atomic.store(0, Ordering::Relaxed);
                     }
                     AudioCommand::Seek { position_secs } => {
-                        flush_counter.fetch_add(1, Ordering::SeqCst);
+                        let epoch = flush_counter.fetch_add(1, Ordering::SeqCst) + 1;
+                        pending_flush = Some((epoch, std::time::Instant::now()));
                         incoming_track = None;
                         crossfade_state = None;
                         if let Some(ref mut cur) = current_track {
@@ -1264,8 +1364,15 @@ fn run_audio_engine(
                         _current_stream = None;
                         producer = None;
                         flush_counter.fetch_add(1, Ordering::SeqCst);
+                        pending_flush = None;
 
-                        match create_cpal_stream(device_name.as_deref(), Arc::clone(&flush_counter), Arc::clone(&device_changed)) {
+                        match create_cpal_stream(
+                            device_name.as_deref(),
+                            Arc::clone(&flush_counter),
+                            Arc::clone(&flush_ack),
+                            Arc::clone(&device_changed),
+                            cmd_tx.clone(),
+                        ) {
                             Ok(res) => {
                                 _current_stream = Some(res.0);
                                 producer = Some(res.1);
@@ -1280,11 +1387,13 @@ fn run_audio_engine(
                                     stream_is_playing = false;
                                 }
 
-                                let s = state.lock();
-                                *s.active_device_name.lock() = active_dev_name.clone();
-                                *s.active_sample_rate.lock() = target_sample_rate;
-                                *s.active_channels.lock() = target_channels as u16;
-                                *s.active_format.lock() = res.5;
+                                {
+                                    let s = state.lock();
+                                    *s.active_device_name.lock() = active_dev_name.clone();
+                                    *s.active_sample_rate.lock() = target_sample_rate;
+                                    *s.active_channels.lock() = target_channels as u16;
+                                    *s.active_format.lock() = res.5;
+                                }
 
                                 if let Some(ref mut cur) = current_track {
                                     let _ = cur.reconfigure_target(target_sample_rate, target_channels);
@@ -1292,14 +1401,14 @@ fn run_audio_engine(
                                 if let Some(ref mut inc) = incoming_track {
                                     let _ = inc.reconfigure_target(target_sample_rate, target_channels);
                                 }
-                            
+
                                 event_sink.lock().emit(CoreEvent::AudioDeviceChanged(active_dev_name.clone()));
                             }
                             Err(e) => eprintln!("Failed to switch output device: {}", e),
                         }
                     }
                     AudioCommand::DeviceTopologyChanged => {
-                        event_sink.lock().emit(CoreEvent::AudioDeviceChanged(active_dev_name.clone()));
+                        saw_topology_cmd = true;
                     }
                 }
                 current_cmd = cmd_rx.try_recv().ok();
@@ -1339,8 +1448,15 @@ fn run_audio_engine(
             _current_stream = None;
             producer = None;
             flush_counter.fetch_add(1, Ordering::SeqCst);
+            pending_flush = None;
 
-            match create_cpal_stream(sel_name.as_deref(), Arc::clone(&flush_counter), Arc::clone(&device_changed)) {
+            match create_cpal_stream(
+                sel_name.as_deref(),
+                Arc::clone(&flush_counter),
+                Arc::clone(&flush_ack),
+                Arc::clone(&device_changed),
+                cmd_tx.clone(),
+            ) {
                 Ok(res) => {
                     _current_stream = Some(res.0);
                     producer = Some(res.1);
@@ -1355,11 +1471,13 @@ fn run_audio_engine(
                         stream_is_playing = false;
                     }
 
-                    let s = state.lock();
-                    *s.active_device_name.lock() = active_dev_name.clone();
-                    *s.active_sample_rate.lock() = target_sample_rate;
-                    *s.active_channels.lock() = target_channels as u16;
-                    *s.active_format.lock() = res.5;
+                    {
+                        let s = state.lock();
+                        *s.active_device_name.lock() = active_dev_name.clone();
+                        *s.active_sample_rate.lock() = target_sample_rate;
+                        *s.active_channels.lock() = target_channels as u16;
+                        *s.active_format.lock() = res.5;
+                    }
 
                     if let Some(ref mut cur) = current_track {
                         let _ = cur.reconfigure_target(target_sample_rate, target_channels);
@@ -1375,6 +1493,8 @@ fn run_audio_engine(
                     device_changed.store(true, Ordering::SeqCst);
                 }
             }
+        } else if saw_topology_cmd && !active_dev_name.is_empty() {
+            event_sink.lock().emit(CoreEvent::AudioDeviceChanged(active_dev_name.clone()));
         }
 
         // Idle when paused or stopped; pause CPAL stream to stop WASAPI audio thread wakeups
@@ -1393,6 +1513,18 @@ fn run_audio_engine(
                 let _ = stream.play();
             }
             stream_is_playing = true;
+            if let Some((_, ref mut since)) = pending_flush {
+                *since = std::time::Instant::now();
+            }
+        }
+
+        if let Some((epoch, since)) = pending_flush {
+            if flush_ack.load(Ordering::Acquire) == epoch || since.elapsed() >= Duration::from_millis(40) {
+                pending_flush = None;
+            } else {
+                thread::sleep(Duration::from_millis(2));
+                continue;
+            }
         }
 
         let cur = current_track.as_mut().unwrap();
@@ -1402,8 +1534,14 @@ fn run_audio_engine(
         // Lazy On-Demand Preload: only within 12s of track ending
         if incoming_track.is_none() && pending_next.is_some() && (remaining_secs <= 12.0 || cur.eof) {
             let (next_path, next_gain, _) = pending_next.as_ref().unwrap().clone();
-            if let Ok(inc) = TrackDecoder::open(&next_path, next_gain, None, target_sample_rate, target_channels) {
-                incoming_track = Some(inc);
+            match TrackDecoder::open(&next_path, next_gain, None, target_sample_rate, target_channels) {
+                Ok(inc) => {
+                    incoming_track = Some(inc);
+                }
+                Err(e) => {
+                    eprintln!("Failed to preload next track '{}': {}", next_path, e);
+                    pending_next = None;
+                }
             }
         }
 
@@ -1436,12 +1574,14 @@ fn run_audio_engine(
         let mut track_ended = false;
         let cur_gain_precomputed = current_track
             .as_ref()
-            .map(|t| 10.0f32.powf(t.replay_gain_db / 20.0))
+            .map(|t| db_to_linear(t.replay_gain_db))
             .unwrap_or(1.0);
         let inc_gain_precomputed = incoming_track
             .as_ref()
-            .map(|t| 10.0f32.powf(t.replay_gain_db / 20.0))
+            .map(|t| db_to_linear(t.replay_gain_db))
             .unwrap_or(1.0);
+
+        staging_buf.clear();
 
         for _ in 0..frames_to_generate {
             if let Some(ref mut xfade) = crossfade_state {
@@ -1454,7 +1594,7 @@ fn run_audio_engine(
                     let s_a = current_track.as_mut().unwrap().pop_sample().unwrap_or(0.0) * cur_gain_precomputed * g_a;
                     let s_b = incoming_track.as_mut().unwrap().pop_sample().unwrap_or(0.0) * inc_gain_precomputed * g_b;
                     let mixed = ((s_a + s_b) * master_volume).clamp(-1.0, 1.0);
-                    let _ = prod.push(mixed);
+                    staging_buf.push(mixed);
                 }
 
                 xfade.current_frame += 1;
@@ -1462,19 +1602,21 @@ fn run_audio_engine(
                     // Crossfade complete: transition to incoming track
                     crossfade_state = None;
                     current_track = incoming_track.take();
+                    pending_next = None;
                     let new_dur_ms = (current_track.as_ref().unwrap().total_duration_secs * 1000.0) as u64;
                     dur_ms_atomic.store(new_dur_ms, Ordering::Relaxed);
                     break;
                 }
             } else {
                 let cur_trk = current_track.as_mut().unwrap();
-
+                let frame_start = staging_buf.len();
                 let mut eof_in_frame = false;
+
                 for _ in 0..target_channels {
                     match cur_trk.pop_sample() {
                         Some(s) => {
                             let out = (s * cur_gain_precomputed * master_volume).clamp(-1.0, 1.0);
-                            let _ = prod.push(out);
+                            staging_buf.push(out);
                         }
                         None => {
                             eof_in_frame = true;
@@ -1484,9 +1626,11 @@ fn run_audio_engine(
                 }
 
                 if eof_in_frame {
+                    staging_buf.truncate(frame_start);
                     if incoming_track.is_some() {
                         // True Gapless Transition on the immediate frame!
                         current_track = incoming_track.take();
+                        pending_next = None;
                         let new_dur_ms = (current_track.as_ref().unwrap().total_duration_secs * 1000.0) as u64;
                         dur_ms_atomic.store(new_dur_ms, Ordering::Relaxed);
                         event_sink.lock().emit(CoreEvent::TrackTransitioned);
@@ -1496,6 +1640,17 @@ fn run_audio_engine(
                         break;
                     }
                 }
+            }
+        }
+
+        if !staging_buf.is_empty() {
+            let n = staging_buf.len();
+            if let Ok(mut chunk) = prod.write_chunk(n) {
+                let (s1, s2) = chunk.as_mut_slices();
+                let mid = s1.len();
+                s1.copy_from_slice(&staging_buf[..mid]);
+                s2.copy_from_slice(&staging_buf[mid..]);
+                chunk.commit_all();
             }
         }
 

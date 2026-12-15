@@ -26,7 +26,7 @@ const formatTotalDuration = (seconds: number): string => {
   return `${mins}m ${secs}s`;
 };
 
-export const QueueDrawer: React.FC<QueueDrawerProps> = ({ isOpen, onClose }) => {
+const QueueDrawerContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const userQueue = usePlayerStore((s) => s.userQueue);
   const queue = usePlayerStore((s) => s.queue);
@@ -142,32 +142,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({ isOpen, onClose }) => 
   };
 
   return (
-    <Drawer
-      anchor="right"
-      open={isOpen}
-      onClose={onClose}
-      slotProps={{
-        backdrop: {
-          sx: {
-            bgcolor: 'rgba(0, 0, 0, 0.45)',
-            backdropFilter: 'blur(4px)',
-          },
-        },
-        paper: {
-          sx: {
-            width: { xs: 320, sm: 380, md: 420 },
-            bgcolor: 'rgba(12, 12, 18, 0.88)',
-            backdropFilter: 'blur(32px)',
-            WebkitBackdropFilter: 'blur(32px)',
-            borderLeft: '1px solid rgba(255, 255, 255, 0.1)',
-            boxShadow: '0 0 50px rgba(0, 0, 0, 0.8)',
-            p: 3,
-            display: 'flex',
-            flexDirection: 'column',
-          },
-        },
-      }}
-    >
+    <>
       {/* Drawer Header */}
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pb: 2, borderBottom: '1px solid rgba(255, 255, 255, 0.1)' }}>
         <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
@@ -393,6 +368,39 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({ isOpen, onClose }) => 
         }}
         canRemove={contextMenu ? contextMenu.canRemove : false}
       />
+    </>
+  );
+};
+
+export const QueueDrawer: React.FC<QueueDrawerProps> = ({ isOpen, onClose }) => {
+  return (
+    <Drawer
+      anchor="right"
+      open={isOpen}
+      onClose={onClose}
+      slotProps={{
+        backdrop: {
+          sx: {
+            bgcolor: 'rgba(0, 0, 0, 0.45)',
+            backdropFilter: 'blur(4px)',
+          },
+        },
+        paper: {
+          sx: {
+            width: { xs: 320, sm: 380, md: 420 },
+            bgcolor: 'rgba(12, 12, 18, 0.88)',
+            backdropFilter: 'blur(32px)',
+            WebkitBackdropFilter: 'blur(32px)',
+            borderLeft: '1px solid rgba(255, 255, 255, 0.1)',
+            boxShadow: '0 0 50px rgba(0, 0, 0, 0.8)',
+            p: 3,
+            display: 'flex',
+            flexDirection: 'column',
+          },
+        },
+      }}
+    >
+      {isOpen ? <QueueDrawerContent onClose={onClose} /> : null}
     </Drawer>
   );
 };

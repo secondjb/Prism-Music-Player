@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
@@ -11,6 +11,7 @@ import { TopItem, formatDuration } from '../../utils/statsAggregation';
 import { Track } from '../../types/player';
 import { useTrackArt } from '../../utils/useTrackArt';
 import { usePlayerStore } from '../../store/usePlayerStore';
+import { observeVisibility } from '../../utils/sharedIntersectionObserver';
 
 export interface StatsLeaderboardsProps {
   topSongs: TopItem[];
@@ -30,7 +31,7 @@ interface LeaderboardItemRowProps {
   rank: number;
   matchedTrack?: Track;
   leaderboardMetric: 'time' | 'plays';
-  onClick: () => void;
+  onItemClick: (item: TopItem) => void;
 }
 
 const LeaderboardItemRow: React.FC<LeaderboardItemRowProps> = React.memo(({
@@ -39,7 +40,7 @@ const LeaderboardItemRow: React.FC<LeaderboardItemRowProps> = React.memo(({
   rank,
   matchedTrack,
   leaderboardMetric,
-  onClick,
+  onItemClick,
 }) => {
   const [isVisible, setIsVisible] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -47,18 +48,12 @@ const LeaderboardItemRow: React.FC<LeaderboardItemRowProps> = React.memo(({
   // Lazy-list virtualization: only decode artwork when scrolled near the viewport
   useEffect(() => {
     if (!rowRef.current) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setIsVisible(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: '300px' }
-    );
-    observer.observe(rowRef.current);
-    return () => observer.disconnect();
+    return observeVisibility(rowRef.current, () => setIsVisible(true));
   }, []);
+
+  const handleClick = useCallback(() => {
+    onItemClick(item);
+  }, [onItemClick, item]);
 
   const art = useTrackArt(isVisible ? (matchedTrack ?? null) : null, { thumbnail: true, maxSize: 96 });
 
@@ -114,7 +109,7 @@ const LeaderboardItemRow: React.FC<LeaderboardItemRowProps> = React.memo(({
     <Tooltip title={tooltipText} enterDelay={400} placement="top" arrow>
       <Box
         ref={rowRef}
-        onClick={onClick}
+        onClick={handleClick}
         sx={{
           display: 'flex',
           alignItems: 'center',
@@ -391,31 +386,40 @@ export const StatsLeaderboards: React.FC<StatsLeaderboardsProps> = ({
     return Math.max(topSongs.length, topArtists.length, topAlbums.length);
   }, [activeCategory, topSongs.length, topArtists.length, topAlbums.length]);
 
-  const handleShowMoreAll = () => {
+  const handleShowMoreAll = useCallback(() => {
     setVisibleCount((prev) => prev + 5);
-  };
+  }, []);
 
-  const handleCollapseAll = () => {
+  const handleCollapseAll = useCallback(() => {
     setVisibleCount(5);
     leaderboardsRootRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  };
+  }, []);
 
-  const handleTrackClick = (item: TopItem) => {
-    const songKey = `${item.name.toLowerCase()}::${(item.artist || '').toLowerCase()}`;
-    const matched = lookupMaps.bySong.get(songKey);
-    if (matched) {
-      setQueue([matched]);
-      playIndex(0);
-    }
-  };
+  const handleTrackClick = useCallback(
+    (item: TopItem) => {
+      const songKey = `${item.name.toLowerCase()}::${(item.artist || '').toLowerCase()}`;
+      const matched = lookupMaps.bySong.get(songKey);
+      if (matched) {
+        setQueue([matched]);
+        playIndex(0);
+      }
+    },
+    [lookupMaps.bySong, setQueue, playIndex]
+  );
 
-  const handleArtistClick = (item: TopItem) => {
-    navigateToArtist(item.name);
-  };
+  const handleArtistClick = useCallback(
+    (item: TopItem) => {
+      navigateToArtist(item.name);
+    },
+    [navigateToArtist]
+  );
 
-  const handleAlbumClick = (item: TopItem) => {
-    navigateToAlbum(item.name);
-  };
+  const handleAlbumClick = useCallback(
+    (item: TopItem) => {
+      navigateToAlbum(item.name);
+    },
+    [navigateToAlbum]
+  );
 
   const renderCategoryCard = (
     catKey: 'tracks' | 'artists' | 'albums',
@@ -453,7 +457,7 @@ export const StatsLeaderboards: React.FC<StatsLeaderboardsProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                bgcolor: `${themeColors.stop1}18`,
+                bgcolor: `color-mix(in srgb, ${themeColors.stop1} 10%, transparent)`,
                 color: themeColors.stop1,
               }}
             >
@@ -506,7 +510,7 @@ export const StatsLeaderboards: React.FC<StatsLeaderboardsProps> = ({
                   rank={idx + 1}
                   matchedTrack={matched}
                   leaderboardMetric={leaderboardMetric}
-                  onClick={() => onItemClick(item)}
+                  onItemClick={onItemClick}
                 />
               );
             })

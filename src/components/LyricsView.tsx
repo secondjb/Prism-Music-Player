@@ -42,7 +42,6 @@ export const LyricsView: React.FC = () => {
     toggleShuffle,
     repeatMode,
     cycleRepeatMode,
-    volume,
     setVolume,
     lrclibAutoFetch,
     setLrclibAutoFetch,
@@ -101,7 +100,6 @@ export const LyricsView: React.FC = () => {
       toggleShuffle: s.toggleShuffle,
       repeatMode: s.repeatMode,
       cycleRepeatMode: s.cycleRepeatMode,
-      volume: s.volume,
       setVolume: s.setVolume,
       lrclibAutoFetch: s.lrclibAutoFetch,
       setLrclibAutoFetch: s.setLrclibAutoFetch,
@@ -547,6 +545,8 @@ export const LyricsView: React.FC = () => {
   const lastScrolledMaxLineRef = useRef<number>(-1);
   const lastScrolledInterludeRef = useRef<string | null>(null);
   const lastScrollTargetRef = useRef<number>(0);
+  const getSmartScrollTargetRef = useRef<(force?: boolean, readOnly?: boolean) => number | null>(() => null);
+  const scrollToActiveRef = useRef<(force?: boolean) => void>(() => {});
 
   // Reset scroll lock when song is scrubbed backwards or changed
   useEffect(() => {
@@ -560,7 +560,7 @@ export const LyricsView: React.FC = () => {
         lastScrollTargetRef.current = 0;
         lastScrolledInterludeRef.current = null;
         if (!isUserScrolled) {
-          scrollToActive(true);
+          scrollToActiveRef.current(true);
         }
       }
       lastTime = curTime;
@@ -635,6 +635,7 @@ export const LyricsView: React.FC = () => {
 
     return target;
   }, [activeInterlude, activeLineIndices, activeIndex]);
+  getSmartScrollTargetRef.current = getSmartScrollTarget;
 
   const scrollToActive = useCallback((force: boolean = false) => {
     const containerEl = containerRef.current;
@@ -660,6 +661,7 @@ export const LyricsView: React.FC = () => {
       isProgrammaticScrollRef.current = false;
     }, isFarJump ? 80 : 300);
   }, [getSmartScrollTarget]);
+  scrollToActiveRef.current = scrollToActive;
 
   const handleSeek = useCallback(
     (secs: number, targetIdx?: number) => {
@@ -732,7 +734,7 @@ export const LyricsView: React.FC = () => {
       }
 
       if (!isProgrammaticScrollRef.current && userInteractingRef.current) {
-        const targetTop = getSmartScrollTarget(true, true);
+        const targetTop = getSmartScrollTargetRef.current(true, true);
         if (targetTop !== null) {
           const distance = Math.abs(el.scrollTop - targetTop);
           if (distance > 100) {
@@ -757,7 +759,7 @@ export const LyricsView: React.FC = () => {
       if (programmaticScrollTimerRef.current) clearTimeout(programmaticScrollTimerRef.current);
       cancelSmoothScrollRef.current?.();
     };
-  }, [getSmartScrollTarget]);
+  }, [lyricsLayoutMode === 'split' && !isCompact]);
 
   // Auto-scroll effect
   useEffect(() => {
@@ -855,11 +857,6 @@ export const LyricsView: React.FC = () => {
   const handleApplyLyrics = (lyrics: string) => {
     if (!lyrics || !lyrics.trim() || !currentTrack) return;
     setRawLrc(lyrics);
-    if (autoEmbedLyrics) {
-      setTimeout(() => {
-        handleEmbedLyrics();
-      }, 500);
-    }
   };
 
   const handleEmbedLyrics = async () => {
@@ -1105,7 +1102,6 @@ export const LyricsView: React.FC = () => {
           repeatMode={repeatMode}
           volRefCallback={volRefCallback}
           setVolume={setVolume}
-          volume={volume}
           containerRef={containerRef}
           isScrollbarVisible={isScrollbarVisible}
           isUserScrolled={isUserScrolled}
@@ -1154,7 +1150,6 @@ export const LyricsView: React.FC = () => {
           repeatMode={repeatMode}
           volRefCallback={volRefCallback}
           setVolume={setVolume}
-          volume={volume}
           containerRef={containerRef}
           isScrollbarVisible={isScrollbarVisible}
           isUserScrolled={isUserScrolled}

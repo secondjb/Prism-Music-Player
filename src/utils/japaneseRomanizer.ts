@@ -141,9 +141,12 @@ async function getTransliterate(): Promise<(text: string) => string> {
 export async function getSharedRomanizer(japaneseDictPath: string = '/dict'): Promise<any> {
   scheduleIdleUnload();
   if (!sharedRomanizerPromise) {
-    sharedRomanizerPromise = import('lyric-romanizer').then((mod) =>
-      mod.createRomanizer({ japaneseDictPath })
-    );
+    sharedRomanizerPromise = import('lyric-romanizer')
+      .then((mod) => mod.createRomanizer({ japaneseDictPath }))
+      .catch((err) => {
+        sharedRomanizerPromise = null;
+        throw err;
+      });
   }
   return sharedRomanizerPromise;
 }
@@ -178,7 +181,10 @@ export async function getKuroshiro(dictPath: string = '/dict'): Promise<any> {
       await k.init(a);
       kuroshiroInstance = k;
       return k;
-    })();
+    })().catch((err) => {
+      kuroshiroPromise = null;
+      throw err;
+    });
   }
   return kuroshiroPromise;
 }
@@ -233,7 +239,7 @@ export async function romanizeJapaneseLine(
   dictPath: string = '/dict'
 ): Promise<RomanizedLineResult> {
   const normContent = normalizeLyricsText(lineContent);
-  if (!normContent.trim()) {
+  if (!normContent.trim() || !NON_LATIN_SCRIPT_REGEX.test(normContent)) {
     return { romanized: normContent, syllables };
   }
 
@@ -272,6 +278,13 @@ export async function romanizeJapaneseLine(
     const enrichedSyllables = await Promise.all(
       syllables.map(async (syl) => {
         let s = normalizeLyricsText(syl.text);
+        if (!s.trim() || !NON_LATIN_SCRIPT_REGEX.test(s)) {
+          return {
+            ...syl,
+            text: s,
+            romanizedText: undefined,
+          };
+        }
         // Replace any kanji in this syllable with its contextual kana reading
         while (repIdx < replacements.length && s.includes(replacements[repIdx].kanji)) {
           s = s.replace(replacements[repIdx].kanji, replacements[repIdx].kana);
@@ -334,6 +347,9 @@ export async function enrichLineWithRomanization(
   if (!normContent.trim()) {
     return line;
   }
+  if (!NON_LATIN_SCRIPT_REGEX.test(normContent)) {
+    return normContent === line.content ? line : { ...line, content: normContent };
+  }
 
   const [lineScript, activeRomanizer, transliterate] = await Promise.all([
     detectLyricsScript([normContent]),
@@ -384,6 +400,9 @@ export async function enrichLineWithRomanization(
         ? await Promise.all(
             line.syllables.map(async (syl) => {
               const sylNorm = normalizeLyricsText(syl.text);
+              if (!sylNorm.trim() || !NON_LATIN_SCRIPT_REGEX.test(sylNorm)) {
+                return sylNorm === syl.text ? syl : { ...syl, text: sylNorm };
+              }
               try {
                 let r = await activeRomanizer.romanizeLine(sylNorm, romOptions);
                 if (KANJI_REGEX.test(r)) {

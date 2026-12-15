@@ -156,7 +156,7 @@ export function attachSyllableTimeline(
   // Immediate synchronous pass so initial state is exact even when paused
   applyAndSchedule();
 
-  if (!options.isPlaying || options.isLinePast) {
+  if (options.isLinePast) {
     return () => {
       disposed = true;
       clearTimer();
@@ -167,13 +167,15 @@ export function attachSyllableTimeline(
     ? options.subscribeClockChange(applyAndSchedule)
     : () => {};
 
-  const unsubVis = subscribeAppVisibility((hidden) => {
-    if (hidden) {
-      clearTimer();
-    } else {
-      applyAndSchedule();
-    }
-  });
+  const unsubVis = options.isPlaying
+    ? subscribeAppVisibility((hidden) => {
+        if (hidden) {
+          clearTimer();
+        } else {
+          applyAndSchedule();
+        }
+      })
+    : () => {};
 
   return () => {
     disposed = true;

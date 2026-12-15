@@ -41,7 +41,7 @@ const KANA_ROMAJI_MAP: Record<string, string> = {
 };
 
 function isJapanese(text: string): boolean {
-  return /[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]/.test(text);
+  return /[\u3040-\u309F\u30A0-\u30FF]/.test(text);
 }
 
 function isKorean(text: string): boolean {
@@ -49,7 +49,7 @@ function isKorean(text: string): boolean {
 }
 
 function isChinese(text: string): boolean {
-  return /[\u4E00-\u9FAF]/.test(text) && !isJapanese(text);
+  return /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/.test(text) && !isJapanese(text);
 }
 
 export function romanizeJapanese(text: string): string {

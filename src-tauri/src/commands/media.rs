@@ -44,7 +44,9 @@ pub fn update_media_controls_metadata(
 ) {
     if let Ok(mut guard) = controls_state.0.lock() {
         if let Some(controls) = guard.as_mut() {
-            let duration = duration_secs.map(std::time::Duration::from_secs_f64);
+            let duration = duration_secs
+                .filter(|d| d.is_finite() && *d >= 0.0)
+                .and_then(|d| std::time::Duration::try_from_secs_f64(d).ok());
             let metadata = souvlaki::MediaMetadata {
                 title: Some(&title),
                 artist: Some(&artist),

@@ -77,15 +77,18 @@ pub fn analyze_track_replaygain(path: &Path) -> Result<(f32, f32), String> {
         }
 
         if let Ok(audio_buf) = decoder.decode(&packet) {
-            let spec = *audio_buf.spec();
             let num_frames = audio_buf.frames();
 
             if num_frames == 0 {
                 continue;
             }
 
-            if sample_buf.is_none() {
-                sample_buf = Some(SampleBuffer::<f32>::new(audio_buf.capacity() as u64, spec));
+            let needed = num_frames * audio_buf.spec().channels.count().max(1);
+            if sample_buf.as_ref().map_or(true, |b| b.capacity() < needed) {
+                sample_buf = Some(SampleBuffer::<f32>::new(
+                    audio_buf.capacity().max(num_frames) as u64,
+                    *audio_buf.spec(),
+                ));
             }
 
             if let Some(buf) = sample_buf.as_mut() {
@@ -101,7 +104,12 @@ pub fn analyze_track_replaygain(path: &Path) -> Result<(f32, f32), String> {
         .map_err(|e| format!("Failed to compute integrated loudness: {:?}", e))?;
 
     // Target reference: -18.0 LUFS
-    let gain_db = (-18.0 - integrated_lufs) as f32;
+    let gain_db = if integrated_lufs.is_finite() {
+        let g = (-18.0 - integrated_lufs) as f32;
+        if g.is_finite() { g } else { 0.0 }
+    } else {
+        0.0
+    };
 
     let mut max_peak = 0.0f32;
     for ch in 0..channels {
@@ -128,38 +136,41 @@ pub fn write_replaygain_to_file(path_str: &str, gain_db: f32, peak: f32) -> Resu
         comments
             .comments
             .insert("REPLAYGAIN_TRACK_PEAK".to_string(), vec![format!("{:.6}", peak)]);
-        let _ = tag.save();
+        tag.save().map_err(|e| format!("Failed to save FLAC ReplayGain tags: {}", e))?;
+        return Ok(());
     }
 
     // 2. Fallback to lofty for MP3, M4A, OGG, WAV, etc.
     use lofty::file::TaggedFileExt;
     use lofty::tag::TagExt;
-    if let Ok(mut tagged_file) = lofty::probe::Probe::open(path).and_then(|p| p.read()) {
-        let tag = match tagged_file.primary_tag_mut() {
-            Some(primary_tag) => primary_tag,
-            None => {
-                if let Some(first_tag) = tagged_file.first_tag_mut() {
-                    first_tag
-                } else {
-                    let tag_type = tagged_file.primary_tag_type();
-                    tagged_file.insert_tag(lofty::tag::Tag::new(tag_type));
-                    tagged_file
-                        .primary_tag_mut()
-                        .ok_or_else(|| "Failed to create tag in audio file".to_string())?
-                }
+    let mut tagged_file = lofty::probe::Probe::open(path)
+        .and_then(|p| p.read())
+        .map_err(|e| format!("Failed to read audio tags: {}", e))?;
+    let tag = match tagged_file.primary_tag_mut() {
+        Some(primary_tag) => primary_tag,
+        None => {
+            if let Some(first_tag) = tagged_file.first_tag_mut() {
+                first_tag
+            } else {
+                let tag_type = tagged_file.primary_tag_type();
+                tagged_file.insert_tag(lofty::tag::Tag::new(tag_type));
+                tagged_file
+                    .primary_tag_mut()
+                    .ok_or_else(|| "Failed to create tag in audio file".to_string())?
             }
-        };
+        }
+    };
 
-        tag.insert_text(
-            lofty::tag::ItemKey::ReplayGainTrackGain,
-            format!("{:.2} dB", gain_db),
-        );
-        tag.insert_text(
-            lofty::tag::ItemKey::ReplayGainTrackPeak,
-            format!("{:.6}", peak),
-        );
-        let _ = tag.save_to_path(path, lofty::config::WriteOptions::default());
-    }
+    tag.insert_text(
+        lofty::tag::ItemKey::ReplayGainTrackGain,
+        format!("{:.2} dB", gain_db),
+    );
+    tag.insert_text(
+        lofty::tag::ItemKey::ReplayGainTrackPeak,
+        format!("{:.6}", peak),
+    );
+    tag.save_to_path(path, lofty::config::WriteOptions::default())
+        .map_err(|e| format!("Failed to save ReplayGain tags: {}", e))?;
 
     Ok(())
 }
@@ -186,57 +197,61 @@ pub fn scan_replaygain_batch(
     let completed_count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let results = Arc::new(Mutex::new(Vec::with_capacity(total)));
 
-    // Use num_cpus - 1 worker threads to avoid any UI or audio stutter
-    let num_threads = (num_cpus::get().saturating_sub(1)).max(1);
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(num_threads)
-        .build()
-        .unwrap_or_else(|_| rayon::ThreadPoolBuilder::new().build().unwrap());
+    track_paths.into_par_iter().for_each(|path_str| {
+        if CANCEL_SIGNAL.load(Ordering::SeqCst) {
+            return;
+        }
 
-    pool.install(|| {
-        track_paths.into_par_iter().for_each(|path_str| {
-            if CANCEL_SIGNAL.load(Ordering::SeqCst) {
-                return;
-            }
+        let path = Path::new(&path_str);
+        let analysis_res = analyze_track_replaygain(path);
 
-            let path = Path::new(&path_str);
-            let analysis_res = analyze_track_replaygain(path);
-
-            let (gain_db, peak, err) = match analysis_res {
-                Ok((g, p)) => {
-                    if write_to_files {
-                        let _ = write_replaygain_to_file(&path_str, g, p);
-                    }
-                    (Some(g), Some(p), None)
+        let (gain_db, peak, err) = match analysis_res {
+            Ok((g, p)) => {
+                if write_to_files {
+                    let _ = write_replaygain_to_file(&path_str, g, p);
                 }
-                Err(e) => (None, None, Some(e)),
-            };
-
-            let item = TrackLoudnessResult {
-                path: path_str.clone(),
-                replay_gain_db: gain_db,
-                replay_gain_peak: peak,
-                error: err.clone(),
-            };
-
-            {
-                let mut guard = results.lock();
-                guard.push(item);
+                (Some(g), Some(p), None)
             }
+            Err(e) => (None, None, Some(e)),
+        };
 
-            let current = completed_count.fetch_add(1, Ordering::SeqCst) + 1;
+        let item = TrackLoudnessResult {
+            path: path_str.clone(),
+            replay_gain_db: gain_db,
+            replay_gain_peak: peak,
+            error: err.clone(),
+        };
 
-            event_sink.emit(CoreEvent::ReplayGainScanProgress(ReplayGainProgressPayload {
-                current,
-                total,
-                path: path_str,
-                replay_gain_db: gain_db,
-                replay_gain_peak: peak,
-                error: err,
-                is_finished: current == total,
-            }));
-        });
+        {
+            let mut guard = results.lock();
+            guard.push(item);
+        }
+
+        let current = completed_count.fetch_add(1, Ordering::SeqCst) + 1;
+
+        event_sink.emit(CoreEvent::ReplayGainScanProgress(ReplayGainProgressPayload {
+            current,
+            total,
+            path: path_str,
+            replay_gain_db: gain_db,
+            replay_gain_peak: peak,
+            error: err,
+            is_finished: current == total,
+        }));
     });
+
+    let completed = completed_count.load(Ordering::SeqCst);
+    if completed < total {
+        event_sink.emit(CoreEvent::ReplayGainScanProgress(ReplayGainProgressPayload {
+            current: completed,
+            total,
+            path: String::new(),
+            replay_gain_db: None,
+            replay_gain_peak: None,
+            error: Some("Scan cancelled".to_string()),
+            is_finished: true,
+        }));
+    }
 
     let final_results = results.lock().clone();
     if let Some(ref dir) = app_data_dir {

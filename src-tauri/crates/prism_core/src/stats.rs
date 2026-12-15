@@ -14,26 +14,33 @@ pub struct SyncListeningEvent {
 }
 
 pub fn insert_synced_events(conn: &Connection, events: &[SyncListeningEvent]) -> Result<usize, String> {
-    let mut inserted = 0;
-    for ev in events {
-        let rows = conn.execute(
-            "INSERT INTO listening_events (song_title, artist_name, album_name, genre, duration_ms, played_at)
-             SELECT ?1, ?2, ?3, ?4, ?5, ?6
-             WHERE NOT EXISTS (
-                 SELECT 1 FROM listening_events 
-                 WHERE song_title = ?1 AND artist_name = ?2 AND duration_ms = ?5 AND played_at = ?6
-             )",
-            rusqlite::params![
-                ev.song_title,
-                ev.artist_name,
-                ev.album_name,
-                ev.genre,
-                ev.duration_ms,
-                ev.played_at
-            ],
-        ).map_err(|e| e.to_string())?;
-        inserted += rows;
+    if events.is_empty() {
+        return Ok(0);
     }
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let mut inserted = 0;
+    {
+        let mut stmt = tx
+            .prepare_cached(
+                "INSERT OR IGNORE INTO listening_events (song_title, artist_name, album_name, genre, duration_ms, played_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            )
+            .map_err(|e| e.to_string())?;
+        for ev in events {
+            let rows = stmt
+                .execute(rusqlite::params![
+                    ev.song_title,
+                    ev.artist_name,
+                    ev.album_name,
+                    ev.genre,
+                    ev.duration_ms,
+                    ev.played_at
+                ])
+                .map_err(|e| e.to_string())?;
+            inserted += rows;
+        }
+    }
+    tx.commit().map_err(|e| e.to_string())?;
     Ok(inserted)
 }
 
@@ -85,17 +92,46 @@ pub fn init_db(app_data_dir: &Path) -> DbState {
         let db_path = app_data_dir.join("listening_stats.db");
         let conn = Connection::open(db_path)?;
 
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS listening_events (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                song_title TEXT NOT NULL,
-                artist_name TEXT NOT NULL,
-                album_name TEXT,
-                genre TEXT,
-                duration_ms INTEGER NOT NULL,
-                played_at DATETIME DEFAULT CURRENT_TIMESTAMP
-            )",
-            [],
+        conn.execute_batch(
+            "PRAGMA journal_mode = WAL;
+             PRAGMA synchronous = NORMAL;
+             PRAGMA busy_timeout = 5000;
+             CREATE TABLE IF NOT EXISTS listening_events (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 song_title TEXT NOT NULL,
+                 artist_name TEXT NOT NULL,
+                 album_name TEXT,
+                 genre TEXT,
+                 duration_ms INTEGER NOT NULL,
+                 played_at DATETIME DEFAULT CURRENT_TIMESTAMP
+             );",
+        )?;
+
+        let has_dedup_idx: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_listening_dedup')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(false);
+
+        if !has_dedup_idx {
+            conn.execute(
+                "DELETE FROM listening_events
+                 WHERE id NOT IN (
+                     SELECT MIN(id)
+                     FROM listening_events
+                     GROUP BY song_title, artist_name, duration_ms, played_at
+                 )",
+                [],
+            )?;
+        }
+
+        conn.execute_batch(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_listening_dedup
+                 ON listening_events(song_title, artist_name, duration_ms, played_at);
+             CREATE INDEX IF NOT EXISTS idx_listening_played_at
+                 ON listening_events(played_at DESC);",
         )?;
 
         Ok(conn)

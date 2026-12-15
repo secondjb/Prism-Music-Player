@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import IconButton from '@mui/material/IconButton';
@@ -42,7 +42,7 @@ export interface LyricsSplitLayoutProps {
   repeatMode: RepeatMode;
   volRefCallback: (node: HTMLDivElement | null) => void;
   setVolume: (vol: number) => void;
-  volume: number;
+  volume?: number;
   containerRef: React.RefObject<HTMLDivElement | null>;
   isScrollbarVisible: boolean;
   isUserScrolled: boolean;
@@ -71,6 +71,25 @@ export interface LyricsSplitLayoutProps {
   handleClose: () => void;
   onOpenSearch?: () => void;
 }
+
+const LyricsVolumeBox: React.FC<{
+  volRefCallback: (node: HTMLDivElement | null) => void;
+  setVolume: (vol: number) => void;
+  volume?: number;
+}> = React.memo(({ volRefCallback, setVolume, volume: propVolume }) => {
+  const storeVolume = usePlayerStore((s) => s.volume);
+  const volume = propVolume !== undefined ? propVolume : storeVolume;
+  return (
+    <Box ref={volRefCallback} sx={{ display: 'flex', alignItems: 'center', minWidth: 0, flexShrink: 1 }}>
+      <PlayerVolumeControl
+        volume={volume}
+        setVolume={setVolume}
+        width={{ xs: 110, sm: 130, md: 155 }}
+        showAlways
+      />
+    </Box>
+  );
+});
 
 export const LyricsSplitLayout: React.FC<LyricsSplitLayoutProps> = ({
   currentTrack,
@@ -136,24 +155,6 @@ export const LyricsSplitLayout: React.FC<LyricsSplitLayoutProps> = ({
     }
   };
 
-  useEffect(() => {
-    if (!trackArt) {
-      setArtAspectRatio(null);
-      return;
-    }
-    const img = new Image();
-    img.src = trackArt;
-    if (img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
-      setArtAspectRatio(img.naturalWidth / img.naturalHeight);
-    } else {
-      img.onload = () => {
-        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-          setArtAspectRatio(img.naturalWidth / img.naturalHeight);
-        }
-      };
-    }
-  }, [trackArt]);
-
   return (
     <Box sx={{ flex: 1, display: 'grid', gridTemplateColumns: '1fr 1fr', minHeight: 0, width: '100%', height: '100%', overflow: 'hidden', zIndex: 10 }}>
       {/* Left Column (50%): Dynamic Album Art, Track Info, Seekbar & Controls that never overflow */}
@@ -192,7 +193,7 @@ export const LyricsSplitLayout: React.FC<LyricsSplitLayoutProps> = ({
               className="group"
               sx={{
                 position: 'relative',
-                aspectRatio: artAspectRatio ? `${artAspectRatio}` : '1 / 1',
+                aspectRatio: trackArt && artAspectRatio ? `${artAspectRatio}` : '1 / 1',
                 height: '100%',
                 maxHeight: '100%',
                 maxWidth: '100%',
@@ -385,14 +386,11 @@ export const LyricsSplitLayout: React.FC<LyricsSplitLayoutProps> = ({
                   playButtonColor="primary"
                 />
 
-                <Box ref={volRefCallback} sx={{ display: 'flex', alignItems: 'center', minWidth: 0, flexShrink: 1 }}>
-                  <PlayerVolumeControl
-                    volume={volume}
-                    setVolume={setVolume}
-                    width={{ xs: 110, sm: 130, md: 155 }}
-                    showAlways
-                  />
-                </Box>
+                <LyricsVolumeBox
+                  volRefCallback={volRefCallback}
+                  setVolume={setVolume}
+                  volume={volume}
+                />
               </Box>
             </Box>
           </Box>

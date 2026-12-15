@@ -49,6 +49,37 @@ ChartJS.register(
   ArcElement
 );
 
+const HOURS_LABELS = Array.from({ length: 24 }, (_, i) => `${i}:00`);
+
+function withAlpha(color: string, alpha: number): string {
+  const trimmed = color.trim();
+  if (trimmed.startsWith('#')) {
+    const hex = trimmed.slice(1);
+    if (hex.length === 3) {
+      const r = parseInt(hex[0] + hex[0], 16);
+      const g = parseInt(hex[1] + hex[1], 16);
+      const b = parseInt(hex[2] + hex[2], 16);
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+    if (hex.length === 6 || hex.length === 8) {
+      const r = parseInt(hex.slice(0, 2), 16);
+      const g = parseInt(hex.slice(2, 4), 16);
+      const b = parseInt(hex.slice(4, 6), 16);
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+  }
+  const rgbMatch = trimmed.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i);
+  if (rgbMatch) {
+    return `rgba(${rgbMatch[1]}, ${rgbMatch[2]}, ${rgbMatch[3]}, ${alpha})`;
+  }
+  const hslMatch = trimmed.match(/^hsla?\(([^)]+)\)$/i);
+  if (hslMatch) {
+    const inner = hslMatch[1].split(/[/,]/).slice(0, 3).join(', ');
+    return `hsla(${inner}, ${alpha})`;
+  }
+  return `color-mix(in srgb, ${trimmed} ${Math.round(alpha * 100)}%, transparent)`;
+}
+
 const useThemeColors = () => {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const [colors, setColors] = useState({
@@ -96,33 +127,46 @@ export const StatsView: React.FC = () => {
 
   useEffect(() => {
     if (!window.__TAURI_INTERNALS__) return;
+    let cancelled = false;
     const unlisten = listen<number>('p2p-stats-synced', async () => {
       const data = await fetchListeningEvents();
-      setEvents(data);
+      if (!cancelled) {
+        setEvents(data);
+      }
     });
     return () => {
+      cancelled = true;
       unlisten.then((fn) => fn());
     };
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
     async function loadData() {
       if (showDemoStats) {
-        setEvents(generateMockListeningEvents(libraryTracks));
-      } else if (isStatsCollectionEnabled) {
-        const data = await fetchListeningEvents();
-        if (data.length === 0 && showDemoStats) {
+        if (!cancelled) {
           setEvents(generateMockListeningEvents(libraryTracks));
-        } else {
-          setEvents(data);
+          setLoading(false);
         }
-      } else {
-        setEvents([]);
+        return;
       }
-      setLoading(false);
+      if (isStatsCollectionEnabled) {
+        const data = await fetchListeningEvents();
+        if (!cancelled) {
+          setEvents(data);
+          setLoading(false);
+        }
+      } else if (!cancelled) {
+        setEvents([]);
+        setLoading(false);
+      }
     }
     loadData();
-  }, [isStatsCollectionEnabled, showDemoStats, libraryTracks]);
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isStatsCollectionEnabled, showDemoStats, showDemoStats ? libraryTracks : null]);
 
   const filteredEvents = useMemo(() => {
     return filterEventsByTimeRange(events, statsRange);
@@ -150,6 +194,128 @@ export const StatsView: React.FC = () => {
       topGenres: stats.topGenres.map((g, i) => ({ ...g, name: `Genre ${i + 1}` })),
     };
   }, [stats, anonymizeStats]);
+
+  const habitsData = useMemo(
+    () => ({
+      labels: HOURS_LABELS,
+      datasets: [
+        {
+          label: 'Plays',
+          data: stats.listeningHabits,
+          backgroundColor: themeColors.stop1,
+          borderWidth: 0,
+          borderRadius: 4,
+        },
+      ],
+    }),
+    [stats.listeningHabits, themeColors.stop1]
+  );
+
+  const habitsOptions = useMemo(
+    () => ({
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        title: { display: false },
+      },
+      scales: {
+        y: {
+          beginAtZero: true,
+          ticks: { color: 'rgba(255, 255, 255, 0.5)' },
+          grid: { color: 'rgba(255, 255, 255, 0.1)' },
+        },
+        x: {
+          ticks: { color: 'rgba(255, 255, 255, 0.5)' },
+          grid: { display: false },
+        },
+      },
+    }),
+    []
+  );
+
+  const genresData = useMemo(
+    () => ({
+      labels: displayStats.topGenres.map((g) => g.name || 'Unknown'),
+      datasets: [
+        {
+          data: displayStats.topGenres.map((g) => g.count),
+          backgroundColor: [
+            themeColors.stop1,
+            themeColors.stop2,
+            themeColors.stop3,
+            themeColors.stop4,
+            themeColors.stop5,
+          ],
+          borderWidth: 0,
+        },
+      ],
+    }),
+    [
+      displayStats.topGenres,
+      themeColors.stop1,
+      themeColors.stop2,
+      themeColors.stop3,
+      themeColors.stop4,
+      themeColors.stop5,
+    ]
+  );
+
+  const genresOptions = useMemo(
+    () => ({
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: {
+          position: 'right' as const,
+          labels: { color: 'rgba(255, 255, 255, 0.7)' },
+        },
+      },
+      cutout: '70%',
+    }),
+    []
+  );
+
+  const timeChartData = useMemo(() => {
+    const periodData = stats.timeByPeriod.slice(-14);
+    return {
+      labels: periodData.map((p) => p.label),
+      datasets: [
+        {
+          label: 'Listening Time (Hours)',
+          data: periodData.map((p) => (p.ms / (1000 * 60 * 60)).toFixed(2)),
+          borderColor: themeColors.stop1,
+          backgroundColor: withAlpha(themeColors.stop1, 0.2),
+          pointBackgroundColor: themeColors.stop3,
+          pointBorderColor: '#ffffff',
+          fill: true,
+          tension: 0.4,
+        },
+      ],
+    };
+  }, [stats.timeByPeriod, themeColors.stop1, themeColors.stop3]);
+
+  const timeChartOptions = useMemo(
+    () => ({
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+      },
+      scales: {
+        y: {
+          beginAtZero: true,
+          ticks: { color: 'rgba(255, 255, 255, 0.5)' },
+          grid: { color: 'rgba(255, 255, 255, 0.1)' },
+        },
+        x: {
+          ticks: { color: 'rgba(255, 255, 255, 0.5)' },
+          grid: { display: false },
+        },
+      },
+    }),
+    []
+  );
 
   if (!isStatsCollectionEnabled && !showDemoStats) {
     return (
@@ -204,105 +370,6 @@ export const StatsView: React.FC = () => {
     );
   }
 
-  const hoursLabels = Array.from({ length: 24 }, (_, i) => `${i}:00`);
-  const habitsData = {
-    labels: hoursLabels,
-    datasets: [
-      {
-        label: 'Plays',
-        data: stats.listeningHabits,
-        backgroundColor: themeColors.stop1,
-        borderWidth: 0,
-        borderRadius: 4,
-      },
-    ],
-  };
-
-  const habitsOptions = {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: {
-      legend: { display: false },
-      title: { display: false },
-    },
-    scales: {
-      y: {
-        beginAtZero: true,
-        ticks: { color: 'rgba(255, 255, 255, 0.5)' },
-        grid: { color: 'rgba(255, 255, 255, 0.1)' },
-      },
-      x: {
-        ticks: { color: 'rgba(255, 255, 255, 0.5)' },
-        grid: { display: false },
-      },
-    },
-  };
-
-  const genresData = {
-    labels: displayStats.topGenres.map((g) => g.name || 'Unknown'),
-    datasets: [
-      {
-        data: displayStats.topGenres.map((g) => g.count),
-        backgroundColor: [
-          themeColors.stop1,
-          themeColors.stop2,
-          themeColors.stop3,
-          themeColors.stop4,
-          themeColors.stop5,
-        ],
-        borderWidth: 0,
-      },
-    ],
-  };
-
-  const genresOptions = {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: {
-      legend: {
-        position: 'right' as const,
-        labels: { color: 'rgba(255, 255, 255, 0.7)' },
-      },
-    },
-    cutout: '70%',
-  };
-
-  const periodData = stats.timeByPeriod.slice(-14);
-  const timeChartData = {
-    labels: periodData.map((p) => p.label),
-    datasets: [
-      {
-        label: 'Listening Time (Hours)',
-        data: periodData.map((p) => (p.ms / (1000 * 60 * 60)).toFixed(2)),
-        borderColor: themeColors.stop1,
-        backgroundColor: `${themeColors.stop1}33`,
-        pointBackgroundColor: themeColors.stop3,
-        pointBorderColor: '#ffffff',
-        fill: true,
-        tension: 0.4,
-      },
-    ],
-  };
-
-  const timeChartOptions = {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: {
-      legend: { display: false },
-    },
-    scales: {
-      y: {
-        beginAtZero: true,
-        ticks: { color: 'rgba(255, 255, 255, 0.5)' },
-        grid: { color: 'rgba(255, 255, 255, 0.1)' },
-      },
-      x: {
-        ticks: { color: 'rgba(255, 255, 255, 0.5)' },
-        grid: { display: false },
-      },
-    },
-  };
-
   return (
     <Box
       sx={{
@@ -339,8 +406,8 @@ export const StatsView: React.FC = () => {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              bgcolor: `${themeColors.stop1}20`,
-              border: `1px solid ${themeColors.stop1}50`,
+              bgcolor: withAlpha(themeColors.stop1, 0.125),
+              border: `1px solid ${withAlpha(themeColors.stop1, 0.31)}`,
               color: themeColors.stop1,
             }}
           >
@@ -405,8 +472,8 @@ export const StatsView: React.FC = () => {
             px: 2,
             py: 1.25,
             borderRadius: '12px',
-            bgcolor: `${themeColors.stop1}15`,
-            border: `1px solid ${themeColors.stop1}40`,
+            bgcolor: withAlpha(themeColors.stop1, 0.08),
+            border: `1px solid ${withAlpha(themeColors.stop1, 0.25)}`,
             color: themeColors.stop1,
             fontSize: '12px',
           }}

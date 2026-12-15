@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { usePlayerStore } from '../../store/usePlayerStore';
+import { useShallow } from 'zustand/react/shallow';
 import { PopoutLyricsSettings } from '../../types/player';
 import { useTrackArt } from '../../utils/useTrackArt';
 import { usePopoutSync } from '../../hooks/usePopoutSync';
@@ -7,7 +8,13 @@ import { parseRichLyrics, ParsedLyricLine } from '../../utils/lyricsParser';
 import { fetchLrclibLyrics } from '../../utils/lrclibFetcher';
 import { enrichLyricsWithCache } from '../../utils/japaneseRomanizer';
 import { ensureLyricsFontsLoaded } from '../../utils/lyricsFonts';
-import { InterludeGap, computeActiveLyricState, getLineEndSecs, ANIMATION_OPTIONS } from './types';
+import {
+  InterludeGap,
+  buildLyricTimingIndex,
+  computeActiveLyricState,
+  getLineEndSecs,
+  ANIMATION_OPTIONS,
+} from './types';
 import { LyricLineRow } from './LyricLineRow';
 import { InterludeIndicator } from '../InterludeIndicator';
 import { calculateBalancedFontSize } from '../../utils/lyricsTypography';
@@ -15,6 +22,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { updateLogoGradientFromImage } from '../../utils/colorExtractor';
 import { usePrebakedBlur } from '../../utils/usePrebakedBlur';
+import { smoothScrollTo30Fps } from '../../utils/smoothScroll';
 import {
   Play,
   Pause,
@@ -42,6 +50,66 @@ import IconButton from '@mui/material/IconButton';
 import Switch from '@mui/material/Switch';
 import Box from '@mui/material/Box';
 
+
+const formatTime = (secs: number) => {
+  const s = Math.max(0, Math.floor(secs));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}:${rem.toString().padStart(2, '0')}`;
+};
+
+const PopoutSeekbar: React.FC<{
+  duration: number;
+  onSeek: (secs: number) => void;
+}> = React.memo(({ duration, onSeek }) => {
+  const currentTimeSecs = usePlayerStore((s) => s.currentTime);
+  const [dragSeekVal, setDragSeekVal] = useState<number | null>(null);
+  const displayVal = dragSeekVal !== null ? dragSeekVal : currentTimeSecs;
+
+  return (
+    <div className="shrink-0 flex items-center gap-2 pt-1 z-10">
+      <span className="text-xs font-mono font-medium text-white/90 drop-shadow w-8 text-right shrink-0">
+        {formatTime(displayVal)}
+      </span>
+      <Slider
+        size="small"
+        value={displayVal}
+        min={0}
+        max={duration || 1}
+        step={0.5}
+        onChange={(_e, val) => {
+          setDragSeekVal(val as number);
+        }}
+        onChangeCommitted={(_e, val) => {
+          const target = val as number;
+          setDragSeekVal(null);
+          usePlayerStore.setState({ currentTime: target });
+          onSeek(target);
+        }}
+        sx={{
+          p: '4px 0',
+          color: 'var(--color-stop-1, #6366f1)',
+          '& .MuiSlider-thumb': {
+            width: 10,
+            height: 10,
+            transition: '0.2s cubic-bezier(.47,1.64,.41,.8)',
+            '&:before': { boxShadow: '0 2px 8px 0 rgba(0,0,0,0.4)' },
+            '&:hover, &.Mui-focusVisible': {
+              boxShadow:
+                '0px 0px 0px 6px color-mix(in srgb, var(--color-stop-1, #6366f1) 25%, transparent)',
+            },
+          },
+          '& .MuiSlider-rail': {
+            opacity: 0.25,
+          },
+        }}
+      />
+      <span className="text-xs font-mono font-medium text-white/90 drop-shadow w-8 shrink-0">
+        {formatTime(duration)}
+      </span>
+    </div>
+  );
+});
 
 export const LyricsPopoutView: React.FC = () => {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
@@ -82,12 +150,11 @@ export const LyricsPopoutView: React.FC = () => {
   const [isLoadingLyrics, setIsLoadingLyrics] = useState(false);
   const [showSettingsDrawer, setShowSettingsDrawer] = useState(false);
   const [isPinned, setIsPinned] = useState(popoutSettings.alwaysOnTop ?? true);
-  const [currentTimeSecs, setCurrentTimeSecs] = useState(0);
-  const [dragSeekVal, setDragSeekVal] = useState<number | null>(null);
 
   const [isUserScrolled, setIsUserScrolled] = useState(false);
   const isProgrammaticScrollRef = useRef(false);
   const userScrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelSmoothScrollRef = useRef<(() => void) | null>(null);
 
   const lyricsScrollRef = useRef<HTMLDivElement | null>(null);
   const activeLineRef = useRef<HTMLDivElement | null>(null);
@@ -97,6 +164,10 @@ export const LyricsPopoutView: React.FC = () => {
 
   useEffect(() => {
     ensureLyricsFontsLoaded();
+    return () => {
+      if (userScrollTimerRef.current) clearTimeout(userScrollTimerRef.current);
+      cancelSmoothScrollRef.current?.();
+    };
   }, []);
 
   // Full-resolution album art (not restricted to low-res thumbnail)
@@ -186,7 +257,6 @@ export const LyricsPopoutView: React.FC = () => {
           const res: any = await invoke('get_playback_position');
           const pos = Array.isArray(res) ? res[0] : res;
           if (!isCancelled && typeof pos === 'number' && !isNaN(pos) && pos >= 0) {
-            setCurrentTimeSecs(pos);
             usePlayerStore.setState({ currentTime: pos });
           }
         } catch {}
@@ -196,7 +266,7 @@ export const LyricsPopoutView: React.FC = () => {
     const startPolling = () => {
       if (interval || document.hidden) return;
       pollPosition();
-      interval = setInterval(pollPosition, 75);
+      interval = setInterval(pollPosition, 150);
     };
 
     const stopPolling = () => {
@@ -245,12 +315,14 @@ export const LyricsPopoutView: React.FC = () => {
       setIsLoadingLyrics(true);
 
       if (preferOnlineLyrics) {
+        const preferWord =
+          usePlayerStore.getState().popoutLyricsSettings.karaokeMode === 'word' || preferWordSyncedLyrics;
         const online = await fetchLrclibLyrics(
           currentTrack.title,
           currentTrack.artist,
           currentTrack.album,
           currentTrack.duration_secs,
-          popoutSettings.karaokeMode === 'word' || preferWordSyncedLyrics
+          preferWord
         );
         if (isMounted && online) {
           setRawLrc(online);
@@ -270,12 +342,14 @@ export const LyricsPopoutView: React.FC = () => {
       }
 
       // Fallback: LRCLIB online lookup
+      const preferWord =
+        usePlayerStore.getState().popoutLyricsSettings.karaokeMode === 'word' || preferWordSyncedLyrics;
       const online = await fetchLrclibLyrics(
         currentTrack.title,
         currentTrack.artist,
         currentTrack.album,
         currentTrack.duration_secs,
-        popoutSettings.karaokeMode === 'word' || preferWordSyncedLyrics
+        preferWord
       );
       if (isMounted) {
         setRawLrc(online || '');
@@ -288,13 +362,15 @@ export const LyricsPopoutView: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [currentTrack?.id, currentTrack?.path, popoutSettings.karaokeMode, preferWordSyncedLyrics, preferOnlineLyrics]);
+  }, [currentTrack?.id, currentTrack?.path, preferWordSyncedLyrics, preferOnlineLyrics]);
 
   // Reset scroll and re-align lyrics to the top when skipping or advancing tracks
   useEffect(() => {
     setIsUserScrolled(false);
+    cancelSmoothScrollRef.current?.();
+    cancelSmoothScrollRef.current = null;
     if (lyricsScrollRef.current) {
-      lyricsScrollRef.current.scrollTo({ top: 0, behavior: 'auto' });
+      lyricsScrollRef.current.scrollTop = 0;
     }
   }, [currentTrack?.id]);
 
@@ -328,8 +404,8 @@ export const LyricsPopoutView: React.FC = () => {
 
       if (!isCancelled) {
         setLines(processed);
-        if (lyricsScrollRef.current && currentTimeSecs <= 1.0) {
-          lyricsScrollRef.current.scrollTo({ top: 0, behavior: 'auto' });
+        if (lyricsScrollRef.current && usePlayerStore.getState().currentTime <= 1.0) {
+          lyricsScrollRef.current.scrollTop = 0;
         }
       }
     };
@@ -372,9 +448,16 @@ export const LyricsPopoutView: React.FC = () => {
     return interludes;
   }, [lines]);
 
-  const activeLyricState = useMemo(() => {
-    return computeActiveLyricState(currentTimeSecs, lines, interludeList);
-  }, [currentTimeSecs, lines, interludeList]);
+  const lyricTimingIndex = useMemo(
+    () => buildLyricTimingIndex(lines, interludeList),
+    [lines, interludeList]
+  );
+
+  const interludeByInsertIndex = lyricTimingIndex.interludeByInsertIndex;
+
+  const activeLyricState = usePlayerStore(
+    useShallow((s) => computeActiveLyricState(s.currentTime, lines, interludeList, lyricTimingIndex))
+  );
 
   const { activeIndex, activeLinesKey, activeInterludeKey, isCurrentLinePassed } = activeLyricState;
 
@@ -387,6 +470,20 @@ export const LyricsPopoutView: React.FC = () => {
     if (!activeInterludeKey) return null;
     return interludeList.find((item) => item.key === activeInterludeKey) || null;
   }, [activeInterludeKey, interludeList]);
+
+  const handleSeek = useCallback(
+    (secs: number) => {
+      sendCommand('seek', secs);
+    },
+    [sendCommand]
+  );
+
+  const handleUserScrollIntent = useCallback(() => {
+    cancelSmoothScrollRef.current?.();
+    cancelSmoothScrollRef.current = null;
+    isProgrammaticScrollRef.current = false;
+    setIsUserScrolled(true);
+  }, []);
 
   // Auto-scroll logic: ensures active line or active interlude is perfectly centered in the viewport
   const scrollToActive = useCallback(
@@ -408,16 +505,22 @@ export const LyricsPopoutView: React.FC = () => {
         const containerRect = container.getBoundingClientRect();
         const elRect = activeEl.getBoundingClientRect();
         const elTopRelativeToContent = elRect.top - containerRect.top + container.scrollTop;
-        const targetScrollTop = elTopRelativeToContent - containerRect.height / 2 + elRect.height / 2;
+        const targetScrollTop = Math.max(
+          0,
+          elTopRelativeToContent - containerRect.height / 2 + elRect.height / 2
+        );
         isProgrammaticScrollRef.current = true;
-        container.scrollTo({
-          top: Math.max(0, targetScrollTop),
-          behavior: smooth ? 'smooth' : 'auto',
-        });
+        cancelSmoothScrollRef.current?.();
+        if (smooth) {
+          cancelSmoothScrollRef.current = smoothScrollTo30Fps(container, targetScrollTop, 260);
+        } else {
+          container.scrollTop = targetScrollTop;
+          cancelSmoothScrollRef.current = null;
+        }
         if (userScrollTimerRef.current) clearTimeout(userScrollTimerRef.current);
         userScrollTimerRef.current = setTimeout(() => {
           isProgrammaticScrollRef.current = false;
-        }, 350);
+        }, smooth ? 300 : 80);
       }
     },
     [activeIndex, activeInterlude]
@@ -428,14 +531,6 @@ export const LyricsPopoutView: React.FC = () => {
       scrollToActive(true);
     }
   }, [activeIndex, activeInterlude?.key, isUserScrolled, scrollToActive]);
-
-  // Timestamp formatter
-  const formatTime = (secs: number) => {
-    const s = Math.max(0, Math.floor(secs));
-    const m = Math.floor(s / 60);
-    const rem = s % 60;
-    return `${m}:${rem.toString().padStart(2, '0')}`;
-  };
 
   // Background styling & true transparency (no ugly outlines on album art color)
   const bgStyle = useMemo(() => {
@@ -570,7 +665,7 @@ export const LyricsPopoutView: React.FC = () => {
         {/* Left: Brand / Title */}
         <div data-tauri-drag-region className="flex items-center gap-1.5 text-xs font-semibold text-zinc-300">
           <Disc3
-            className="w-3.5 h-3.5 animate-spin"
+            className={`w-3.5 h-3.5 ${isPlaying ? 'animate-spin' : ''}`}
             style={{ animationDuration: '8s', color: 'var(--color-stop-1, #6366f1)' }}
           />
           <span className="tracking-wide font-semibold text-zinc-200">Prism Mini</span>
@@ -682,12 +777,8 @@ export const LyricsPopoutView: React.FC = () => {
             {/* Scrolling Lyrics Area */}
             <div
               ref={lyricsScrollRef}
-              onWheel={() => {
-                if (!isProgrammaticScrollRef.current) setIsUserScrolled(true);
-              }}
-              onTouchMove={() => {
-                if (!isProgrammaticScrollRef.current) setIsUserScrolled(true);
-              }}
+              onWheel={handleUserScrollIntent}
+              onTouchMove={handleUserScrollIntent}
               style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
               className="flex-1 min-h-0 overflow-y-auto no-scrollbar flex flex-col items-center gap-4 px-6 py-2 text-center relative"
             >
@@ -892,12 +983,8 @@ export const LyricsPopoutView: React.FC = () => {
             >
               <div
                 ref={lyricsScrollRef}
-                onWheel={() => {
-                  if (!isProgrammaticScrollRef.current) setIsUserScrolled(true);
-                }}
-                onTouchMove={() => {
-                  if (!isProgrammaticScrollRef.current) setIsUserScrolled(true);
-                }}
+                onWheel={handleUserScrollIntent}
+                onTouchMove={handleUserScrollIntent}
                 style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
                 className="w-full h-full min-w-0 overflow-y-auto no-scrollbar flex flex-col items-center gap-4 px-6 py-2 text-center relative"
               >
@@ -931,49 +1018,7 @@ export const LyricsPopoutView: React.FC = () => {
 
         {/* Optional Seekbar */}
         {popoutSettings.showSeekbar && (
-          <div className="shrink-0 flex items-center gap-2 pt-1 z-10">
-            <span className="text-xs font-mono font-medium text-white/90 drop-shadow w-8 text-right shrink-0">
-              {formatTime(dragSeekVal !== null ? dragSeekVal : currentTimeSecs)}
-            </span>
-            <Slider
-              size="small"
-              value={dragSeekVal !== null ? dragSeekVal : currentTimeSecs}
-              min={0}
-              max={duration || 1}
-              step={0.5}
-              onChange={(_e, val) => {
-                const target = val as number;
-                setDragSeekVal(target);
-              }}
-              onChangeCommitted={(_e, val) => {
-                const target = val as number;
-                setDragSeekVal(null);
-                setCurrentTimeSecs(target);
-                usePlayerStore.setState({ currentTime: target });
-                sendCommand('seek', target);
-              }}
-              sx={{
-                p: '4px 0',
-                color: 'var(--color-stop-1, #6366f1)',
-                '& .MuiSlider-thumb': {
-                  width: 10,
-                  height: 10,
-                  transition: '0.2s cubic-bezier(.47,1.64,.41,.8)',
-                  '&:before': { boxShadow: '0 2px 8px 0 rgba(0,0,0,0.4)' },
-                  '&:hover, &.Mui-focusVisible': {
-                    boxShadow:
-                      '0px 0px 0px 6px color-mix(in srgb, var(--color-stop-1, #6366f1) 25%, transparent)',
-                  },
-                },
-                '& .MuiSlider-rail': {
-                  opacity: 0.25,
-                },
-              }}
-            />
-            <span className="text-xs font-mono font-medium text-white/90 drop-shadow w-8 shrink-0">
-              {formatTime(duration)}
-            </span>
-          </div>
+          <PopoutSeekbar duration={duration} onSeek={handleSeek} />
         )}
 
         {/* Optional Playback Controls Bar */}
@@ -1493,7 +1538,7 @@ export const LyricsPopoutView: React.FC = () => {
       const distance = Math.min(2, rawDistance);
 
       const interludeBefore = !isUnsynced
-        ? interludeList.find((item) => item.insertIndex === idx)
+        ? interludeByInsertIndex.get(idx) ?? null
         : null;
 
       return (
@@ -1504,7 +1549,6 @@ export const LyricsPopoutView: React.FC = () => {
               id={interludeBefore.key}
               startSecs={interludeBefore.startSecs}
               endSecs={interludeBefore.endSecs}
-              currentTime={currentTimeSecs}
               isPlaying={isPlaying}
               isActive={activeInterlude?.key === interludeBefore.key}
               isPast={activeIndex >= interludeBefore.insertIndex}
@@ -1515,7 +1559,7 @@ export const LyricsPopoutView: React.FC = () => {
               }
               lyricsFontSizePreset={computedFontSize.preset}
               activeFontSize={computedFontSize.active}
-              onSeek={(secs) => sendCommand('seek', secs)}
+              onSeek={handleSeek}
             />
           )}
           <LyricLineRow
@@ -1534,7 +1578,7 @@ export const LyricsPopoutView: React.FC = () => {
             activeFontSize={computedFontSize.active}
             inactiveFontSize={computedFontSize.inactive}
             activeLineRef={isActive ? activeLineRef : null}
-            onSeek={(secs) => sendCommand('seek', secs)}
+            onSeek={handleSeek}
             compact
             isTransparent={isTransparent}
             karaokeMode={popoutSettings.karaokeMode}

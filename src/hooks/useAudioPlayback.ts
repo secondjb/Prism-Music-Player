@@ -25,7 +25,8 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
   const showLyricsFullscreen = usePlayerStore((s) => s.showLyricsFullscreen);
   const activeTab = usePlayerStore((s) => s.activeTab);
   const nextTrack = usePlayerStore((s) => s.nextTrack);
-  const sleepTimer = usePlayerStore((s) => s.sleepTimer);
+  const sleepTimerActive = usePlayerStore((s) => s.sleepTimer.active);
+  const sleepTimerMode = usePlayerStore((s) => s.sleepTimer.mode);
   const tickSleepTimerSecond = usePlayerStore((s) => s.tickSleepTimerSecond);
   const p2pConnectedClients = usePlayerStore((s) => s.p2pConnectedClients);
 
@@ -46,18 +47,20 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
         state.syncNextTrackToBackend();
       }
 
-      if (
+      const hasImmediateStateChange =
         state.currentTrack !== prevState.currentTrack ||
         state.isPlaying !== prevState.isPlaying ||
-        state.volume !== prevState.volume ||
         state.repeatMode !== prevState.repeatMode ||
         state.shuffleEnabled !== prevState.shuffleEnabled ||
         state.queue !== prevState.queue ||
         state.userQueue !== prevState.userQueue ||
         state.currentIndex !== prevState.currentIndex ||
-        state.p2pActiveDeviceId !== prevState.p2pActiveDeviceId
-      ) {
+        state.p2pActiveDeviceId !== prevState.p2pActiveDeviceId;
+
+      if (hasImmediateStateChange) {
         broadcastStateSync(true);
+      } else if (state.volume !== prevState.volume) {
+        broadcastStateSync(false);
       }
 
       if (state.playlists !== prevState.playlists) {
@@ -85,24 +88,30 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
   // Listen for event-driven audio output device changes from Rust (IMMNotificationClient)
   useEffect(() => {
     if (!window.__TAURI_INTERNALS__) return;
+    let disposed = false;
     let unlisten: (() => void) | null = null;
     listen<string>('audio-device-changed', (event) => {
       if (event.payload) {
         usePlayerStore.getState().setActiveAudioDeviceName(event.payload);
       }
     }).then((fn) => {
-      unlisten = fn;
+      if (disposed) {
+        fn();
+      } else {
+        unlisten = fn;
+      }
     });
 
     invoke<any>('get_audio_output_details', { forceRefresh: false })
       .then((details) => {
-        if (details && details.active_device_name) {
+        if (!disposed && details && details.active_device_name) {
           usePlayerStore.getState().setActiveAudioDeviceName(details.active_device_name);
         }
       })
       .catch(() => {});
 
     return () => {
+      disposed = true;
       unlisten?.();
     };
   }, []);
@@ -253,25 +262,22 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
 
   // Sleep timer interval tick (runs globally)
   useEffect(() => {
-    if (!sleepTimer.active || sleepTimer.mode !== 'time') return;
+    if (!sleepTimerActive || sleepTimerMode !== 'time') return;
     const interval = setInterval(() => {
       tickSleepTimerSecond();
     }, 1000);
     return () => clearInterval(interval);
-  }, [sleepTimer.active, sleepTimer.mode, tickSleepTimerSecond]);
+  }, [sleepTimerActive, sleepTimerMode, tickSleepTimerSecond]);
 
-  // Sync MediaSession metadata & action handlers for Windows System Media Transport Controls (SMTC)
+  // Sync MediaSession metadata for Windows System Media Transport Controls (SMTC)
   useEffect(() => {
-    if (window.__TAURI_INTERNALS__) {
-      if (currentTrack) {
-        invoke('update_media_controls_metadata', {
-          title: currentTrack.title,
-          artist: currentTrack.artist,
-          album: currentTrack.album || '',
-          durationSecs: currentTrack.duration_secs || null,
-        }).catch(() => {});
-      }
-      invoke('update_media_controls_playback', { isPlaying }).catch(() => {});
+    if (window.__TAURI_INTERNALS__ && currentTrack) {
+      invoke('update_media_controls_metadata', {
+        title: currentTrack.title,
+        artist: currentTrack.artist,
+        album: currentTrack.album || '',
+        durationSecs: currentTrack.duration_secs || null,
+      }).catch(() => {});
     }
 
     if (!('mediaSession' in navigator)) return;
@@ -286,9 +292,17 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
     } else {
       navigator.mediaSession.metadata = null;
     }
+  }, [currentTrack, trackArt]);
 
-    navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
-  }, [currentTrack, isPlaying, trackArt]);
+  // Sync MediaSession & SMTC playback state independently from metadata
+  useEffect(() => {
+    if (window.__TAURI_INTERNALS__) {
+      invoke('update_media_controls_playback', { isPlaying }).catch(() => {});
+    }
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
+    }
+  }, [isPlaying]);
 
   // MediaSession Action Handlers
   useEffect(() => {
@@ -367,47 +381,98 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
     window.addEventListener('dragover', handleGlobalDrag, false);
     window.addEventListener('drop', handleGlobalDrag, false);
 
+    let disposed = false;
     const unlistens: (() => void)[] = [];
+    const registerListen = <T,>(
+      event: string,
+      handler: (e: { payload: T }) => void
+    ) => {
+      listen<T>(event, handler).then((unlistenFn) => {
+        if (disposed) {
+          unlistenFn();
+        } else {
+          unlistens.push(unlistenFn);
+        }
+      });
+    };
+
+    const pendingAnalysisUpdates = new Map<string, { bpm?: number; key?: string }>();
+    let pendingAnalysisProgress: { current: number; total: number } | null = null;
+    let analysisFlushTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const flushAnalysisBatch = () => {
+      if (analysisFlushTimer !== null) {
+        clearTimeout(analysisFlushTimer);
+        analysisFlushTimer = null;
+      }
+      if (disposed) return;
+
+      const progressSnapshot = pendingAnalysisProgress;
+      pendingAnalysisProgress = null;
+
+      if (pendingAnalysisUpdates.size > 0) {
+        const updatesSnapshot = new Map(pendingAnalysisUpdates);
+        pendingAnalysisUpdates.clear();
+        const store = usePlayerStore.getState();
+        const currentTracks = Array.isArray(store.tracks) ? store.tracks : [];
+        let changed = false;
+        const updatedTracks = currentTracks.map((t) => {
+          const patch = updatesSnapshot.get(t.id);
+          if (!patch) return t;
+          changed = true;
+          return {
+            ...t,
+            ...(patch.bpm !== undefined ? { bpm: patch.bpm } : {}),
+            ...(patch.key !== undefined ? { key: patch.key } : {}),
+          };
+        });
+
+        usePlayerStore.setState({
+          ...(changed ? { tracks: updatedTracks } : {}),
+          ...(progressSnapshot ? { audioAnalysisProgress: progressSnapshot } : {}),
+        });
+      } else if (progressSnapshot) {
+        usePlayerStore.setState({ audioAnalysisProgress: progressSnapshot });
+      }
+    };
+
     if (window.__TAURI_INTERNALS__) {
-      listen('track-transitioned', () => {
+      registerListen('track-transitioned', () => {
         usePlayerStore.getState().onTrackTransitioned();
-      }).then((unlistenFn) => {
-        unlistens.push(unlistenFn);
       });
 
-      listen('track-finished', () => {
+      registerListen('track-finished', () => {
         usePlayerStore.getState().nextTrack(false);
-      }).then((unlistenFn) => {
-        unlistens.push(unlistenFn);
       });
 
-      listen<{ current: number; total: number; track_id: string; bpm?: number; key?: string }>(
+      registerListen<{ current: number; total: number; track_id: string; bpm?: number; key?: string; is_finished?: boolean }>(
         'audio_analysis_progress',
         (e) => {
-          const { current, total, track_id, bpm, key } = e.payload;
-          const store = usePlayerStore.getState();
-          const currentTracks = Array.isArray(store.tracks) ? store.tracks : [];
-          const idx = currentTracks.findIndex((t) => t.id === track_id);
-          if (idx !== -1) {
-            const updated = currentTracks.slice();
-            updated[idx] = {
-              ...updated[idx],
+          const { current, total, track_id, bpm, key, is_finished } = e.payload;
+          pendingAnalysisProgress = { current, total };
+          if (bpm !== undefined || key !== undefined) {
+            const existing = pendingAnalysisUpdates.get(track_id) || {};
+            pendingAnalysisUpdates.set(track_id, {
+              ...existing,
               ...(bpm !== undefined ? { bpm } : {}),
               ...(key !== undefined ? { key } : {}),
-            };
-            usePlayerStore.setState({
-              tracks: updated,
-              audioAnalysisProgress: { current, total },
             });
-          } else {
-            usePlayerStore.setState({ audioAnalysisProgress: { current, total } });
+          }
+          if (is_finished || (total > 0 && current >= total)) {
+            flushAnalysisBatch();
+          } else if (analysisFlushTimer === null) {
+            analysisFlushTimer = setTimeout(flushAnalysisBatch, 250);
           }
         }
-      ).then((unlistenFn) => {
-        unlistens.push(unlistenFn);
-      });
+      );
 
-      listen<any[]>('audio_analysis_completed', (e) => {
+      registerListen<any[]>('audio_analysis_completed', (e) => {
+        if (analysisFlushTimer !== null) {
+          clearTimeout(analysisFlushTimer);
+          analysisFlushTimer = null;
+        }
+        pendingAnalysisUpdates.clear();
+        pendingAnalysisProgress = null;
         if (Array.isArray(e.payload) && e.payload.length > 0) {
           usePlayerStore.setState({
             tracks: e.payload,
@@ -416,11 +481,9 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
         } else {
           usePlayerStore.setState({ audioAnalysisProgress: null });
         }
-      }).then((unlistenFn) => {
-        unlistens.push(unlistenFn);
       });
 
-      listen<string>('media-control', (event) => {
+      registerListen<string>('media-control', (event) => {
         const store = usePlayerStore.getState();
         switch (event.payload) {
           case 'play':
@@ -443,30 +506,22 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
             store.previousTrack();
             break;
         }
-      }).then((unlistenFn) => {
-        unlistens.push(unlistenFn);
       });
 
-      listen('media-prev', () => {
+      registerListen('media-prev', () => {
         usePlayerStore.getState().previousTrack();
-      }).then((unlistenFn) => {
-        unlistens.push(unlistenFn);
       });
 
-      listen('media-toggle', () => {
+      registerListen('media-toggle', () => {
         usePlayerStore.getState().togglePlay();
-      }).then((unlistenFn) => {
-        unlistens.push(unlistenFn);
       });
 
-      listen('media-next', () => {
+      registerListen('media-next', () => {
         usePlayerStore.getState().nextTrack();
-      }).then((unlistenFn) => {
-        unlistens.push(unlistenFn);
       });
 
       // P2P Companion remote command handling
-      listen('p2p-command', (event: any) => {
+      registerListen('p2p-command', (event: any) => {
         const { action, seekPositionMs, volume, repeatMode, trackFilename, trackTitle, trackArtist, queueFilenames, index, fromIndex, toIndex } = event.payload || {};
         const store = usePlayerStore.getState();
         switch (action) {
@@ -733,12 +788,10 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
             store.cancelSleepTimer();
             break;
         }
-      }).then((unlistenFn) => {
-        unlistens.push(unlistenFn);
       });
 
       // P2P Output routing sync (checkboxes & starred queue authority)
-      listen('p2p-routing-sync', (event: any) => {
+      registerListen('p2p-routing-sync', (event: any) => {
         const { isDesktopEnabled, isCompanionEnabled, starredDeviceId } = event.payload || {};
         const store = usePlayerStore.getState();
         if (typeof isDesktopEnabled === 'boolean') {
@@ -750,12 +803,10 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
         if (starredDeviceId) {
           store.setStarredDeviceId(starredDeviceId);
         }
-      }).then((unlistenFn) => {
-        unlistens.push(unlistenFn);
       });
 
       // P2P Companion remote playback state sync (when phone is actively playing)
-      listen('p2p-remote-state-sync', (event: any) => {
+      registerListen('p2p-remote-state-sync', (event: any) => {
         const state = event.payload;
         if (!state) return;
         const store = usePlayerStore.getState();
@@ -787,20 +838,23 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
                 if (found) syncedQueue.push(found);
               }
             }
+            const isSameQueue =
+              syncedQueue.length === store.queue.length &&
+              syncedQueue.every((t, i) => t.id === store.queue[i]?.id);
+            const nextQueue = syncedQueue.length > 0 && !isSameQueue ? syncedQueue : store.queue;
+
             usePlayerStore.setState({
-              currentTrack: matched,
-              queue: syncedQueue.length > 0 ? syncedQueue : store.queue,
+              currentTrack: store.currentTrack?.id === matched.id ? store.currentTrack : matched,
+              queue: nextQueue,
               currentTime: (state.positionMs || 0) / 1000,
               duration: (state.durationMs || 0) > 0 ? state.durationMs / 1000 : (matched.duration_secs || store.duration),
             });
           }
         }
-      }).then((unlistenFn) => {
-        unlistens.push(unlistenFn);
       });
 
       // P2P Companion audio output target handoff (desktop vs android companion)
-      listen('p2p-swap-device', (event: any) => {
+      registerListen('p2p-swap-device', (event: any) => {
         const { targetDeviceId } = event.payload || {};
         const store = usePlayerStore.getState();
         store.setP2pActiveDeviceId(targetDeviceId);
@@ -825,47 +879,37 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
           }
         }
         broadcastStateSync(true);
-      }).then((unlistenFn) => {
-        unlistens.push(unlistenFn);
       });
 
       // P2P Companion requested instantaneous state sync (e.g. after handshake approval)
-      listen('p2p-request-state-sync', () => {
+      registerListen('p2p-request-state-sync', () => {
         lastCompanionConnectTime = performance.now();
         broadcastStateSync(true);
         broadcastPlaylistsSync();
-      }).then((unlistenFn) => {
-        unlistens.push(unlistenFn);
       });
 
       // P2P Companion playlist synchronization
-      listen('p2p-playlist-sync', (event: any) => {
+      registerListen('p2p-playlist-sync', (event: any) => {
         const { playlists } = event.payload || {};
         if (Array.isArray(playlists)) {
           usePlayerStore.getState().syncIncomingPlaylists(playlists);
         }
-      }).then((unlistenFn) => {
-        unlistens.push(unlistenFn);
       });
 
       // P2P Companion library manifest diff request
-      listen('p2p-manifest-req', () => {
+      registerListen('p2p-manifest-req', () => {
         broadcastLibraryManifest().catch(console.error);
-      }).then((unlistenFn) => {
-        unlistens.push(unlistenFn);
       });
 
       // P2P Companion file chunk transfer completed
-      listen('p2p-file-received', (event: any) => {
+      registerListen('p2p-file-received', (event: any) => {
         console.log('[P2P Sync] Incoming audio file received from companion:', event.payload);
         const store = usePlayerStore.getState();
         store.rescanConfiguredLibraries?.();
-      }).then((unlistenFn) => {
-        unlistens.push(unlistenFn);
       });
 
       // P2P Connected companion device count updates
-      listen('p2p-client-count-changed', (event: any) => {
+      registerListen('p2p-client-count-changed', (event: any) => {
         lastCompanionConnectTime = performance.now();
         const count = typeof event.payload === 'number' ? event.payload : 0;
         usePlayerStore.getState().setP2pConnectedClients(count);
@@ -875,12 +919,10 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
             broadcastPlaylistsSync().catch(console.error);
           }, 300);
         }
-      }).then((unlistenFn) => {
-        unlistens.push(unlistenFn);
       });
 
       // P2P Companion device paired event
-      listen('p2p-client-paired', (event: any) => {
+      registerListen('p2p-client-paired', (event: any) => {
         lastCompanionConnectTime = performance.now();
         const { deviceName, clientVersion } = event.payload || {};
         usePlayerStore.getState().addP2pPairedClient({
@@ -892,64 +934,62 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
           broadcastLibraryManifest().catch(console.error);
           broadcastPlaylistsSync().catch(console.error);
         }, 300);
-      }).then((unlistenFn) => {
-        unlistens.push(unlistenFn);
       });
 
-      listen(
-        'replaygain-scan-progress',
-        (event: {
-          payload: {
-            current: number;
-            total: number;
-            path: string;
-            replay_gain_db: number | null;
-            replay_gain_peak: number | null;
-            error: string | null;
-            is_finished: boolean;
-          };
-        }) => {
-          const { current, total, path, replay_gain_db, replay_gain_peak, is_finished } =
-            event.payload;
-          usePlayerStore.getState().setReplayGainScanProgress({
-            current,
-            total,
-            path,
-            isFinished: is_finished,
-          });
-          if (replay_gain_db != null) {
-            usePlayerStore.getState().updateTrackReplayGain(path, replay_gain_db, replay_gain_peak);
-          }
+      registerListen<{
+        current: number;
+        total: number;
+        path: string;
+        replay_gain_db: number | null;
+        replay_gain_peak: number | null;
+        error: string | null;
+        is_finished: boolean;
+      }>('replaygain-scan-progress', (event) => {
+        const { current, total, path, replay_gain_db, replay_gain_peak, is_finished } =
+          event.payload;
+        usePlayerStore.getState().setReplayGainScanProgress({
+          current,
+          total,
+          path,
+          isFinished: is_finished,
+        });
+        if (replay_gain_db != null) {
+          usePlayerStore.getState().updateTrackReplayGain(path, replay_gain_db, replay_gain_peak);
         }
-      ).then((unlistenFn) => {
-        unlistens.push(unlistenFn);
       });
     }
 
     // Global active scroll detection for auto-hiding scrollbar pills
-    let scrollTimeout: any;
+    const scrollTimeouts = new WeakMap<Element, ReturnType<typeof setTimeout>>();
     const handleScroll = (e: Event) => {
       const target = e.target as HTMLElement;
       if (target && target.classList) {
         target.classList.add('is-scrolling');
         const grid = target.closest('revo-grid');
         if (grid) grid.classList.add('is-scrolling');
-        clearTimeout(scrollTimeout);
-        scrollTimeout = setTimeout(() => {
+        const prevTimeout = scrollTimeouts.get(target);
+        if (prevTimeout) clearTimeout(prevTimeout);
+        const nextTimeout = setTimeout(() => {
+          scrollTimeouts.delete(target);
+          if (disposed) return;
           target.classList.remove('is-scrolling');
           if (grid) grid.classList.remove('is-scrolling');
         }, 1000);
+        scrollTimeouts.set(target, nextTimeout);
       }
     };
     window.addEventListener('scroll', handleScroll, { capture: true, passive: true });
 
     return () => {
+      disposed = true;
+      if (analysisFlushTimer !== null) {
+        clearTimeout(analysisFlushTimer);
+      }
       window.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('contextmenu', handleContextMenu);
       window.removeEventListener('dragover', handleGlobalDrag, false);
       window.removeEventListener('drop', handleGlobalDrag, false);
       window.removeEventListener('scroll', handleScroll, { capture: true });
-      clearTimeout(scrollTimeout);
       unlistens.forEach((fn) => fn());
     };
   }, []);

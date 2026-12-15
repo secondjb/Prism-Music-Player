@@ -49,9 +49,10 @@ export function usePrebakedBlur(
   blurPx: number,
   enabled: boolean = true
 ): string | null {
+  const scaledBlur = computeScaledBlur(blurPx);
   const [bakedUrl, setBakedUrl] = useState<string | null>(() => {
     if (!enabled || !src) return null;
-    return blurPx <= 0 ? src : null;
+    return scaledBlur <= 0 ? src : null;
   });
 
   useEffect(() => {
@@ -60,17 +61,19 @@ export function usePrebakedBlur(
       return;
     }
 
-    if (blurPx <= 0) {
+    if (scaledBlur <= 0) {
       setBakedUrl(src);
       return;
     }
 
     let cancelled = false;
+    let baked = false;
     const img = new Image();
     img.crossOrigin = 'anonymous';
 
     const bake = () => {
-      if (cancelled) return;
+      if (cancelled || baked) return;
+      baked = true;
       const dataUrl = prebakeBlurDataUrl(img, blurPx);
       if (!cancelled) {
         // Only fall back to src if canvas is tainted (e.g. external file), never before load
@@ -84,13 +87,17 @@ export function usePrebakedBlur(
     };
     img.src = src;
     if (img.complete && img.naturalWidth > 0) {
+      img.onload = null;
       bake();
     }
 
     return () => {
       cancelled = true;
+      img.onload = null;
+      img.onerror = null;
     };
-  }, [src, blurPx, enabled]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [src, scaledBlur, enabled]);
 
   return bakedUrl;
 }

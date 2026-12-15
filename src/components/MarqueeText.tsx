@@ -56,6 +56,11 @@ export const MarqueeText: React.FC<MarqueeTextProps> = ({
       return;
     }
 
+    if (isPaused) {
+      controls.stop();
+      return;
+    }
+
     const scrollDuration = Math.max(1, overflow / speed);
     const returnDuration = Math.min(2, Math.max(0.8, overflow / (speed * 1.8)));
     const totalDuration = startDelay + scrollDuration + endDelay + returnDuration;
@@ -76,7 +81,11 @@ export const MarqueeText: React.FC<MarqueeTextProps> = ({
         repeatType: 'loop',
       },
     });
-  }, [overflow, speed, startDelay, endDelay, text, controls]);
+
+    return () => {
+      controls.stop();
+    };
+  }, [overflow, speed, startDelay, endDelay, text, controls, isPaused]);
 
   return (
     <div
@@ -110,7 +119,6 @@ export const MarqueeText: React.FC<MarqueeTextProps> = ({
         style={{
           display: 'inline-block',
           whiteSpace: 'nowrap',
-          animationPlayState: isPaused ? 'paused' : 'running',
           ...style,
         }}
         className={className}

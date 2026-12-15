@@ -12,7 +12,7 @@ import { AudioDeviceModal } from '../AudioDeviceModal';
 export const PlayerActions: React.FC = () => {
   const isQueueOpen = usePlayerStore((s) => s.isQueueOpen);
   const queueLength = usePlayerStore((s) => s.queue.length);
-  const sleepTimer = usePlayerStore((s) => s.sleepTimer);
+  const sleepTimerActive = usePlayerStore((s) => s.sleepTimer.active);
   const showLyricsFullscreen = usePlayerStore((s) => s.showLyricsFullscreen);
   const setShowLyricsFullscreen = usePlayerStore((s) => s.setShowLyricsFullscreen);
 
@@ -67,7 +67,7 @@ export const PlayerActions: React.FC = () => {
             sx={{
               p: 1,
               borderRadius: '12px',
-              color: sleepTimer.active ? 'var(--color-stop-1, #6366f1)' : '#a1a1aa',
+              color: sleepTimerActive ? 'var(--color-stop-1, #6366f1)' : '#a1a1aa',
               bgcolor: 'transparent',
               border: 'none',
               '&:hover': {
@@ -77,7 +77,7 @@ export const PlayerActions: React.FC = () => {
             }}
           >
             <Timer size={20} />
-            {sleepTimer.active && (
+            {sleepTimerActive && (
               <Box
                 sx={{
                   position: 'absolute',

@@ -64,20 +64,20 @@ Playback is managed by `GlobalAudioEngine`:
    - Opens an exclusive output stream on the active audio endpoint.
    - Devices and capabilities are cached with pre-warming on startup (`pre-warm audio devices cache asynchronously <1ms`).
 2. **Decoder (`symphonia`)**:
-   - Streams audio directly from disk (`File` + `MediaSourceStream`) for MP3, FLAC, WAV, AAC, ALAC, Vorbis, and Opus without buffering entire files into RAM.
+   - Streams audio directly from disk (`File` + `MediaSourceStream`) for MP3, FLAC, WAV, AAC, ALAC, Vorbis, and Opus without buffering entire files into RAM, dynamically growing `SampleBuffer` for variable-blocksize codecs and tracking per-packet channel counts.
    - Reads samples into planar format and normalizes channel interleaving.
 3. **Resampler (`rubato::SincFixedIn`)**:
-   - Automatically resamples non-native sample rates (e.g. 44.1 kHz, 96 kHz, 192 kHz) to match the hardware device's sample rate using high-precision cubic sinc interpolation (`sinc_len: 128`, `oversampling_factor: 256`, `BlackmanHarris2`) with zero per-chunk heap allocations.
-   - Pauses the underlying CPAL/WASAPI stream (`stream.pause()`) when playback is paused or stopped so the real-time audio thread stays idle.
+   - Automatically resamples non-native sample rates (e.g. 44.1 kHz, 96 kHz, 192 kHz) to match the hardware device's sample rate using high-precision cubic sinc interpolation (`sinc_len: 128`, `oversampling_factor: 256`, `BlackmanHarris2`) with zero per-chunk heap allocations, resetting on seeks and flushing tail frames cleanly on EOF.
+   - Pauses the underlying CPAL/WASAPI stream (`stream.pause()`) non-destructively when playback is paused (preserving buffered ring/decoder samples for sample-exact resume), and uses an atomic `flush_counter` / `flush_ack` handshake on `Play`/`Seek`/`Stop` with bulk `rtrb` slice transfers.
 4. **Volume & ReplayGain Normalization**:
-   - Software gain is applied as linear amplitude: `amplitude = volume * 10^(replay_gain_db / 20)`.
+   - Software gain is applied as linear amplitude: `amplitude = volume * 10^(replay_gain_db / 20)` (guarding `is_finite()` and clamping dB bounds).
    - Equal-power crossfading uses standard trigonometric curve `(cos(t), sin(t))` or smooth exponential curve to eliminate volume dips during transitions.
 5. **Gapless Playback**:
-   - A next-track buffer is preloaded before the current track reaches EOF via `AudioCommand::SetNextTrack`.
+   - A next-track buffer is preloaded before the current track reaches EOF via `AudioCommand::SetNextTrack` (invalidating stale preloads when the next track changes and clearing failed/consumed `pending_next` entries).
    - Transition executes seamlessly without closing/reopening the CPAL stream.
 6. **Automatic Output Device Migration & Error Recovery**:
-   - The CPAL stream error callback tracks hardware disconnections via `device_changed: Arc<AtomicBool>`.
-   - In default device mode, the engine polls OS default output device changes every 150ms and migrates streams seamlessly on unplug/plug events.
+   - The CPAL stream error callback tracks hardware disconnections via `device_changed: Arc<AtomicBool>` and wakes the engine via `cmd_tx`.
+   - In default device mode, `IMMNotificationClient` filters `OnDefaultDeviceChanged` to `eRender` + `eMultimedia` and migrates streams seamlessly on unplug/plug events (with 250ms retry recovery when `producer` is offline while playing).
    - Buffer stall detection triggers stream recovery if an audio endpoint ceases consuming frames for >1.5s.
    - `set_output_device` explicitly targets the requested device and immediately updates the active stream without dropping requests.
 
@@ -95,7 +95,7 @@ Playback is managed by `GlobalAudioEngine`:
 The entire application state is stored in a single Zustand store:
 - **Tracks & Library**: `tracks: Track[]`, `trackMap: Map<string, Track>`, `libraryDirectories: string[]`.
 - **Playback**: `currentTrack`, `queue`, `queueIndex`, `isPlaying`, `volume`, `currentTime`, `duration`, `shuffleEnabled`, `repeatMode` (`'off' | 'all' | 'one'`).
-- **Settings & Preferences**: Persisted to `localStorage` under `prism-music-player-store` using Zustand's `partialize` (lightweight user preferences only).
+- **Settings & Preferences**: Persisted to `localStorage` under `prism-music-player-store` using Zustand's `partialize` (lightweight user preferences only), guarded by a shallow `Object.is` persist wrapper that skips serialization/writes on non-persisted ticks (`currentTime`, `selectedTrackIds`, scan progress) and debounces `volume` writes.
 - **Queue & Playback Position Persistence (`src-tauri/src/playback_state.rs` + `src/utils/playbackPersistence.ts`)**: Queue (`queue`, `userQueue`), `currentTrack`, `currentIndex`, `currentTime`, `duration`, `shuffleEnabled`, and `repeatMode` are persisted to `playback_state.db` (SQLite in WAL mode via `rusqlite`) rather than `localStorage`, avoiding WebView2's 5 MB quota and 4–13 Hz JSON serialization overhead. Position is flushed every 5s during playback, immediately on pause, and atomically from `GlobalAudioEngine` on `WindowEvent::CloseRequested`. On startup (`App.tsx`), `hydratePlaybackFromDb` restores the queue/position (with one-time migration from legacy `localStorage`) and calls `syncNextTrackToBackend()`.
 
 #### Performance Rules for Selectors:
@@ -164,8 +164,8 @@ Prism utilizes `@revolist/react-datagrid` (RevoGrid) backed by Stencil web compo
 
 ### 4.3 Album Art & Thumbnail High-Performance Pipeline
 - **Strict Per-Track Keying**: To prevent cross-track artwork pollution across tracks sharing flat directories or unknown albums, artwork and thumbnails are keyed strictly by each audio file's canonical `track.path`.
-- **Rust Disk + In-Memory Tiered Art Caching**: `extract_track_art_with_dir(app_data_dir, path, max_size)` in `src-tauri/src/metadata.rs` downscales grid/table/ambient thumbnails (`max_size = Some(...)`) in Rust via the `image` crate to compact JPEGs persisted in `art_thumbs/` on disk and cached in `THUMB_ART_CACHE` (`256` entries), while `max_size = None` preserves full-resolution original artwork for `LyricsView`, `LyricsPopoutView`, and detail headers in `FULL_ART_CACHE` (`32` entries).
-- **Frontend Blob Art & Palette Caches**: `useTrackArt` stores full-res covers as `Blob` ObjectURLs (`MAX_FULL_ART_CACHE = 4`) and clears `thumbnailCache` (`MAX_THUMB_CACHE = 500`) on minimize; `colorExtractor.ts` caches extracted album palettes in `library.db` (`album_palette_cache`).
+- **Rust Disk + In-Memory Tiered Art Caching**: `extract_track_art_with_dir(app_data_dir, path, max_size)` in `src-tauri/src/metadata.rs` downscales grid/table/ambient thumbnails (`max_size = Some(...)`) in Rust via the `image` crate to compact JPEGs/PNGs persisted atomically (temp-file + rename, bounded to 4,000 files) in `art_thumbs/` on disk and cached in `THUMB_ART_CACHE` (`256` entries), while `max_size = None` preserves full-resolution original artwork for `LyricsView`, `LyricsPopoutView`, and detail headers in `FULL_ART_CACHE` (`32` entries).
+- **Frontend Blob Art & Palette Caches**: `useTrackArt` stores full-res covers as reference-counted `Blob` ObjectURLs (`MAX_FULL_ART_CACHE = 4`, MRU-promoted and deferred-revoked while mounted) and clears `thumbnailCache` (`MAX_THUMB_CACHE = 500`) on minimize; `colorExtractor.ts` caches extracted album palettes in `library.db` (`album_palette_cache`).
 
 ---
 
@@ -211,8 +211,8 @@ Prism utilizes `@revolist/react-datagrid` (RevoGrid) backed by Stencil web compo
   - Lazily spawned on demand via Rust IPC commands (`open_lyrics_popout`, `toggle_lyrics_popout` in `src-tauri/src/commands/playback.rs`) with `decorations: false`, `alwaysOnTop: true`, `transparent: true`, `resizable: true`, and `close_lyrics_popout` hiding the window.
   - Dedicated entrypoint in `src/main.tsx` (`?window=lyrics-popout`), directly mounting `<LyricsPopoutView />` inside `ThemeProvider (prismDarkTheme)` and completely bypassing the main player scaffolding, RevoGrid tables, and audio device polling loops for minimal CPU/GPU overhead. Position polling pauses automatically when `document.hidden` is true.
 - **Cross-Window Synchronization Bus (`src/hooks/usePopoutSync.ts`)**:
-  - Employs `BroadcastChannel('prism-popout-sync')` to synchronize track changes, volume levels, play/pause states, lyric animation styles, and user commands across windows.
-  - The popout window polls `get_playback_position` directly from the Rust CPAL atomic clock at 75ms intervals and updates Zustand store `currentTime`, ensuring 60 FPS syllable synchronization and Lossless Glow/karaoke effects even when the main player window is minimized or occluded by fullscreen apps/games.
+  - Employs `BroadcastChannel('prism-popout-sync')` to synchronize track changes, paused seeks (`currentTime`), volume levels, play/pause states, lyric animation styles, and user commands across windows (with the main window acting as the single IPC executor when `BroadcastChannel` is active).
+  - The popout window polls `get_playback_position` directly from the Rust CPAL atomic clock at 150ms intervals, deriving active lyric lines via `buildLyricTimingIndex` + `useShallow` and isolating `PopoutSeekbar` so only active line transitions and the seekbar re-render.
   - **Single Source of Truth for Tauri Events**: To prevent multi-window race conditions (where both windows hear a `track-finished` event and attempt to independently advance the queue), global Tauri playback lifecycle events (`track-finished`, `media-next`, `audio_analysis_progress`) are processed **strictly** by the main window via `useAudioPlayback.ts`. The popout window delegates queue mutation via `COMMAND` broadcasts.
 - **Component & Typography Unification (`LyricLineRow.tsx`, `InterludeIndicator.tsx` & `src/utils/lyricsTypography.ts`)**:
   - Reuses `<LyricLineRow />` and `<InterludeIndicator />` directly with `compact` mode, unifying word-level synchronized karaoke animations, instrumental break indicators (ambient dancing notes & 3-second countdown balls with auto-scroll centering), selectable `ANIMATION_OPTIONS` (Lossless Glow, Apple Fluid, Karaoke Pulse, etc.), syllable transitions, and dual romanization/translation rows across both full and mini players.
@@ -228,7 +228,8 @@ Prism utilizes `@revolist/react-datagrid` (RevoGrid) backed by Stencil web compo
 
 ### 6.1 Chunked Library Loading (`src-tauri/src/commands/library.rs`)
 - Scanning 100,000 files in a single IPC call will exceed IPC payload limits and freeze the webview.
-- Files are scanned recursively with Rayon parallel iterators, persisted in `library.db` (SQLite WAL mode via `src-tauri/src/library_db.rs`, with automatic one-time migration from legacy `library.json`), and streamed back to the frontend in chunks (`load_library_chunk`). `library.db` also stores `lyrics_romanization_cache` (so repeat plays never load Kuromoji into RAM), `album_palette_cache`, and supports `search_tracks_by_lyrics`. Single-track lyric embeds and ReplayGain updates mutate individual SQLite rows without rewriting the entire library.
+- Files are scanned recursively with Rayon parallel iterators, persisted in `library.db` (persistent cached SQLite WAL connection with `busy_timeout = 5000` via `src-tauri/crates/prism_core/src/library_db.rs`, with automatic one-time migration from legacy `library.json`), and streamed back to the frontend via keyset pagination (`load_library_chunk`). `library.db` also stores track `(mtime_secs, file_size)` fingerprints for incremental refreshes, `lyrics_romanization_cache` (so repeat plays never load Kuromoji into RAM), `album_palette_cache`, and supports SQL-pushed filtering (`filter_tracks_db`) and batched BPM/key updates. Single-track lyric embeds and ReplayGain updates mutate individual SQLite rows without rewriting the entire library.
+- Scanning dispatches `.flac` strictly to `metaflac`, configures `lofty` with `read_cover_art(false)`, and skips Symphonia fallback unless lyrics are still missing.
 
 ### 6.2 Metadata Reading & Embedding (`src-tauri/src/metadata.rs`)
 - Extracted tags: Title, Artist, Album, Year, Date, Genre, Track Number, Bit Depth, Sample Rate, Bitrate, Channels, Embedded Art Base64, and Unsynced Lyrics.
@@ -248,9 +249,9 @@ Prism utilizes `@revolist/react-datagrid` (RevoGrid) backed by Stencil web compo
 - **Dedicated Search Directive**: The global search filter recognizes `replaygain:0`, `replaygain:0.00`, `replaygain:missing`, `replaygain:none`, `replaygain:untagged`, `rg:0`, `rg:missing`, and `replaygain` to instantly isolate tracks without valid loudness tags in the library.
 - **Song Info Modal Integration**: `SongInfoModal` highlights unanalyzed or `0.00 dB` tags with status badges and provides inline single-track calibration via `scanTrackReplayGain` as well as a one-click shortcut to search untagged tracks in the library.
 
-### 7.2 BPM & Key Analysis (`src-tauri/src/audio_analysis.rs`)
-- Fast Fourier Transform (FFT) and peak tracking to estimate musical key (Camelot / standard notation) and BPM.
-- Supports background multi-threaded batch scanning (`analyze_library_batch_turbo`).
+### 7.2 BPM & Key Analysis (`src-tauri/crates/prism_core/src/audio_analysis.rs`)
+- Fast Fourier Transform (FFT) and peak tracking to estimate musical key (Camelot / standard notation) and BPM, seeking past the intro and resampling in 4096-frame chunks to keep per-thread memory minimal.
+- Supports background multi-threaded batch scanning (`analyze_library_batch_turbo`) on the global throttled Rayon pool.
 
 ---
 
@@ -271,17 +272,18 @@ Prism features a native LAN peer-to-peer synchronization engine enabling bi-dire
 ### 8.1 Rust Server & Discovery (`src-tauri/src/sync/mod.rs`)
 - **WebSocket Listener**:
   - Bound on `0.0.0.0:9876` (`ws://<ip>:9876/prism-sync`, with fallback listener on `8765`) with a dedicated multi-threaded Tokio runtime.
-  - Authenticates connections via the `X-Prism-Auth-Token` HTTP header, `?token=` query parameter, or immediate `handshake_req` with `clientToken` against the local cryptographic 32-character pairing secret using constant-time comparison and per-IP brute-force rate limiting.
+  - Authenticates connections via the `X-Prism-Auth-Token` HTTP header, `?token=` query parameter, or immediate `handshake_req` with `clientToken` against the local cryptographic 32-character pairing secret using constant-time comparison and pruned per-IP brute-force rate limiting.
+  - Gates `broadcast_tx` frames in `writer_task` on `is_authenticated`, handles `RecvError::Lagged` without dropping connections, terminates active sessions cleanly on unpair/token-rotation via `session_generation` (avoiding `connected_clients` underflow), and offloads `StatsSync` / `FileChunk` / `send_p2p_file` I/O to `spawn_blocking`.
   - Encrypts post-handshake payload frames with a SHA-256 CTR stream cipher keyed by the pairing token.
 - **mDNS Service Advertising (`mdns-sd`)**:
-  - Registers `_prism._tcp.local.` (for Android `NsdManager`) and `_prism-sync._tcp.local.` with TXT records containing the protocol version (`1.0.0`) and host display name. Pairing tokens are never broadcast over mDNS.
+  - Registers `_prism._tcp.local.` (for Android `NsdManager`) and `_prism-sync._tcp.local.` with TXT records containing the protocol version (`1.0.0`) and host display name, shutting down prior daemons on re-advertisements and exit. Pairing tokens are never broadcast over mDNS.
 - **SQLite Stats Sync (`listening_stats.db`)**:
-  - Inserts companion listening events idempotently with duplicate prevention (`insert_synced_events`).
+  - Uses WAL mode with `idx_listening_played_at` and `idx_listening_dedup` unique index, inserting companion listening events idempotently inside a single transaction (`insert_synced_events`).
   - Broadcasts local play events to paired companions on request.
 
 ### 8.2 Frontend Bridge & Framing Protocol (`src/utils/p2pSync.ts`)
 - **State Sync (`state_sync`)**:
-  - Automatically serializes and debounces desktop playback state (`currentTrack`, `isPlaying`, `positionMs`, `durationMs`, `volume`, `repeatMode`, `isShuffled`, and `queue`) to companions.
+  - Short-circuits when `p2pConnectedClients <= 0`; otherwise automatically serializes and debounces desktop playback state (`currentTrack`, `isPlaying`, `positionMs`, `durationMs`, `volume`, `repeatMode`, `isShuffled`, and `queue`) to companions.
 - **Remote Commands (`command`)**:
   - Executes incoming commands from companion (`PLAY`, `PAUSE`, `TOGGLE_PLAY_PAUSE`, `SEEK`, `SKIP_NEXT`, `SKIP_PREVIOUS`, `SET_VOLUME`, `TOGGLE_SHUFFLE`, `SET_REPEAT`).
 - **Device Hand-off (`swap_device`)**:

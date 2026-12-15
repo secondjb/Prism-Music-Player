@@ -89,27 +89,25 @@ export const App: React.FC = () => {
     });
   }, []);
 
-  const trackArt = useTrackArt(currentTrack);
   const ambientArt = useTrackArt(currentTrack, { thumbnail: true, maxSize: 128 });
 
   const isLyricsActive = showLyricsFullscreen || activeTab === 'lyrics';
-  const prebakedAmbientBg = usePrebakedBlur(ambientArt || trackArt, 110, !isLyricsActive && !isMinimized);
+  const prebakedAmbientBg = usePrebakedBlur(ambientArt, 110, !isLyricsActive && !isMinimized);
 
   // Dynamically extract and update theme gradient colors from album art globally across all views
   useEffect(() => {
-    const art = ambientArt || trackArt;
-    if (art) {
+    if (ambientArt) {
       const albumKey = currentTrack
         ? `${currentTrack.artist || ''}::${currentTrack.album || currentTrack.id}`
         : null;
-      updateLogoGradientFromImage(art, albumKey);
+      updateLogoGradientFromImage(ambientArt, albumKey);
     } else if (!currentTrack) {
       updateLogoGradientFromImage(null);
     }
-  }, [trackArt, ambientArt, currentTrack]);
+  }, [ambientArt, currentTrack]);
 
   // Centralized hardware, MediaSession, and playback lifecycle hook (prefer compact data URL for SMTC)
-  useAudioPlayback({ trackArt: ambientArt || trackArt });
+  useAudioPlayback({ trackArt: ambientArt });
 
   // Cross-window synchronization bridge for popout lyrics overlay
   useMainWindowPopoutBridge();

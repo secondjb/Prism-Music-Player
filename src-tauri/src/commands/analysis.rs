@@ -1,5 +1,7 @@
 use prism_core::audio_analysis;
-use prism_core::metadata::{load_library_from_disk, save_library_to_disk, TrackMetadata};
+use prism_core::library_db;
+use prism_core::metadata::{load_library_from_disk, TrackMetadata};
+use std::collections::HashMap;
 use tauri::{AppHandle, Emitter, Manager};
 
 #[derive(Clone, serde::Serialize)]
@@ -33,35 +35,42 @@ pub async fn analyze_library_audio(app_handle: AppHandle, paths: Vec<String>) ->
         .app_data_dir()
         .map_err(|e| e.to_string())?;
 
-    let mut tracks = load_library_from_disk(&app_data_dir).unwrap_or_default();
-
-    let tasks: Vec<(usize, String, String)> = paths
-        .into_iter()
-        .filter_map(|path| {
-            tracks.iter().position(|t| t.path == path).and_then(|idx| {
-                let t = &tracks[idx];
-                // Only process tracks missing BPM or Key
-                if t.bpm.is_none() || t.key.is_none() {
-                    Some((idx, path, t.id.clone()))
-                } else {
-                    None
-                }
-            })
-        })
-        .collect();
-
-    let total = tasks.len();
-    if total == 0 {
-        let _ = app_handle.emit("audio_analysis_completed", tracks);
-        return Ok(());
-    }
-
-    let processed_count = std::sync::atomic::AtomicUsize::new(0);
     let handle = app_handle.clone();
 
-    // Parallel processing across CPU cores using Rayon par_iter()
-    let results: Vec<(usize, String, Option<u32>, Option<String>)> = tokio::task::spawn_blocking(move || {
-        tasks
+    let tracks = tokio::task::spawn_blocking(move || -> Result<Vec<TrackMetadata>, String> {
+        let mut tracks = load_library_from_disk(&app_data_dir).unwrap_or_default();
+
+        let path_to_idx: HashMap<&str, usize> = tracks
+            .iter()
+            .enumerate()
+            .map(|(idx, t)| (t.path.as_str(), idx))
+            .collect();
+
+        let tasks: Vec<(usize, String, String)> = paths
+            .into_iter()
+            .filter_map(|path| {
+                path_to_idx.get(path.as_str()).copied().and_then(|idx| {
+                    let t = &tracks[idx];
+                    // Only process tracks missing BPM or Key
+                    if t.bpm.is_none() || t.key.is_none() {
+                        Some((idx, path, t.id.clone()))
+                    } else {
+                        None
+                    }
+                })
+            })
+            .collect();
+
+        let total = tasks.len();
+        if total == 0 {
+            return Ok(tracks);
+        }
+
+        let processed_count = std::sync::atomic::AtomicUsize::new(0);
+        let emit_handle = handle.clone();
+
+        // Parallel processing across CPU cores using global throttled Rayon pool
+        let results: Vec<(usize, String, Option<u32>, Option<String>)> = tasks
             .into_par_iter()
             .map(|(idx, path, track_id)| {
                 let path_buf = std::path::PathBuf::from(&path);
@@ -72,32 +81,43 @@ pub async fn analyze_library_audio(app_handle: AppHandle, paths: Vec<String>) ->
                 };
 
                 let c = processed_count.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-                let _ = handle.emit(
+                let _ = emit_handle.emit(
                     "audio_analysis_progress",
                     AudioAnalysisProgress {
                         current: c,
                         total,
-                        track_id: track_id.clone(),
+                        track_id,
                         bpm: analysis.bpm,
                         key: analysis.key.clone(),
                     },
                 );
 
-                (idx, track_id, analysis.bpm, analysis.key)
+                (idx, path, analysis.bpm, analysis.key)
             })
-            .collect()
+            .collect();
+
+        let mut db_updates: Vec<(String, Option<u32>, Option<String>)> =
+            Vec::with_capacity(results.len());
+        for (idx, path, bpm, key) in results {
+            if let Some(track) = tracks.get_mut(idx) {
+                if let Some(b) = bpm {
+                    track.bpm = Some(b);
+                }
+                if let Some(ref k) = key {
+                    track.key = Some(k.clone());
+                }
+            }
+            if bpm.is_some() || key.is_some() {
+                db_updates.push((path, bpm, key));
+            }
+        }
+
+        let _ = library_db::update_track_audio_analysis_batch(&app_data_dir, &db_updates);
+        Ok(tracks)
     })
     .await
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| format!("Task execution failed: {}", e))??;
 
-    for (idx, _track_id, bpm, key) in results {
-        if let Some(track) = tracks.get_mut(idx) {
-            if let Some(b) = bpm { track.bpm = Some(b); }
-            if let Some(k) = key { track.key = Some(k); }
-        }
-    }
-
-    let _ = save_library_to_disk(&app_data_dir, &tracks);
     let _ = app_handle.emit("audio_analysis_completed", tracks);
 
     Ok(())
@@ -111,14 +131,8 @@ pub async fn clear_library_audio_analysis(app_handle: AppHandle) -> Result<Vec<T
         .map_err(|e| e.to_string())?;
 
     tokio::task::spawn_blocking(move || {
-        let mut tracks = load_library_from_disk(&app_data_dir).unwrap_or_default();
-        for track in &mut tracks {
-            track.bpm = None;
-            track.key = None;
-        }
-
-        save_library_to_disk(&app_data_dir, &tracks)?;
-        Ok(tracks)
+        library_db::clear_track_audio_analysis(&app_data_dir)?;
+        load_library_from_disk(&app_data_dir)
     })
     .await
     .map_err(|e| format!("Task execution failed: {}", e))?
@@ -136,48 +150,33 @@ pub async fn analyze_library_batch_turbo(
     paths: Vec<String>,
     window: tauri::Window,
 ) -> Result<(), String> {
-    use futures::StreamExt;
+    use rayon::prelude::*;
 
     if paths.is_empty() {
         return Ok(());
     }
 
-    let total_cores = num_cpus::get();
-    let concurrency = if total_cores <= 2 { 1 } else { total_cores - 1 };
-
-    futures::stream::iter(paths.into_iter().map(|path_str| {
-        tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
+        paths.into_par_iter().for_each(|path_str| {
             let path_buf = std::path::PathBuf::from(&path_str);
             let result = if path_buf.exists() {
                 audio_analysis::analyze_audio_waveform(&path_buf)
             } else {
                 audio_analysis::AudioAnalysisResult { bpm: None, key: None }
             };
-            (path_str, result)
-        })
-    }))
-    .buffer_unordered(concurrency)
-    .for_each(|join_res| {
-        let window = window.clone();
-        async move {
-            let (path, result) = match join_res {
-                Ok(res) => res,
-                Err(_) => (String::new(), audio_analysis::AudioAnalysisResult { bpm: None, key: None }),
-            };
 
-            if !path.is_empty() {
-                let _ = window.emit(
-                    "analysis-progress",
-                    TurboAnalysisProgressPayload {
-                        path,
-                        bpm: result.bpm,
-                        key: result.key,
-                    },
-                );
-            }
-        }
+            let _ = window.emit(
+                "analysis-progress",
+                TurboAnalysisProgressPayload {
+                    path: path_str,
+                    bpm: result.bpm,
+                    key: result.key,
+                },
+            );
+        });
     })
-    .await;
+    .await
+    .map_err(|e| format!("Task execution failed: {}", e))?;
 
     Ok(())
 }

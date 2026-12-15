@@ -140,8 +140,9 @@ unsafe fn create_media_icon(symbol: &str, size: i32) -> Result<HICON> {
 
     let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
     let hdc = GetDC(None);
-    let hbm_color = CreateDIBSection(hdc, &bmi, DIB_RGB_COLORS, &mut bits, None, 0)?;
+    let hbm_color_res = CreateDIBSection(hdc, &bmi, DIB_RGB_COLORS, &mut bits, None, 0);
     ReleaseDC(None, hdc);
+    let hbm_color = hbm_color_res?;
 
     if !bits.is_null() {
         std::ptr::copy_nonoverlapping(bgra.as_ptr(), bits as *mut u8, bgra.len());
@@ -233,10 +234,20 @@ unsafe extern "system" fn taskbar_subclass_proc(
     DefSubclassProc(hwnd, msg, wparam, lparam)
 }
 
+struct IconCleanupGuard(Vec<HICON>);
+
+impl Drop for IconCleanupGuard {
+    fn drop(&mut self) {
+        for icon in self.0.drain(..) {
+            unsafe {
+                let _ = DestroyIcon(icon);
+            }
+        }
+    }
+}
+
 pub fn init_taskbar(app: &AppHandle, hwnd_raw: isize) -> std::result::Result<(), String> {
     let hwnd = HWND(hwnd_raw as *mut _);
-    let _ = GLOBAL_HWND.set(hwnd_raw);
-    let _ = GLOBAL_APP.set(app.clone());
 
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
@@ -245,60 +256,81 @@ pub fn init_taskbar(app: &AppHandle, hwnd_raw: isize) -> std::result::Result<(),
             return Err("Failed to set window subclass".to_string());
         }
 
-        let taskbar: ITaskbarList3 = CoCreateInstance(&TaskbarList, None, CLSCTX_INPROC_SERVER)
-            .map_err(|e| format!("CoCreateInstance failed: {}", e))?;
-        taskbar.HrInit().map_err(|e| format!("HrInit failed: {}", e))?;
+        let setup_res: std::result::Result<TaskbarResources, String> = (|| {
+            let mut icon_guard = IconCleanupGuard(Vec::with_capacity(4));
 
-        let icon_size = (GetSystemMetrics(SM_CXSMICON) as i32).clamp(16, 48);
-        let icon_prev = create_media_icon("prev", icon_size).map_err(|e| e.to_string())?;
-        let icon_play = create_media_icon("play", icon_size).map_err(|e| e.to_string())?;
-        let icon_pause = create_media_icon("pause", icon_size).map_err(|e| e.to_string())?;
-        let icon_next = create_media_icon("next", icon_size).map_err(|e| e.to_string())?;
+            let taskbar: ITaskbarList3 = CoCreateInstance(&TaskbarList, None, CLSCTX_INPROC_SERVER)
+                .map_err(|e| format!("CoCreateInstance failed: {}", e))?;
+            taskbar.HrInit().map_err(|e| format!("HrInit failed: {}", e))?;
 
-        let mut btn_prev = THUMBBUTTON {
-            dwMask: THB_ICON | THB_TOOLTIP | THB_FLAGS,
-            iId: ID_THUMBBUTTON_PREV,
-            iBitmap: 0,
-            hIcon: icon_prev,
-            szTip: [0; 260],
-            dwFlags: THBF_ENABLED,
-        };
-        copy_to_sz_tip("Previous Track", &mut btn_prev.szTip);
+            let icon_size = (GetSystemMetrics(SM_CXSMICON) as i32).clamp(16, 48);
+            let icon_prev = create_media_icon("prev", icon_size).map_err(|e| e.to_string())?;
+            icon_guard.0.push(icon_prev);
+            let icon_play = create_media_icon("play", icon_size).map_err(|e| e.to_string())?;
+            icon_guard.0.push(icon_play);
+            let icon_pause = create_media_icon("pause", icon_size).map_err(|e| e.to_string())?;
+            icon_guard.0.push(icon_pause);
+            let icon_next = create_media_icon("next", icon_size).map_err(|e| e.to_string())?;
+            icon_guard.0.push(icon_next);
 
-        let mut btn_play = THUMBBUTTON {
-            dwMask: THB_ICON | THB_TOOLTIP | THB_FLAGS,
-            iId: ID_THUMBBUTTON_PLAY_PAUSE,
-            iBitmap: 0,
-            hIcon: icon_play,
-            szTip: [0; 260],
-            dwFlags: THBF_ENABLED,
-        };
-        copy_to_sz_tip("Play", &mut btn_play.szTip);
+            let mut btn_prev = THUMBBUTTON {
+                dwMask: THB_ICON | THB_TOOLTIP | THB_FLAGS,
+                iId: ID_THUMBBUTTON_PREV,
+                iBitmap: 0,
+                hIcon: icon_prev,
+                szTip: [0; 260],
+                dwFlags: THBF_ENABLED,
+            };
+            copy_to_sz_tip("Previous Track", &mut btn_prev.szTip);
 
-        let mut btn_next = THUMBBUTTON {
-            dwMask: THB_ICON | THB_TOOLTIP | THB_FLAGS,
-            iId: ID_THUMBBUTTON_NEXT,
-            iBitmap: 0,
-            hIcon: icon_next,
-            szTip: [0; 260],
-            dwFlags: THBF_ENABLED,
-        };
-        copy_to_sz_tip("Next Track", &mut btn_next.szTip);
+            let mut btn_play = THUMBBUTTON {
+                dwMask: THB_ICON | THB_TOOLTIP | THB_FLAGS,
+                iId: ID_THUMBBUTTON_PLAY_PAUSE,
+                iBitmap: 0,
+                hIcon: icon_play,
+                szTip: [0; 260],
+                dwFlags: THBF_ENABLED,
+            };
+            copy_to_sz_tip("Play", &mut btn_play.szTip);
 
-        let buttons = [btn_prev, btn_play, btn_next];
+            let mut btn_next = THUMBBUTTON {
+                dwMask: THB_ICON | THB_TOOLTIP | THB_FLAGS,
+                iId: ID_THUMBBUTTON_NEXT,
+                iBitmap: 0,
+                hIcon: icon_next,
+                szTip: [0; 260],
+                dwFlags: THBF_ENABLED,
+            };
+            copy_to_sz_tip("Next Track", &mut btn_next.szTip);
 
-        taskbar
-            .ThumbBarAddButtons(hwnd, &buttons)
-            .map_err(|e| format!("ThumbBarAddButtons failed: {}", e))?;
+            let buttons = [btn_prev, btn_play, btn_next];
 
-        if let Ok(mut guard) = TASKBAR_RES.lock() {
-            *guard = Some(TaskbarResources {
+            taskbar
+                .ThumbBarAddButtons(hwnd, &buttons)
+                .map_err(|e| format!("ThumbBarAddButtons failed: {}", e))?;
+
+            icon_guard.0.clear();
+            Ok(TaskbarResources {
                 taskbar,
                 icon_prev,
                 icon_play,
                 icon_pause,
                 icon_next,
-            });
+            })
+        })();
+
+        match setup_res {
+            Ok(res) => {
+                if let Ok(mut guard) = TASKBAR_RES.lock() {
+                    *guard = Some(res);
+                }
+                let _ = GLOBAL_HWND.set(hwnd_raw);
+                let _ = GLOBAL_APP.set(app.clone());
+            }
+            Err(e) => {
+                let _ = RemoveWindowSubclass(hwnd, Some(taskbar_subclass_proc), SUBCLASS_ID);
+                return Err(e);
+            }
         }
     }
 
@@ -306,7 +338,9 @@ pub fn init_taskbar(app: &AppHandle, hwnd_raw: isize) -> std::result::Result<(),
 }
 
 pub fn update_taskbar_play_state(is_playing: bool) {
-    IS_PLAYING.store(is_playing, Ordering::Relaxed);
+    if IS_PLAYING.swap(is_playing, Ordering::SeqCst) == is_playing {
+        return;
+    }
     if let Some(&hwnd_val) = GLOBAL_HWND.get() {
         unsafe {
             let _ = PostMessageW(

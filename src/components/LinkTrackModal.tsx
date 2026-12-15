@@ -17,7 +17,7 @@ import {
 import { useTrackArt } from '../utils/useTrackArt';
 
 const TrackRowArt: React.FC<{ track: Track }> = ({ track }) => {
-  const art = useTrackArt(track);
+  const art = useTrackArt(track, { thumbnail: true, maxSize: 96 });
   if (art) {
     return <img src={art} alt={track.title} className="w-9 h-9 rounded-lg object-cover shrink-0" />;
   }

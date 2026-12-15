@@ -33,18 +33,6 @@ const CHANNEL_NAME = 'prism-popout-sync';
  * Hook for main window: broadcasts state updates and handles remote playback commands.
  */
 export function useMainWindowPopoutBridge() {
-  const currentTrack = usePlayerStore((s) => s.currentTrack);
-  const isPlaying = usePlayerStore((s) => s.isPlaying);
-  const duration = usePlayerStore((s) => s.duration);
-  const volume = usePlayerStore((s) => s.volume);
-  const preferWordSyncedLyrics = usePlayerStore((s) => s.preferWordSyncedLyrics);
-  const inferWordSyncedLyrics = usePlayerStore((s) => s.inferWordSyncedLyrics);
-  const isRomanizationEnabled = usePlayerStore((s) => s.isRomanizationEnabled);
-  const romanizationMode = usePlayerStore((s) => s.romanizationMode);
-  const isTranslationEnabled = usePlayerStore((s) => s.isTranslationEnabled);
-  const translationMode = usePlayerStore((s) => s.translationMode);
-  const lyricsAnimationStyle = usePlayerStore((s) => s.lyricsAnimationStyle);
-
   const channelRef = useRef<BroadcastChannel | null>(null);
   const popoutConnectedRef = useRef(false);
 
@@ -121,56 +109,99 @@ export function useMainWindowPopoutBridge() {
       }
     };
 
+    let disposed = false;
     let unlistenClosed: (() => void) | null = null;
     if (typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__) {
       listen('lyrics-popout-closed', () => {
         popoutConnectedRef.current = false;
       })
         .then((fn) => {
-          unlistenClosed = fn;
+          if (disposed) {
+            fn();
+          } else {
+            unlistenClosed = fn;
+          }
         })
         .catch(() => {});
     }
 
+    // Subscribe directly to store changes so App never re-renders for popout bridging
+    const unsubStore = usePlayerStore.subscribe((state, prevState) => {
+      if (!popoutConnectedRef.current || !channelRef.current) return;
+
+      const payload: Partial<PopoutSyncPayload> = {};
+      let hasChange = false;
+
+      if (state.currentTrack !== prevState.currentTrack) {
+        payload.currentTrack = state.currentTrack;
+        hasChange = true;
+      }
+      if (state.isPlaying !== prevState.isPlaying) {
+        payload.isPlaying = state.isPlaying;
+        hasChange = true;
+      }
+      if (state.duration !== prevState.duration) {
+        payload.duration = state.duration;
+        hasChange = true;
+      }
+      if (state.volume !== prevState.volume) {
+        payload.volume = state.volume;
+        hasChange = true;
+      }
+      if (state.preferWordSyncedLyrics !== prevState.preferWordSyncedLyrics) {
+        payload.preferWordSyncedLyrics = state.preferWordSyncedLyrics;
+        hasChange = true;
+      }
+      if (state.inferWordSyncedLyrics !== prevState.inferWordSyncedLyrics) {
+        payload.inferWordSyncedLyrics = state.inferWordSyncedLyrics;
+        hasChange = true;
+      }
+      if (state.isRomanizationEnabled !== prevState.isRomanizationEnabled) {
+        payload.isRomanizationEnabled = state.isRomanizationEnabled;
+        hasChange = true;
+      }
+      if (state.romanizationMode !== prevState.romanizationMode) {
+        payload.romanizationMode = state.romanizationMode;
+        hasChange = true;
+      }
+      if (state.isTranslationEnabled !== prevState.isTranslationEnabled) {
+        payload.isTranslationEnabled = state.isTranslationEnabled;
+        hasChange = true;
+      }
+      if (state.translationMode !== prevState.translationMode) {
+        payload.translationMode = state.translationMode;
+        hasChange = true;
+      }
+      if (state.lyricsAnimationStyle !== prevState.lyricsAnimationStyle) {
+        payload.lyricsAnimationStyle = state.lyricsAnimationStyle;
+        hasChange = true;
+      }
+
+      const didSeek = state.lastSeekTime !== prevState.lastSeekTime;
+      if (
+        state.currentTime !== prevState.currentTime &&
+        (!state.isPlaying || didSeek || state.currentTrack !== prevState.currentTrack)
+      ) {
+        payload.currentTime = state.currentTime;
+        hasChange = true;
+      }
+
+      if (hasChange) {
+        channelRef.current.postMessage({
+          type: 'STATE_CHANGE',
+          payload,
+        });
+      }
+    });
+
     return () => {
+      disposed = true;
+      unsubStore();
       unlistenClosed?.();
       bc.close();
       channelRef.current = null;
     };
   }, [getFullPayload]);
-
-  // Broadcast state changes only when a popout window is actively connected
-  useEffect(() => {
-    if (!channelRef.current || !popoutConnectedRef.current) return;
-    channelRef.current.postMessage({
-      type: 'STATE_CHANGE',
-      payload: {
-        currentTrack,
-        isPlaying,
-        duration,
-        volume,
-        preferWordSyncedLyrics,
-        inferWordSyncedLyrics,
-        isRomanizationEnabled,
-        romanizationMode,
-        isTranslationEnabled,
-        translationMode,
-        lyricsAnimationStyle,
-      },
-    });
-  }, [
-    currentTrack,
-    isPlaying,
-    duration,
-    volume,
-    preferWordSyncedLyrics,
-    inferWordSyncedLyrics,
-    isRomanizationEnabled,
-    romanizationMode,
-    isTranslationEnabled,
-    translationMode,
-    lyricsAnimationStyle,
-  ]);
 }
 
 /**
@@ -228,6 +259,7 @@ export function usePopoutSync() {
   }, []);
 
   const sendCommand = useCallback((action: 'togglePlay' | 'nextTrack' | 'previousTrack' | 'seek' | 'setVolume' | 'setPopoutSettings' | 'setLyricsAnimationStyle', value?: any) => {
+    const hasChannel = Boolean(channelRef.current);
     if (channelRef.current) {
       channelRef.current.postMessage({ type: 'COMMAND', action, value });
     }
@@ -236,8 +268,8 @@ export function usePopoutSync() {
       usePlayerStore.getState().setLyricsAnimationStyle(value as any);
     }
 
-    // Direct Rust invocations for instant response
-    if (typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__) {
+    // Fallback direct Rust invocations only when BroadcastChannel is unavailable
+    if (!hasChannel && typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__) {
       if (action === 'togglePlay') {
         const currentPlaying = usePlayerStore.getState().isPlaying;
         if (currentPlaying) {

@@ -111,8 +111,6 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const [isHovered, setIsHovered] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
-  const [hoverVal, setHoverVal] = useState<number | null>(null);
-  const [tooltipX, setTooltipX] = useState<number>(0);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
 
   const activeRef = useRef(active);
@@ -126,8 +124,8 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
   const isDraggingRef = useRef(isDragging);
   isDraggingRef.current = isDragging;
 
-  const hoverValRef = useRef(hoverVal);
-  hoverValRef.current = hoverVal;
+  const hoverValRef = useRef<number | null>(null);
+  const tooltipXRef = useRef<number>(0);
 
   const minRef = useRef(min);
   minRef.current = min;
@@ -143,13 +141,15 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
 
   const syncRef = useRef({ val: value, timestamp: performance.now() });
   useEffect(() => {
+    if (subscribeToCurrentTime) return;
     syncRef.current = { val: value, timestamp: performance.now() };
     requestTickRef.current?.();
-  }, [value]);
+  }, [value, subscribeToCurrentTime]);
 
   useEffect(() => {
     if (!subscribeToCurrentTime) return;
     syncRef.current = { val: usePlayerStore.getState().currentTime, timestamp: performance.now() };
+    requestTickRef.current?.();
     const unsub = usePlayerStore.subscribe((state, prev) => {
       if (state.currentTime !== prev.currentTime) {
         syncRef.current = { val: state.currentTime, timestamp: performance.now() };
@@ -182,22 +182,23 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
     [formatTooltip, min, max]
   );
 
-  const updateFromPointer = useCallback(
-    (clientX: number, isCommit = false) => {
-      if (!containerRef.current) return;
+  const syncTooltipFromPointer = useCallback(
+    (clientX: number): number | null => {
+      if (!containerRef.current) return null;
       const rect = containerRef.current.getBoundingClientRect();
       const clickX = clientX - rect.left - paddingX;
       const availableWidth = Math.max(1, rect.width - 2 * paddingX);
       const ratio = Math.max(0, Math.min(1, clickX / availableWidth));
-      
-      // Continuous precision during dragging for fluid analog movement
+
       const rawVal = min + ratio * (max - min);
       const clampedVal = Math.max(min, Math.min(max, rawVal));
 
       const rawCursorX = clientX - rect.left;
       const clampedCursorX = Math.max(0, Math.min(rect.width, rawCursorX));
 
-      // Synchronous, zero-latency DOM updates for instantaneous cursor tracking
+      hoverValRef.current = clampedVal;
+      tooltipXRef.current = clampedCursorX;
+
       if (tooltipRef.current) {
         tooltipRef.current.style.left = `${clampedCursorX}px`;
       }
@@ -205,54 +206,51 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
         tooltipTextRef.current.textContent = formatDisplay(clampedVal);
       }
 
-      setHoverVal(clampedVal);
-      setTooltipX(clampedCursorX);
+      return clampedVal;
+    },
+    [min, max, paddingX, formatDisplay]
+  );
+
+  const updateFromPointer = useCallback(
+    (clientX: number, isCommit = false) => {
+      const clampedVal = syncTooltipFromPointer(clientX);
+      if (clampedVal === null) return;
+
       onChange(clampedVal);
 
       if (isCommit && onChangeCommitted) {
         onChangeCommitted(clampedVal);
       }
     },
-    [min, max, paddingX, formatDisplay, onChange, onChangeCommitted]
+    [syncTooltipFromPointer, onChange, onChangeCommitted]
+  );
+
+  const handleMouseEnter = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      syncTooltipFromPointer(e.clientX);
+      setIsHovered(true);
+    },
+    [syncTooltipFromPointer]
   );
 
   const handleMouseMove = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
-      if (!containerRef.current) return;
-      const rect = containerRef.current.getBoundingClientRect();
-      const clickX = e.clientX - rect.left - paddingX;
-      const availableWidth = Math.max(1, rect.width - 2 * paddingX);
-      const ratio = Math.max(0, Math.min(1, clickX / availableWidth));
-      const rawVal = min + ratio * (max - min);
-      const clampedVal = Math.max(min, Math.min(max, rawVal));
-
-      const rawCursorX = e.clientX - rect.left;
-      const clampedCursorX = Math.max(0, Math.min(rect.width, rawCursorX));
-
-      if (tooltipRef.current) {
-        tooltipRef.current.style.left = `${clampedCursorX}px`;
-      }
-      if (tooltipTextRef.current) {
-        tooltipTextRef.current.textContent = formatDisplay(clampedVal);
-      }
-
-      setHoverVal(clampedVal);
-      setTooltipX(clampedCursorX);
-
-      if (isDragging) {
+      const clampedVal = syncTooltipFromPointer(e.clientX);
+      if (clampedVal !== null && isDraggingRef.current) {
         onChange(clampedVal);
       }
     },
-    [min, max, paddingX, isDragging, formatDisplay, onChange]
+    [syncTooltipFromPointer, onChange]
   );
 
   const handleMouseLeave = useCallback(() => {
     setIsHovered(false);
-    if (!isDragging) setHoverVal(null);
-  }, [isDragging]);
+    if (!isDraggingRef.current) hoverValRef.current = null;
+  }, []);
 
   const handleMouseDown = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
+      isDraggingRef.current = true;
       setIsDragging(true);
       updateFromPointer(e.clientX, false);
     },
@@ -261,21 +259,22 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
 
   const handleMouseUp = useCallback(
     (e: MouseEvent) => {
-      if (isDragging) {
+      if (isDraggingRef.current) {
+        isDraggingRef.current = false;
         setIsDragging(false);
         updateFromPointer(e.clientX, true);
       }
     },
-    [isDragging, updateFromPointer]
+    [updateFromPointer]
   );
 
   const handleGlobalMouseMove = useCallback(
     (e: MouseEvent) => {
-      if (isDragging) {
+      if (isDraggingRef.current) {
         updateFromPointer(e.clientX, false);
       }
     },
-    [isDragging, updateFromPointer]
+    [updateFromPointer]
   );
 
   useEffect(() => {
@@ -598,7 +597,11 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
   }, []);
 
   const displayTooltipVal =
-    isDragging && hoverVal !== null ? hoverVal : isHovered && hoverVal !== null ? hoverVal : value;
+    (isDragging || isHovered) && hoverValRef.current !== null
+      ? hoverValRef.current
+      : subscribeToCurrentTime
+      ? usePlayerStore.getState().currentTime
+      : value;
   const initialTooltipText = formatDisplay(displayTooltipVal);
 
   const containerHeightClass = size === 'sm' ? 'h-5' : size === 'lg' ? 'h-8' : 'h-6';
@@ -606,7 +609,7 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
   return (
     <div
       ref={containerRef}
-      onMouseEnter={() => setIsHovered(true)}
+      onMouseEnter={handleMouseEnter}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
       onMouseDown={handleMouseDown}
@@ -618,7 +621,7 @@ export const WavyAudioSlider: React.FC<WavyAudioSliderProps> = ({
         <div
           ref={tooltipRef}
           style={{
-            left: `${tooltipX}px`,
+            left: `${tooltipXRef.current}px`,
             backgroundColor: 'var(--color-stop-1, #6366f1)',
           }}
           className="absolute -top-7 transform -translate-x-1/2 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold text-white shadow-lg pointer-events-none z-30 whitespace-nowrap"

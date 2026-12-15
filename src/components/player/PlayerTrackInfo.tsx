@@ -33,7 +33,15 @@ const handleTrackDragStart = (e: React.DragEvent, track: Track) => {
   ghost.className =
     'glass-panel text-white text-xs font-semibold px-3 py-1.5 rounded-xl shadow-2xl z-50 flex items-center gap-2 border border-white/20';
   ghost.style.background = 'rgba(20, 20, 24, 0.95)';
-  ghost.innerHTML = `<span>🎵</span> <span style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${track.title || 'Song'}</span>`;
+  const iconSpan = document.createElement('span');
+  iconSpan.textContent = '🎵';
+  const titleSpan = document.createElement('span');
+  titleSpan.style.maxWidth = '200px';
+  titleSpan.style.overflow = 'hidden';
+  titleSpan.style.textOverflow = 'ellipsis';
+  titleSpan.style.whiteSpace = 'nowrap';
+  titleSpan.textContent = track.title || 'Song';
+  ghost.append(iconSpan, ' ', titleSpan);
 
   document.body.appendChild(ghost);
   e.dataTransfer.setDragImage(ghost, 20, 15);
@@ -51,7 +59,7 @@ export const PlayerTrackInfo: React.FC<PlayerTrackInfoProps> = ({
   showAudioSpecs,
   onOpenCreatePlaylistModal,
 }) => {
-  const trackArt = useTrackArt(currentTrack);
+  const trackArt = useTrackArt(currentTrack, { thumbnail: true, maxSize: 128 });
   const containerRef = useRef<HTMLDivElement>(null);
 
   const [contextMenuAnchor, setContextMenuAnchor] = useState<HTMLElement | null>(null);

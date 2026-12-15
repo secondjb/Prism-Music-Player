@@ -56,7 +56,14 @@ export const QueueItemRow: React.FC<QueueItemRowProps> = ({
     ghost.className = 'text-white text-xs font-semibold px-3 py-1.5 rounded-full shadow-2xl z-50 border';
     ghost.style.backgroundColor = 'var(--color-stop-1, #6366f1)';
     ghost.style.borderColor = 'var(--color-stop-2, #818cf8)';
-    ghost.innerHTML = `<span style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;">🎵 ${track.title}</span>`;
+    const titleSpan = document.createElement('span');
+    titleSpan.style.maxWidth = '180px';
+    titleSpan.style.overflow = 'hidden';
+    titleSpan.style.textOverflow = 'ellipsis';
+    titleSpan.style.whiteSpace = 'nowrap';
+    titleSpan.style.display = 'inline-block';
+    titleSpan.textContent = `🎵 ${track.title || 'Song'}`;
+    ghost.appendChild(titleSpan);
 
     document.body.appendChild(ghost);
     e.dataTransfer.setDragImage(ghost, 15, 15);

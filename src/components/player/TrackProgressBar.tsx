@@ -1,4 +1,4 @@
-import React, { useState, memo } from 'react';
+import React, { useState, useCallback, memo } from 'react';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { AudioSlider } from '../AudioSlider';
 import { WavyAudioSlider } from '../WavyAudioSlider';
@@ -21,8 +21,8 @@ interface TrackProgressBarProps {
  * and sibling playback controls from wasted re-renders.
  */
 export const TrackProgressBar: React.FC<TrackProgressBarProps> = memo(({ isLyricsActive = false }) => {
-  // Do not subscribe to 150ms currentTime ticks while BottomBar is hidden behind fullscreen lyrics
-  const currentTime = usePlayerStore((s) => (isLyricsActive ? 0 : s.currentTime));
+  // Subscribe at 1Hz when visible so 150-250ms ticks don't re-render the bar repeatedly
+  const currentSec = usePlayerStore((s) => (isLyricsActive ? 0 : Math.floor(s.currentTime || 0)));
   const duration = usePlayerStore((s) => s.duration);
   const seek = usePlayerStore((s) => s.seek);
   const isWavySeekbarEnabled = usePlayerStore((s) => s.isWavySeekbarEnabled);
@@ -30,7 +30,21 @@ export const TrackProgressBar: React.FC<TrackProgressBarProps> = memo(({ isLyric
   // Local drag state for butter-smooth seeking
   const [dragSeekVal, setDragSeekVal] = useState<number | null>(null);
 
-  const displayTime = dragSeekVal !== null ? dragSeekVal : currentTime;
+  const displayTime = dragSeekVal !== null ? dragSeekVal : currentSec;
+
+  const handleChange = useCallback((val: number) => {
+    setDragSeekVal(val);
+  }, []);
+
+  const handleChangeCommitted = useCallback(
+    (val: number) => {
+      seek(val);
+      setDragSeekVal(null);
+    },
+    [seek]
+  );
+
+  const handleFormatTooltip = useCallback((val: number) => formatTime(val), []);
 
   return (
     <div className="w-full flex items-center gap-3 text-xs font-mono text-zinc-400">
@@ -41,14 +55,12 @@ export const TrackProgressBar: React.FC<TrackProgressBarProps> = memo(({ isLyric
           min={0}
           max={duration || 100}
           step={0.1}
-          onChange={(val) => setDragSeekVal(val)}
-          onChangeCommitted={(val) => {
-            seek(val);
-            setDragSeekVal(null);
-          }}
-          formatTooltip={(val) => formatTime(val)}
+          onChange={handleChange}
+          onChangeCommitted={handleChangeCommitted}
+          formatTooltip={handleFormatTooltip}
           className="flex-1"
           active={!isLyricsActive}
+          subscribeToCurrentTime={dragSeekVal === null}
         />
       ) : (
         <AudioSlider
@@ -56,13 +68,11 @@ export const TrackProgressBar: React.FC<TrackProgressBarProps> = memo(({ isLyric
           min={0}
           max={duration || 100}
           step={0.1}
-          onChange={(val) => setDragSeekVal(val)}
-          onChangeCommitted={(val) => {
-            seek(val);
-            setDragSeekVal(null);
-          }}
-          formatTooltip={(val) => formatTime(val)}
+          onChange={handleChange}
+          onChangeCommitted={handleChangeCommitted}
+          formatTooltip={handleFormatTooltip}
           className="flex-1"
+          subscribeToCurrentTime={dragSeekVal === null}
         />
       )}
       <span>{formatTime(duration)}</span>

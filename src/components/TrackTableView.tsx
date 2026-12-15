@@ -145,6 +145,37 @@ interface TrackTableViewProps {
   autoHeight?: boolean;
 }
 
+const NATURAL_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+let cachedLikedIdsRef: string[] | null = null;
+let cachedLikedIdsSet = new Set<string>();
+function getLikedTrackIdSet(likedTrackIds: string[]): Set<string> {
+  if (cachedLikedIdsRef !== likedTrackIds) {
+    cachedLikedIdsRef = likedTrackIds;
+    cachedLikedIdsSet = new Set(likedTrackIds);
+  }
+  return cachedLikedIdsSet;
+}
+
+let cachedLinkedTracksRef: Record<string, string[]> | null = null;
+let cachedLinkedTracksSet = new Set<string>();
+function getLinkedTrackIdSet(linkedTracks: Record<string, string[]>): Set<string> {
+  if (cachedLinkedTracksRef !== linkedTracks) {
+    cachedLinkedTracksRef = linkedTracks;
+    const next = new Set<string>();
+    for (const [srcId, targets] of Object.entries(linkedTracks)) {
+      if (targets && targets.length > 0) {
+        next.add(srcId);
+        for (let i = 0; i < targets.length; i++) {
+          next.add(targets[i]);
+        }
+      }
+    }
+    cachedLinkedTracksSet = next;
+  }
+  return cachedLinkedTracksSet;
+}
+
 const formatDuration = (secs: number) => {
   if (!secs || isNaN(secs)) return '0:00';
   const m = Math.floor(secs / 60);
@@ -180,11 +211,21 @@ const handleTrackDragStart = (e: React.DragEvent, track: Track) => {
     'glass-panel text-white text-xs font-semibold px-3.5 py-2 rounded-xl shadow-2xl z-50 flex items-center gap-2.5 border border-white/20';
   ghost.style.background = 'rgba(18, 18, 24, 0.95)';
 
+  const iconSpan = document.createElement('span');
+  iconSpan.textContent = '🎵';
+  const labelSpan = document.createElement('span');
+  labelSpan.style.maxWidth = isMulti ? '240px' : '200px';
+  labelSpan.style.overflow = 'hidden';
+  labelSpan.style.textOverflow = 'ellipsis';
+  labelSpan.style.whiteSpace = 'nowrap';
   if (isMulti) {
-    ghost.innerHTML = `<span>🎵</span> <span style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;">${idsToDrag.length} Songs Selected</span>`;
+    labelSpan.style.fontWeight = '700';
+    labelSpan.textContent = `${idsToDrag.length} Songs Selected`;
   } else {
-    ghost.innerHTML = `<span>🎵</span> <span style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${track.title || 'Song'}</span>`;
+    labelSpan.textContent = track.title || 'Song';
   }
+  ghost.appendChild(iconSpan);
+  ghost.appendChild(labelSpan);
 
   document.body.appendChild(ghost);
   e.dataTransfer.setDragImage(ghost, 20, 15);
@@ -216,14 +257,12 @@ const handleCellContextMenu = (e: React.MouseEvent, track: Track, openPlaylistSu
   if (!track || !track.id) return;
   const store = usePlayerStore.getState();
   const selectedTrackIds = store.selectedTrackIds || [];
-  const tracksList = store.tracks || [];
+  const selectedSet = new Set(selectedTrackIds);
 
   let contextTracks: Track[] = [track];
-  if (selectedTrackIds.includes(track.id) && selectedTrackIds.length > 1) {
-    contextTracks = selectedTrackIds
-      .map((id) => tracksList.find((t) => t.id === id) || (track.id === id ? track : null))
-      .filter((t): t is Track => Boolean(t));
-  } else if (!selectedTrackIds.includes(track.id)) {
+  if (selectedSet.has(track.id) && selectedTrackIds.length > 1) {
+    contextTracks = getSelectedContextTracks(track);
+  } else if (!selectedSet.has(track.id)) {
     store.selectSingleTrack(track.id);
   }
 
@@ -348,11 +387,17 @@ const dispatchPlayTrack = (track: Track) => {
 const getSelectedContextTracks = (track: Track): Track[] => {
   const store = usePlayerStore.getState();
   const selectedTrackIds = store.selectedTrackIds || [];
-  if (selectedTrackIds.includes(track.id) && selectedTrackIds.length > 1) {
+  if (selectedTrackIds.length > 1 && selectedTrackIds.includes(track.id)) {
     const allTracks = store.tracks || [];
     const byId = new Map<string, Track>();
     for (let i = 0; i < allTracks.length; i++) byId.set(allTracks[i].id, allTracks[i]);
-    return selectedTrackIds.map((id) => byId.get(id) || (track.id === id ? track : null)).filter((t): t is Track => Boolean(t));
+    const result: Track[] = [];
+    for (let i = 0; i < selectedTrackIds.length; i++) {
+      const id = selectedTrackIds[i];
+      const found = byId.get(id) || (track.id === id ? track : null);
+      if (found) result.push(found);
+    }
+    return result;
   }
   return [track];
 };
@@ -485,7 +530,7 @@ const createFavoriteCellTemplate = () => (h: any, p: any) => {
   const track = (model || {}) as Track;
   if (!track.id || model?.__isSpacer) return null;
   const store = usePlayerStore.getState();
-  const isLiked = store.likedTrackIds.includes(track.id);
+  const isLiked = getLikedTrackIdSet(store.likedTrackIds).has(track.id);
   const config = ACTION_DENSITY_CONFIG[store.trackGridDensity] || ACTION_DENSITY_CONFIG.normal;
 
   return h('div', { class: 'w-full h-full flex items-center justify-center' }, [
@@ -498,8 +543,9 @@ const createFavoriteCellTemplate = () => (h: any, p: any) => {
           e.stopPropagation();
           const s = usePlayerStore.getState();
           const selected = s.selectedTrackIds || [];
-          if (selected.includes(track.id) && selected.length > 1) {
-            const allLiked = selected.every((id) => s.likedTrackIds.includes(id));
+          if (selected.length > 1 && selected.includes(track.id)) {
+            const likedSet = getLikedTrackIdSet(s.likedTrackIds);
+            const allLiked = selected.every((id) => likedSet.has(id));
             s.likeMultipleTracks(selected, !allLiked);
           } else {
             s.toggleLikeTrack(track.id);
@@ -678,11 +724,7 @@ const createTitleCellTemplate = () => (h: any, p: any) => {
   const isCurrentPlaying = store.currentTrack?.id === track.id;
   const showSubArtistUnderTitle = store.showSubArtistUnderTitle;
   const trackGridDensity = store.trackGridDensity;
-  const linkedTracks = store.linkedTracks;
-  const isLinked = Boolean(
-    (linkedTracks[track.id] && linkedTracks[track.id].length > 0) ||
-      Object.values(linkedTracks).some((targets) => targets.includes(track.id))
-  );
+  const isLinked = getLinkedTrackIdSet(store.linkedTracks).has(track.id);
   const hasSubArtistLink = Boolean(
     showSubArtistUnderTitle && track.artist && track.artist !== 'Unknown Artist'
   );
@@ -1139,9 +1181,7 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
       }
 
       if (prop === 'album') {
-        const strA = String(a.album ?? '').toLowerCase();
-        const strB = String(b.album ?? '').toLowerCase();
-        const cmp = strA.localeCompare(strB, undefined, { numeric: true });
+        const cmp = NATURAL_COLLATOR.compare(String(a.album ?? ''), String(b.album ?? ''));
         if (cmp !== 0) return isDesc ? -cmp : cmp;
         const aTrackNo = (a as any).track_number ?? (a as any).trackNumber ?? 0;
         const bTrackNo = (b as any).track_number ?? (b as any).trackNumber ?? 0;
@@ -1152,13 +1192,9 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
       }
 
       if (prop === 'artist') {
-        const strA = String(a.artist ?? '').toLowerCase();
-        const strB = String(b.artist ?? '').toLowerCase();
-        const cmp = strA.localeCompare(strB, undefined, { numeric: true });
+        const cmp = NATURAL_COLLATOR.compare(String(a.artist ?? ''), String(b.artist ?? ''));
         if (cmp !== 0) return isDesc ? -cmp : cmp;
-        const aAlbum = String(a.album ?? '').toLowerCase();
-        const bAlbum = String(b.album ?? '').toLowerCase();
-        const albumCmp = aAlbum.localeCompare(bAlbum, undefined, { numeric: true });
+        const albumCmp = NATURAL_COLLATOR.compare(String(a.album ?? ''), String(b.album ?? ''));
         if (albumCmp !== 0) return albumCmp;
         const aTrackNo = (a as any).track_number ?? (a as any).trackNumber ?? 0;
         const bTrackNo = (b as any).track_number ?? (b as any).trackNumber ?? 0;
@@ -1169,9 +1205,7 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
       }
 
       if (prop === 'title') {
-        const strA = String(a.title ?? '').toLowerCase();
-        const strB = String(b.title ?? '').toLowerCase();
-        const cmp = strA.localeCompare(strB, undefined, { numeric: true });
+        const cmp = NATURAL_COLLATOR.compare(String(a.title ?? ''), String(b.title ?? ''));
         if (cmp !== 0) return isDesc ? -cmp : cmp;
         const aIdx = originalIndexMap.get(a.id) ?? 0;
         const bIdx = originalIndexMap.get(b.id) ?? 0;
@@ -1200,9 +1234,7 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
         return aIdx - bIdx;
       }
 
-      const strA = String(aVal ?? '').toLowerCase();
-      const strB = String(bVal ?? '').toLowerCase();
-      const cmp = strA.localeCompare(strB, undefined, { numeric: true });
+      const cmp = NATURAL_COLLATOR.compare(String(aVal ?? ''), String(bVal ?? ''));
       if (cmp !== 0) return isDesc ? -cmp : cmp;
       const aIdx = originalIndexMap.get(a.id) ?? 0;
       const bIdx = originalIndexMap.get(b.id) ?? 0;
@@ -1259,7 +1291,11 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
 
   // Track container width via ResizeObserver, window resize, and Tauri window events
   useEffect(() => {
+    let disposed = false;
+    let resizeDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+
     const measure = () => {
+      if (disposed) return;
       const el = containerRef.current;
       if (el && el.clientWidth > 0) {
         const w = Math.round(el.clientWidth);
@@ -1270,6 +1306,14 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
       }
     };
 
+    const scheduleMeasure = () => {
+      if (resizeDebounceTimer !== null) clearTimeout(resizeDebounceTimer);
+      resizeDebounceTimer = setTimeout(() => {
+        resizeDebounceTimer = null;
+        measure();
+      }, 150);
+    };
+
     measure();
 
     const el = containerRef.current;
@@ -1277,10 +1321,9 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
     if (el) {
       ro = new ResizeObserver((entries) => {
         for (const entry of entries) {
-          const w = entry.contentRect.width;
-          if (w > 0) {
-            const rounded = Math.round(w);
-            setContainerWidth((prev) => (Math.abs(prev - rounded) > 2 ? rounded : prev));
+          if (entry.contentRect.width > 0) {
+            scheduleMeasure();
+            break;
           }
         }
       });
@@ -1288,8 +1331,7 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
     }
 
     const handleResize = () => {
-      measure();
-      requestAnimationFrame(measure);
+      scheduleMeasure();
     };
 
     window.addEventListener('resize', handleResize);
@@ -1301,12 +1343,18 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
           handleResize();
         })
         .then((unlisten) => {
-          unlistenTauri = unlisten;
+          if (disposed) {
+            unlisten();
+          } else {
+            unlistenTauri = unlisten;
+          }
         })
         .catch(() => {});
     }
 
     return () => {
+      disposed = true;
+      if (resizeDebounceTimer !== null) clearTimeout(resizeDebounceTimer);
       if (ro) ro.disconnect();
       window.removeEventListener('resize', handleResize);
       if (unlistenTauri) unlistenTauri();
@@ -1513,7 +1561,7 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
       if (typeof aVal === 'number' && typeof bVal === 'number') {
         return aVal - bVal;
       }
-      return String(aVal ?? '').toLowerCase().localeCompare(String(bVal ?? '').toLowerCase(), undefined, { numeric: true });
+      return NATURAL_COLLATOR.compare(String(aVal ?? ''), String(bVal ?? ''));
     };
   }, []);
 
@@ -1909,12 +1957,35 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
     };
   }, [gridKey, columnOrder, setColumnOrder]);
 
+  const { tracksById, trackIndexById } = useMemo(() => {
+    const byId = new Map<string, Track>();
+    const indexById = new Map<string, number>();
+    for (let i = 0; i < tracks.length; i++) {
+      const t = tracks[i];
+      byId.set(t.id, t);
+      indexById.set(t.id, i);
+    }
+    return { tracksById: byId, trackIndexById: indexById };
+  }, [tracks]);
+
+  const playlistTrackSets = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    for (let i = 0; i < playlists.length; i++) {
+      map.set(playlists[i].id, new Set(playlists[i].trackIds));
+    }
+    return map;
+  }, [playlists]);
+
   // Selected tracks resolved from tracks array
   const selectedTracksList = useMemo(() => {
-    return selectedTrackIds
-      .map((id) => tracks.find((t) => t.id === id))
-      .filter((t): t is Track => Boolean(t));
-  }, [selectedTrackIds, tracks]);
+    if (selectedTrackIds.length === 0) return [];
+    const result: Track[] = [];
+    for (let i = 0; i < selectedTrackIds.length; i++) {
+      const t = tracksById.get(selectedTrackIds[i]);
+      if (t) result.push(t);
+    }
+    return result;
+  }, [selectedTrackIds, tracksById]);
 
 
   // Keyboard navigation & Shortcuts
@@ -2237,9 +2308,10 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
             : '';
         };
 
+        const likedSet = getLikedTrackIdSet(likedTrackIds);
         const isLiked = isMulti
-          ? contextMenu.tracks.every((t) => likedTrackIds.includes(t.id))
-          : likedTrackIds.includes(primaryTrack.id);
+          ? contextMenu.tracks.every((t) => likedSet.has(t.id))
+          : likedSet.has(primaryTrack.id);
 
         return (
           <div
@@ -2393,8 +2465,9 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
                       </div>
                     ) : (
                       playlists.map((pl) => {
-                        const allInPlaylist = contextMenu.tracks.every((t) =>
-                          pl.trackIds.includes(t.id)
+                        const plTrackSet = playlistTrackSets.get(pl.id);
+                        const allInPlaylist = Boolean(
+                          plTrackSet && contextMenu.tracks.every((t) => plTrackSet.has(t.id))
                         );
                         return (
                           <button
@@ -2491,7 +2564,7 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
                 <>
                   {(() => {
                     const isTrackLinked = usePlayerStore.getState().isTrackLinked;
-                    const currentIdx = tracks.findIndex((t) => t.id === primaryTrack.id);
+                    const currentIdx = trackIndexById.get(primaryTrack.id) ?? -1;
                     const nextTrack =
                       currentIdx >= 0 && currentIdx < tracks.length - 1
                         ? tracks[currentIdx + 1]

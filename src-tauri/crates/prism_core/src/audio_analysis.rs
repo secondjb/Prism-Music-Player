@@ -43,6 +43,11 @@ pub fn analyze_audio_waveform(path: &Path) -> AudioAnalysisResult {
     };
 
     let sample_rate = track.codec_params.sample_rate.unwrap_or(44100) as u32;
+    let duration_secs = track
+        .codec_params
+        .n_frames
+        .map(|f| f as f64 / sample_rate.max(1) as f64)
+        .unwrap_or(0.0);
     let track_id = track.id;
 
     let mut decoder = match symphonia::default::get_codecs().make(&track.codec_params, &decoder_opts) {
@@ -51,11 +56,31 @@ pub fn analyze_audio_waveform(path: &Path) -> AudioAnalysisResult {
     };
 
     // TURBO MODE OPTIMIZATIONS:
-    // Skip first 45 seconds (focusing on chorus/drop), collect 15 seconds of full-resolution mono audio
+    // Seek into chorus/drop region using coarse seek, then collect up to 15 seconds of mono audio
+    let seek_secs = if duration_secs > 60.0 {
+        45.0
+    } else if duration_secs > 20.0 {
+        duration_secs * 0.25
+    } else {
+        0.0
+    };
+    if seek_secs > 0.0 {
+        if format
+            .seek(
+                symphonia::core::formats::SeekMode::Coarse,
+                symphonia::core::formats::SeekTo::Time {
+                    time: symphonia::core::units::Time::from(seek_secs),
+                    track_id: Some(track_id),
+                },
+            )
+            .is_ok()
+        {
+            decoder.reset();
+        }
+    }
+
     let max_samples = (sample_rate as usize) * 15;
-    let skip_samples = (sample_rate as usize) * 45;
     let mut samples: Vec<f32> = Vec::with_capacity(max_samples);
-    let mut total_read = 0;
 
     // Allocate the sample buffer OUTSIDE the loop to avoid continuous heap allocations
     let mut sample_buf: Option<SampleBuffer<f32>> = None;
@@ -67,16 +92,20 @@ pub fn analyze_audio_waveform(path: &Path) -> AudioAnalysisResult {
 
         if let Ok(audio_buf) = decoder.decode(&packet) {
             let spec = *audio_buf.spec();
-            let num_channels = spec.channels.count();
+            let num_channels = spec.channels.count().max(1);
             let num_frames = audio_buf.frames();
 
             if num_frames == 0 {
                 continue;
             }
 
-            // Lazily instantiate and reuse buffer capacity
-            if sample_buf.is_none() {
-                sample_buf = Some(SampleBuffer::<f32>::new(audio_buf.capacity() as u64, spec));
+            // Lazily instantiate and grow buffer capacity if packet dimensions increase
+            let needed = num_frames * num_channels;
+            if sample_buf.as_ref().map_or(true, |b| b.capacity() < needed) {
+                sample_buf = Some(SampleBuffer::<f32>::new(
+                    audio_buf.capacity().max(num_frames) as u64,
+                    spec,
+                ));
             }
 
             if let Some(buf) = sample_buf.as_mut() {
@@ -84,11 +113,6 @@ pub fn analyze_audio_waveform(path: &Path) -> AudioAnalysisResult {
                 let pcm = buf.samples();
 
                 for frame in 0..num_frames {
-                    total_read += 1;
-                    if total_read < skip_samples {
-                        continue;
-                    }
-
                     // Downmix interleaved channels to mono
                     let mut sum = 0.0f32;
                     for c in 0..num_channels {
@@ -119,7 +143,8 @@ pub fn analyze_audio_waveform(path: &Path) -> AudioAnalysisResult {
     let (final_samples, final_sample_rate) = if sample_rate > 48000 {
         let target_sr = 44100u32;
         let resample_ratio = target_sr as f64 / sample_rate as f64;
-        
+        let chunk_size = 4096usize;
+
         let params = InterpolationParameters {
             sinc_len: 128,
             f_cutoff: 0.95,
@@ -128,26 +153,38 @@ pub fn analyze_audio_waveform(path: &Path) -> AudioAnalysisResult {
             window: WindowFunction::BlackmanHarris2,
         };
 
-        // Pass the total sample length as the chunk size to process in one pass
         let mut resampler = match SincFixedIn::<f32>::new(
             resample_ratio,
             2.0,
             params,
-            samples.len(),
+            chunk_size,
             1,
         ) {
             Ok(r) => r,
             Err(_) => return AudioAnalysisResult { bpm: None, key: None },
         };
 
-        // Rubato expects a vector of channels; we have 1 mono channel
-        let input_waves = vec![samples];
-        
-        let out_vec = match resampler.process(&input_waves, None) {
-            Ok(mut resampled) => resampled.pop().unwrap_or_default(),
-            Err(_) => return AudioAnalysisResult { bpm: None, key: None },
-        };
+        let expected_out_len = ((samples.len() as f64) * resample_ratio).round() as usize;
+        let mut out_vec = Vec::with_capacity(expected_out_len + chunk_size);
+        let mut out_buf = resampler.output_buffer_allocate();
+        let mut pad_buf = vec![0.0f32; chunk_size];
 
+        for chunk in samples.chunks(chunk_size) {
+            let input_slice: &[f32] = if chunk.len() == chunk_size {
+                chunk
+            } else {
+                pad_buf[..chunk.len()].copy_from_slice(chunk);
+                pad_buf[chunk.len()..].fill(0.0);
+                &pad_buf
+            };
+            let input_waves = [input_slice];
+            if resampler.process_into_buffer(&input_waves, &mut out_buf, None).is_err() {
+                return AudioAnalysisResult { bpm: None, key: None };
+            }
+            out_vec.extend_from_slice(&out_buf[0]);
+        }
+
+        out_vec.truncate(expected_out_len);
         (out_vec, target_sr)
     } else {
         (samples, sample_rate)

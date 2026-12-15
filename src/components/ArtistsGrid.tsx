@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import Box from '@mui/material/Box';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { Track } from '../types/player';
@@ -7,6 +7,8 @@ import { ArtistCard } from './artists/ArtistCard';
 import { ArtistListRow } from './artists/ArtistListRow';
 
 type ArtistSortKey = 'alphabetical' | 'songs' | 'release_date';
+
+const NATURAL_COLLATOR = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
 const ARTIST_SORT_OPTIONS: SortOption<ArtistSortKey>[] = [
   { id: 'alphabetical', label: 'Alphabetical', defaultDir: 'asc' },
@@ -20,8 +22,7 @@ export interface ArtistsGridProps {
 
 export const ArtistsGrid: React.FC<ArtistsGridProps> = ({ tracks }) => {
   const navigateToArtist = usePlayerStore((s) => s.navigateToArtist);
-  const setQueue = usePlayerStore((s) => s.setQueue);
-  const playIndex = usePlayerStore((s) => s.playIndex);
+  const playTrack = usePlayerStore((s) => s.playTrack);
 
   const [sortKey, setSortKey] = useState<ArtistSortKey>(() => {
     return (localStorage.getItem('prism_artist_sort_key') as ArtistSortKey) || 'alphabetical';
@@ -37,17 +38,17 @@ export const ArtistsGrid: React.FC<ArtistsGridProps> = ({ tracks }) => {
   const [renderCount, setRenderCount] = useState(40);
   const sentinelRef = useRef<HTMLDivElement>(null);
 
-  const handleSortChange = (key: ArtistSortKey, dir: 'asc' | 'desc') => {
+  const handleSortChange = useCallback((key: ArtistSortKey, dir: 'asc' | 'desc') => {
     setSortKey(key);
     setSortDir(dir);
     localStorage.setItem('prism_artist_sort_key', key);
     localStorage.setItem('prism_artist_sort_dir', dir);
-  };
+  }, []);
 
-  const handleToggleViewMode = (mode: 'grid' | 'list') => {
+  const handleToggleViewMode = useCallback((mode: 'grid' | 'list') => {
     setViewMode(mode);
     localStorage.setItem('prism_artist_view_mode', mode);
-  };
+  }, []);
 
   // Group tracks by artist
   const artistMap = useMemo(() => {
@@ -72,7 +73,7 @@ export const ArtistsGrid: React.FC<ArtistsGridProps> = ({ tracks }) => {
     list.sort(([nameA, tracksA], [nameB, tracksB]) => {
       let cmp = 0;
       if (sortKey === 'alphabetical') {
-        cmp = nameA.localeCompare(nameB, undefined, { sensitivity: 'base', numeric: true });
+        cmp = NATURAL_COLLATOR.compare(nameA, nameB);
       } else if (sortKey === 'songs') {
         cmp = tracksA.length - tracksB.length;
       } else if (sortKey === 'release_date') {
@@ -82,7 +83,7 @@ export const ArtistsGrid: React.FC<ArtistsGridProps> = ({ tracks }) => {
       }
 
       if (cmp === 0) {
-        cmp = nameA.localeCompare(nameB, undefined, { sensitivity: 'base', numeric: true });
+        cmp = NATURAL_COLLATOR.compare(nameA, nameB);
       }
 
       return sortDir === 'asc' ? cmp : -cmp;
@@ -91,12 +92,15 @@ export const ArtistsGrid: React.FC<ArtistsGridProps> = ({ tracks }) => {
     return list;
   }, [artistMap, sortKey, sortDir]);
 
+  const hasMore = renderCount < artistList.length;
+
   // Infinite scroll
   useEffect(() => {
     setRenderCount(40);
   }, [artistList]);
 
   useEffect(() => {
+    if (!hasMore) return;
     const el = sentinelRef.current;
     if (!el) return;
     const observer = new IntersectionObserver(
@@ -109,18 +113,32 @@ export const ArtistsGrid: React.FC<ArtistsGridProps> = ({ tracks }) => {
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [artistList.length]);
+  }, [artistList.length, hasMore]);
 
   const visibleArtists = useMemo(() => {
     return artistList.slice(0, renderCount);
   }, [artistList, renderCount]);
 
-  const handlePlayArtist = (artistTracks: Track[]) => {
-    if (artistTracks.length > 0) {
-      setQueue(artistTracks);
-      playIndex(0);
+  const handlePlayArtist = useCallback(
+    (artistTracks: Track[]) => {
+      if (artistTracks.length > 0) {
+        playTrack(artistTracks[0], artistTracks);
+      }
+    },
+    [playTrack]
+  );
+
+  const artistCallbacks = useMemo(() => {
+    const map = new Map<string, { onPlay: () => void; onNavigate: () => void }>();
+    for (let i = 0; i < artistList.length; i++) {
+      const [artistName, artistTracks] = artistList[i];
+      map.set(artistName, {
+        onPlay: () => handlePlayArtist(artistTracks),
+        onNavigate: () => navigateToArtist(artistName),
+      });
     }
-  };
+    return map;
+  }, [artistList, handlePlayArtist, navigateToArtist]);
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
@@ -149,31 +167,37 @@ export const ArtistsGrid: React.FC<ArtistsGridProps> = ({ tracks }) => {
               pb: 6,
             }}
           >
-            {visibleArtists.map(([artistName, artistTracks]) => (
-              <ArtistCard
-                key={artistName}
-                artistName={artistName}
-                artistTracks={artistTracks}
-                onPlay={() => handlePlayArtist(artistTracks)}
-                onNavigate={() => navigateToArtist(artistName)}
-              />
-            ))}
+            {visibleArtists.map(([artistName, artistTracks]) => {
+              const cbs = artistCallbacks.get(artistName)!;
+              return (
+                <ArtistCard
+                  key={artistName}
+                  artistName={artistName}
+                  artistTracks={artistTracks}
+                  onPlay={cbs.onPlay}
+                  onNavigate={cbs.onNavigate}
+                />
+              );
+            })}
           </Box>
         ) : (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, pb: 6 }}>
-            {visibleArtists.map(([artistName, artistTracks]) => (
-              <ArtistListRow
-                key={artistName}
-                artistName={artistName}
-                artistTracks={artistTracks}
-                onPlay={() => handlePlayArtist(artistTracks)}
-                onNavigate={() => navigateToArtist(artistName)}
-              />
-            ))}
+            {visibleArtists.map(([artistName, artistTracks]) => {
+              const cbs = artistCallbacks.get(artistName)!;
+              return (
+                <ArtistListRow
+                  key={artistName}
+                  artistName={artistName}
+                  artistTracks={artistTracks}
+                  onPlay={cbs.onPlay}
+                  onNavigate={cbs.onNavigate}
+                />
+              );
+            })}
           </Box>
         )}
 
-        {renderCount < artistList.length && (
+        {hasMore && (
           <Box
             ref={sentinelRef}
             sx={{

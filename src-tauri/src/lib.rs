@@ -70,7 +70,7 @@ pub fn run() {
                 .unwrap_or_else(|_| std::path::PathBuf::from("."));
             let stats_db = Arc::new(stats::init_db(&app_data_dir));
             app.manage(stats_db.clone());
-            app.manage(playback_state::init_db(&app_data_dir));
+            app.manage(Arc::new(playback_state::init_db(&app_data_dir)));
 
             // Initialize P2P LAN WebSocket sync server & mDNS beacon
             sync::start_p2p_sync_server(event_sink, sync_state_server, Some(stats_db));
@@ -171,12 +171,15 @@ pub fn run() {
                             if prev != minimized {
                                 let _ = window.emit("window-minimized-changed", minimized);
                                 if minimized {
-                                    if let Some(db_state) = window.try_state::<playback_state::PlaybackStateDb>() {
+                                    if let Some(db_state) = window.try_state::<Arc<playback_state::PlaybackStateDb>>() {
                                         if let Ok(guard) = db_state.db.lock() {
                                             if let Some(ref conn) = *guard {
                                                 let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
                                             }
                                         }
+                                    }
+                                    if let Ok(app_data_dir) = window.app_handle().path().app_data_dir() {
+                                        library_db::checkpoint_wal(&app_data_dir);
                                     }
                                     #[cfg(target_os = "windows")]
                                     unsafe {
@@ -189,10 +192,23 @@ pub fn run() {
                         }
                     }
                     tauri::WindowEvent::CloseRequested { .. } => {
-                        playback_state::flush_engine_position_on_exit(
-                            &window.state::<playback_state::PlaybackStateDb>(),
-                            &window.state::<GlobalAudioEngine>(),
-                        );
+                        if let Some(db_state) = window.try_state::<Arc<playback_state::PlaybackStateDb>>() {
+                            playback_state::flush_engine_position_on_exit(
+                                &db_state,
+                                &window.state::<GlobalAudioEngine>(),
+                            );
+                            if let Ok(guard) = db_state.db.lock() {
+                                if let Some(ref conn) = *guard {
+                                    let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+                                }
+                            }
+                        }
+                        if let Ok(app_data_dir) = window.app_handle().path().app_data_dir() {
+                            library_db::checkpoint_wal(&app_data_dir);
+                        }
+                        if let Some(ss) = window.try_state::<Arc<sync::SyncState>>() {
+                            ss.shutdown_mdns();
+                        }
                         std::process::exit(0);
                     }
                     _ => {}

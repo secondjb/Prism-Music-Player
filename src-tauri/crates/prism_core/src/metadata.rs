@@ -117,10 +117,47 @@ fn fnv1a_64_hex(input: &str) -> String {
     format!("{:016x}", hash)
 }
 
-fn art_thumb_disk_path(app_data_dir: &Path, path_str: &str, dim: u32) -> PathBuf {
+const MAX_ART_THUMB_FILES: usize = 4000;
+const PRUNE_TARGET_THUMB_FILES: usize = 3500;
+
+static THUMB_TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static THUMB_WRITE_COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn art_thumb_disk_path_with_ext(
+    app_data_dir: &Path,
+    path_str: &str,
+    dim: u32,
+    ext: &str,
+) -> PathBuf {
     app_data_dir
         .join("art_thumbs")
-        .join(format!("{}_{}.jpg", fnv1a_64_hex(path_str), dim))
+        .join(format!("{}_{}.{}", fnv1a_64_hex(path_str), dim, ext))
+}
+
+fn prune_art_thumbs_if_needed(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut files: Vec<(PathBuf, std::time::SystemTime)> = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) == Some("tmp") {
+            continue;
+        }
+        if let Ok(meta) = entry.metadata() {
+            if meta.is_file() {
+                let modified = meta.modified().unwrap_or(std::time::UNIX_EPOCH);
+                files.push((path, modified));
+            }
+        }
+    }
+    if files.len() > MAX_ART_THUMB_FILES {
+        files.sort_by_key(|(_, modified)| *modified);
+        let to_remove = files.len().saturating_sub(PRUNE_TARGET_THUMB_FILES);
+        for (path, _) in files.into_iter().take(to_remove) {
+            let _ = std::fs::remove_file(path);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -173,12 +210,15 @@ mod art_cache_tests {
     }
 }
 
-fn encode_art_data_url(bytes: &[u8], mime: &str, max_size: Option<u32>) -> Option<String> {
+fn encode_art_raw<'a>(
+    bytes: &'a [u8],
+    mime: &'a str,
+    max_size: Option<u32>,
+) -> (std::borrow::Cow<'a, [u8]>, String) {
     if let Some(dim) = max_size.filter(|&d| d > 0) {
         if let Ok(img) = image::load_from_memory(bytes) {
             if img.width() <= dim && img.height() <= dim && bytes.len() <= 32 * 1024 {
-                let encoded = STANDARD.encode(bytes);
-                return Some(format!("data:{};base64,{}", mime, encoded));
+                return (std::borrow::Cow::Borrowed(bytes), mime.to_string());
             }
             let resized = if img.width() > dim || img.height() > dim {
                 img.resize(dim, dim, image::imageops::FilterType::Triangle)
@@ -189,17 +229,26 @@ fn encode_art_data_url(bytes: &[u8], mime: &str, max_size: Option<u32>) -> Optio
             let mut jpeg_buf = Vec::with_capacity(8192);
             let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg_buf, 82);
             if encoder
-                .encode(rgb.as_raw(), rgb.width(), rgb.height(), image::ExtendedColorType::Rgb8)
+                .encode(
+                    rgb.as_raw(),
+                    rgb.width(),
+                    rgb.height(),
+                    image::ExtendedColorType::Rgb8,
+                )
                 .is_ok()
             {
-                let encoded = STANDARD.encode(&jpeg_buf);
-                return Some(format!("data:image/jpeg;base64,{}", encoded));
+                return (std::borrow::Cow::Owned(jpeg_buf), "image/jpeg".to_string());
             }
         }
     }
 
-    let encoded = STANDARD.encode(bytes);
-    Some(format!("data:{};base64,{}", mime, encoded))
+    (std::borrow::Cow::Borrowed(bytes), mime.to_string())
+}
+
+fn encode_art_data_url(bytes: &[u8], mime: &str, max_size: Option<u32>) -> Option<String> {
+    let (raw, out_mime) = encode_art_raw(bytes, mime, max_size);
+    let encoded = STANDARD.encode(raw.as_ref());
+    Some(format!("data:{};base64,{}", out_mime, encoded))
 }
 
 fn extract_raw_track_art_bytes(path_str: &str) -> Option<(Vec<u8>, String)> {
@@ -246,7 +295,19 @@ fn extract_raw_track_art_bytes(path_str: &str) -> Option<(Vec<u8>, String)> {
 
     // Fallback: Check folder for cover image only if the file itself has no embedded art
     if let Some(parent) = path.parent() {
-        for name in &[
+        #[cfg(target_os = "windows")]
+        const COVER_CANDIDATES: &[&str] = &[
+            "cover.jpg",
+            "cover.png",
+            "folder.jpg",
+            "folder.png",
+            "album.jpg",
+            "album.png",
+            "art.jpg",
+            "art.png",
+        ];
+        #[cfg(not(target_os = "windows"))]
+        const COVER_CANDIDATES: &[&str] = &[
             "cover.jpg",
             "cover.png",
             "folder.jpg",
@@ -258,7 +319,9 @@ fn extract_raw_track_art_bytes(path_str: &str) -> Option<(Vec<u8>, String)> {
             "Album.jpg",
             "art.jpg",
             "art.png",
-        ] {
+        ];
+
+        for name in COVER_CANDIDATES {
             let img_path = parent.join(name);
             if img_path.exists() {
                 if let Ok(bytes) = std::fs::read(&img_path) {
@@ -295,32 +358,61 @@ pub fn extract_track_art_with_dir(
         }
 
         if let Some(dir) = app_data_dir {
-            let disk_path = art_thumb_disk_path(dir, path_str, dim);
-            if let Ok(disk_bytes) = std::fs::read(&disk_path) {
-                if !disk_bytes.is_empty() {
-                    let data_url = format!("data:image/jpeg;base64,{}", STANDARD.encode(&disk_bytes));
-                    get_thumb_art_cache()
-                        .lock()
-                        .insert(thumb_key, Some(data_url.clone()));
-                    return Some(data_url);
+            for (ext, mime) in [("jpg", "image/jpeg"), ("png", "image/png")] {
+                let disk_path = art_thumb_disk_path_with_ext(dir, path_str, dim, ext);
+                if let Ok(disk_bytes) = std::fs::read(&disk_path) {
+                    if !disk_bytes.is_empty() {
+                        let data_url =
+                            format!("data:{};base64,{}", mime, STANDARD.encode(&disk_bytes));
+                        get_thumb_art_cache()
+                            .lock()
+                            .insert(thumb_key, Some(data_url.clone()));
+                        return Some(data_url);
+                    }
                 }
             }
         }
 
-        let found = extract_raw_track_art_bytes(path_str)
-            .and_then(|(bytes, mime)| encode_art_data_url(&bytes, &mime, Some(dim)));
+        let found = extract_raw_track_art_bytes(path_str).map(|(bytes, mime)| {
+            let (raw, out_mime) = encode_art_raw(&bytes, &mime, Some(dim));
 
-        if let (Some(dir), Some(ref data_url)) = (app_data_dir, &found) {
-            if let Some(b64) = data_url.strip_prefix("data:image/jpeg;base64,") {
-                if let Ok(jpeg_bytes) = STANDARD.decode(b64) {
-                    let disk_path = art_thumb_disk_path(dir, path_str, dim);
+            if let Some(dir) = app_data_dir {
+                let disk_ext = match out_mime.as_str() {
+                    "image/png" => Some("png"),
+                    "image/jpeg" => Some("jpg"),
+                    _ => None,
+                };
+                if let Some(ext) = disk_ext {
+                    let disk_path = art_thumb_disk_path_with_ext(dir, path_str, dim, ext);
                     if let Some(parent) = disk_path.parent() {
                         let _ = std::fs::create_dir_all(parent);
+                        let seq = THUMB_TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let tmp_path = parent.join(format!(
+                            "{}_{}.{}.{}.tmp",
+                            fnv1a_64_hex(path_str),
+                            dim,
+                            ext,
+                            seq
+                        ));
+                        if std::fs::write(&tmp_path, raw.as_ref()).is_ok() {
+                            if std::fs::rename(&tmp_path, &disk_path).is_err() {
+                                let _ = std::fs::remove_file(&tmp_path);
+                            } else if THUMB_WRITE_COUNT
+                                .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+                                % 128
+                                == 0
+                            {
+                                prune_art_thumbs_if_needed(parent);
+                            }
+                        } else {
+                            let _ = std::fs::remove_file(&tmp_path);
+                        }
                     }
-                    let _ = std::fs::write(&disk_path, jpeg_bytes);
                 }
             }
-        }
+
+            format!("data:{};base64,{}", out_mime, STANDARD.encode(raw.as_ref()))
+        });
 
         get_thumb_art_cache().lock().insert(thumb_key, found.clone());
         return found;
@@ -389,7 +481,11 @@ pub fn extract_track_lyrics(path_str: &str) -> Option<String> {
     }
 
     // Secondary: Read via Lofty
-    if let Ok(tagged_file) = lofty::probe::Probe::open(path).and_then(|p| p.read()) {
+    let parse_opts = lofty::config::ParseOptions::new().read_cover_art(false);
+    if let Ok(tagged_file) = lofty::probe::Probe::open(path)
+        .map(|p| p.options(parse_opts))
+        .and_then(|p| p.read())
+    {
         use lofty::file::TaggedFileExt;
         for tag in tagged_file.tags() {
             if let Some(lyrics) = tag.get_string(&lofty::tag::ItemKey::Lyrics) {
@@ -402,58 +498,54 @@ pub fn extract_track_lyrics(path_str: &str) -> Option<String> {
     }
 
     // Fallback: Probe via Symphonia for ID3v2 / embedded metadata
-    if let Ok(file) = std::fs::File::open(path) {
-        let mss = symphonia::core::io::MediaSourceStream::new(Box::new(file), Default::default());
-        let mut hint = symphonia::core::probe::Hint::new();
-        if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-            hint.with_extension(ext);
-        }
-        if let Ok(probed) = symphonia::default::get_probe().format(
-            &hint,
-            mss,
-            &Default::default(),
-            &Default::default(),
-        ) {
-            let mut reader = probed.format;
-            if let Some(metadata) = reader.metadata().current() {
-                let mut best_lyrics = None;
-                let mut best_score = 0;
+    extract_lyrics_via_symphonia(path)
+}
 
-                for t in metadata.tags() {
-                    let std_key_str = format!("{:?}", t.std_key).to_uppercase();
-                    let key_name = t.key.to_uppercase();
+fn extract_lyrics_via_symphonia(path: &Path) -> Option<String> {
+    let file = std::fs::File::open(path).ok()?;
+    let mss = symphonia::core::io::MediaSourceStream::new(Box::new(file), Default::default());
+    let mut hint = symphonia::core::probe::Hint::new();
+    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+        hint.with_extension(ext);
+    }
+    let probed = symphonia::default::get_probe()
+        .format(&hint, mss, &Default::default(), &Default::default())
+        .ok()?;
+    let mut reader = probed.format;
+    let metadata_rev = reader.metadata();
+    let metadata = metadata_rev.current()?;
 
-                    let score = if key_name == "SYNCEDLYRICS" || std_key_str.contains("SYNCED") {
-                        10
-                    } else if key_name == "LYRICS" || std_key_str.contains("LYRICS") {
-                        8
-                    } else if key_name == "UNSYNCEDLYRICS" {
-                        7
-                    } else if key_name == "USLT" {
-                        5
-                    } else if key_name.contains("SYNCED") && !key_name.contains("UNSYNCED") {
-                        9
-                    } else {
-                        0
-                    };
+    let mut best_lyrics = None;
+    let mut best_score = 0;
 
-                    if score > best_score {
-                        let val = t.value.to_string();
-                        let cleaned = val.trim_matches('\0').trim();
-                        if !cleaned.is_empty() {
-                            best_score = score;
-                            best_lyrics = Some(cleaned.to_string());
-                        }
-                    }
-                }
-                if best_lyrics.is_some() {
-                    return best_lyrics;
-                }
+    for t in metadata.tags() {
+        let std_key_str = format!("{:?}", t.std_key).to_uppercase();
+        let key_name = t.key.to_uppercase();
+
+        let score = if key_name == "SYNCEDLYRICS" || std_key_str.contains("SYNCED") {
+            10
+        } else if key_name == "LYRICS" || std_key_str.contains("LYRICS") {
+            8
+        } else if key_name == "UNSYNCEDLYRICS" {
+            7
+        } else if key_name == "USLT" {
+            5
+        } else if key_name.contains("SYNCED") && !key_name.contains("UNSYNCED") {
+            9
+        } else {
+            0
+        };
+
+        if score > best_score {
+            let val = t.value.to_string();
+            let cleaned = val.trim_matches('\0').trim();
+            if !cleaned.is_empty() {
+                best_score = score;
+                best_lyrics = Some(cleaned.to_string());
             }
         }
     }
-
-    None
+    best_lyrics
 }
 
 pub fn parse_flac_file(path: &Path) -> Option<TrackMetadata> {
@@ -592,50 +684,62 @@ pub fn parse_flac_file(path: &Path) -> Option<TrackMetadata> {
         }
     }
 
-    // Secondary fallback using lofty: Probe file for generic ID3 tags (genre, year, key, bpm)
-    if let Ok(tagged_file) = lofty::probe::Probe::open(path).and_then(|p| p.read()) {
-        use lofty::file::TaggedFileExt;
-        use lofty::tag::Accessor;
+    // Secondary fallback using lofty: only probe when essential tags are missing from Vorbis comments
+    let needs_lofty_fallback = comments.is_none()
+        || title == filename
+        || artist == "Unknown Artist"
+        || album == "Unknown Album"
+        || genre.is_none()
+        || year.is_none();
 
+    if needs_lofty_fallback {
+        let parse_opts = lofty::config::ParseOptions::new().read_cover_art(false);
+        if let Ok(tagged_file) = lofty::probe::Probe::open(path)
+            .map(|p| p.options(parse_opts))
+            .and_then(|p| p.read())
+        {
+            use lofty::file::TaggedFileExt;
+            use lofty::tag::Accessor;
 
-        for t in tagged_file.tags() {
-            if genre.is_none() {
-                if let Some(g) = t.genre() {
-                    genre = Some(g.to_string());
-                }
-            }
-            if year.is_none() {
-                if let Some(y) = t.year() {
-                    year = Some(y);
-                }
-            }
-            if key.is_none() {
-                if let Some(k_item) = t.get_string(&lofty::tag::ItemKey::InitialKey) {
-                    key = Some(k_item.to_string());
-                }
-            }
-            if bpm.is_none() {
-                if let Some(b_item) = t.get_string(&lofty::tag::ItemKey::Bpm) {
-                    let clean = b_item.to_uppercase().replace("BPM", "").trim().to_string();
-                    if let Ok(b_val) = clean.parse::<f32>() {
-                        bpm = Some(b_val as u32);
+            for t in tagged_file.tags() {
+                if genre.is_none() {
+                    if let Some(g) = t.genre() {
+                        genre = Some(g.to_string());
                     }
                 }
-            }
-
-            for item in t.items() {
-                let k_str = format!("{:?}", item.key()).to_uppercase();
-                if key.is_none() && (k_str.contains("INITIALKEY") || k_str.contains("KEY") || k_str.contains("TKEY")) {
-                    if let lofty::tag::ItemValue::Text(val) = item.value() {
-                        let cleaned = val.trim();
-                        if !cleaned.is_empty() { key = Some(cleaned.to_string()); }
+                if year.is_none() {
+                    if let Some(y) = t.year() {
+                        year = Some(y);
                     }
                 }
-                if bpm.is_none() && (k_str.contains("BPM") || k_str.contains("TEMPO") || k_str.contains("TBPM")) {
-                    if let lofty::tag::ItemValue::Text(val) = item.value() {
-                        let clean = val.to_uppercase().replace("BPM", "").trim().to_string();
+                if key.is_none() {
+                    if let Some(k_item) = t.get_string(&lofty::tag::ItemKey::InitialKey) {
+                        key = Some(k_item.to_string());
+                    }
+                }
+                if bpm.is_none() {
+                    if let Some(b_item) = t.get_string(&lofty::tag::ItemKey::Bpm) {
+                        let clean = b_item.to_uppercase().replace("BPM", "").trim().to_string();
                         if let Ok(b_val) = clean.parse::<f32>() {
                             bpm = Some(b_val as u32);
+                        }
+                    }
+                }
+
+                for item in t.items() {
+                    let k_str = format!("{:?}", item.key()).to_uppercase();
+                    if key.is_none() && (k_str.contains("INITIALKEY") || k_str.contains("KEY") || k_str.contains("TKEY")) {
+                        if let lofty::tag::ItemValue::Text(val) = item.value() {
+                            let cleaned = val.trim();
+                            if !cleaned.is_empty() { key = Some(cleaned.to_string()); }
+                        }
+                    }
+                    if bpm.is_none() && (k_str.contains("BPM") || k_str.contains("TEMPO") || k_str.contains("TBPM")) {
+                        if let lofty::tag::ItemValue::Text(val) = item.value() {
+                            let clean = val.to_uppercase().replace("BPM", "").trim().to_string();
+                            if let Ok(b_val) = clean.parse::<f32>() {
+                                bpm = Some(b_val as u32);
+                            }
                         }
                     }
                 }
@@ -645,58 +749,7 @@ pub fn parse_flac_file(path: &Path) -> Option<TrackMetadata> {
 
     // Secondary fallback: Probe via Symphonia for ID3v2 / embedded metadata
     if unsynced_lyrics.is_none() {
-        if let Ok(file) = std::fs::File::open(path) {
-            let mss =
-                symphonia::core::io::MediaSourceStream::new(Box::new(file), Default::default());
-            let mut hint = symphonia::core::probe::Hint::new();
-            if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-                hint.with_extension(ext);
-            }
-            if let Ok(probed) = symphonia::default::get_probe().format(
-                &hint,
-                mss,
-                &Default::default(),
-                &Default::default(),
-            ) {
-                let mut reader = probed.format;
-                if let Some(metadata) = reader.metadata().current() {
-                    let mut best_lyrics = None;
-                    let mut best_score = 0;
-
-                    for t in metadata.tags() {
-                        let std_key_str = format!("{:?}", t.std_key).to_uppercase();
-                        let key_name = t.key.to_uppercase();
-
-                        let score = if key_name == "SYNCEDLYRICS" || std_key_str.contains("SYNCED")
-                        {
-                            10
-                        } else if key_name == "LYRICS" || std_key_str.contains("LYRICS") {
-                            8
-                        } else if key_name == "UNSYNCEDLYRICS" {
-                            7
-                        } else if key_name == "USLT" {
-                            5
-                        } else if key_name.contains("SYNCED") && !key_name.contains("UNSYNCED") {
-                            9
-                        } else {
-                            0
-                        };
-
-                        if score > best_score {
-                            let val = t.value.to_string();
-                            let cleaned = val.trim_matches('\0').trim();
-                            if !cleaned.is_empty() {
-                                best_score = score;
-                                best_lyrics = Some(cleaned.to_string());
-                            }
-                        }
-                    }
-                    if best_lyrics.is_some() {
-                        unsynced_lyrics = best_lyrics;
-                    }
-                }
-            }
-        }
+        unsynced_lyrics = extract_lyrics_via_symphonia(path);
     }
 
     let stream_info = tag.get_streaminfo()?;
@@ -746,8 +799,15 @@ pub fn parse_flac_file(path: &Path) -> Option<TrackMetadata> {
 }
 
 pub fn parse_audio_file(path: &Path) -> Option<TrackMetadata> {
-    if let Some(t) = parse_flac_file(path) {
-        return Some(t);
+    let is_flac = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.eq_ignore_ascii_case("flac"))
+        .unwrap_or(false);
+    if is_flac {
+        if let Some(t) = parse_flac_file(path) {
+            return Some(t);
+        }
     }
 
     use lofty::file::AudioFile;
@@ -758,7 +818,8 @@ pub fn parse_audio_file(path: &Path) -> Option<TrackMetadata> {
     let path_str = path.to_string_lossy().to_string();
     let filename = path.file_stem()?.to_string_lossy().to_string();
 
-    let tagged_file = Probe::open(path).ok()?.read().ok()?;
+    let parse_opts = lofty::config::ParseOptions::new().read_cover_art(false);
+    let tagged_file = Probe::open(path).ok()?.options(parse_opts).read().ok()?;
 
     let properties = tagged_file.properties();
     let duration_secs = properties.duration().as_secs_f64();
@@ -879,7 +940,7 @@ pub fn parse_audio_file(path: &Path) -> Option<TrackMetadata> {
     }
 
     if unsynced_lyrics.is_none() {
-        unsynced_lyrics = extract_track_lyrics(&path_str);
+        unsynced_lyrics = extract_lyrics_via_symphonia(path);
     }
 
     let id = format!("{:x}", md5_hash(&path_str));
@@ -948,14 +1009,48 @@ pub fn normalize_android_path(dir_path: &str) -> String {
     path
 }
 
+fn normalize_dir_for_prefix(p: &Path) -> String {
+    let s = p.to_string_lossy().replace('\\', "/");
+    let trimmed = s.trim_end_matches('/');
+    #[cfg(target_os = "windows")]
+    {
+        trimmed.to_lowercase()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        trimmed.to_string()
+    }
+}
+
+fn is_path_excluded(file_path: &Path, excluded_prefixes: &[String]) -> bool {
+    if excluded_prefixes.is_empty() {
+        return false;
+    }
+    let file_norm = normalize_dir_for_prefix(file_path);
+    excluded_prefixes.iter().any(|exc| {
+        if exc.is_empty() {
+            return false;
+        }
+        if file_norm == *exc {
+            return true;
+        }
+        if let Some(rest) = file_norm.strip_prefix(exc.as_str()) {
+            rest.starts_with('/')
+        } else {
+            false
+        }
+    })
+}
+
 pub fn collect_audio_paths(
     included_dirs: &[String],
     excluded_dirs: &[String],
 ) -> Vec<PathBuf> {
     let mut all_audio_paths: Vec<PathBuf> = Vec::new();
-    let excluded_paths: Vec<PathBuf> = excluded_dirs
+    let excluded_prefixes: Vec<String> = excluded_dirs
         .iter()
-        .map(|d| PathBuf::from(normalize_android_path(d)))
+        .map(|d| normalize_dir_for_prefix(Path::new(&normalize_android_path(d))))
+        .filter(|s| !s.is_empty())
         .collect();
 
     for raw_dir in included_dirs {
@@ -994,14 +1089,7 @@ pub fn collect_audio_paths(
                         return false;
                     }
 
-                    let file_path = e.path();
-                    for exc in &excluded_paths {
-                        if file_path.starts_with(exc) {
-                            return false;
-                        }
-                    }
-
-                    true
+                    !is_path_excluded(e.path(), &excluded_prefixes)
                 })
                 .map(|e| e.path().to_path_buf())
                 .collect();
@@ -1048,12 +1136,29 @@ pub struct RefreshLibraryResult {
     pub removed_track_names: Vec<String>,
 }
 
+pub fn file_fingerprint(path: &Path) -> (Option<i64>, Option<i64>) {
+    match std::fs::metadata(path) {
+        Ok(meta) => {
+            let size = Some(meta.len() as i64);
+            let mtime = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs() as i64);
+            (mtime, size)
+        }
+        Err(_) => (None, None),
+    }
+}
+
 pub fn refresh_configured_directories(
     app_data_path: &Path,
     included_dirs: &[String],
     excluded_dirs: &[String],
 ) -> Result<RefreshLibraryResult, String> {
     let existing_tracks = load_library_from_disk(app_data_path).unwrap_or_default();
+    let cached_fingerprints =
+        crate::library_db::load_track_fingerprints(app_data_path).unwrap_or_default();
     let current_audio_paths = collect_audio_paths(included_dirs, excluded_dirs);
 
     fn normalize_key(p: &Path) -> String {
@@ -1080,13 +1185,32 @@ pub fn refresh_configured_directories(
     let mut updated_tracks: Vec<TrackMetadata> = existing_tracks;
     let updated_count = AtomicUsize::new(0);
     let updated_track_names: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    let new_fingerprints: Mutex<HashMap<String, (Option<i64>, Option<i64>)>> =
+        Mutex::new(HashMap::new());
 
-    // Update metadata for existing tracks present on disk in parallel (e.g. edited artist, title, album, etc.)
+    // Update metadata for existing tracks present on disk in parallel (skipping unchanged mtime+size)
     updated_tracks.par_iter_mut().for_each(|track| {
         let key = normalize_key(Path::new(&track.path));
         let exists = disk_paths_map.contains_key(&key) || Path::new(&track.path).exists();
         if exists {
             let p = Path::new(&track.path);
+            let disk_fp = file_fingerprint(p);
+            let cached_fp = cached_fingerprints
+                .get(&track.path)
+                .copied()
+                .unwrap_or((None, None));
+            let is_unchanged = matches!(
+                (cached_fp, disk_fp),
+                ((Some(cm), Some(cs)), (Some(dm), Some(ds))) if cm == dm && cs == ds
+            );
+            if is_unchanged {
+                return;
+            }
+
+            if let Ok(mut fps) = new_fingerprints.lock() {
+                fps.insert(track.path.clone(), disk_fp);
+            }
+
             if let Some(parsed) = parse_audio_file(p) {
                 let mut changed = false;
 
@@ -1239,13 +1363,13 @@ pub fn refresh_configured_directories(
         .filter(|p| !processed_keys.contains(&normalize_key(p)))
         .collect();
 
-    let added_count = new_paths.len();
-
     // Parse metadata for new files only
     let mut new_tracks: Vec<TrackMetadata> = new_paths
         .into_par_iter()
         .filter_map(|p| parse_audio_file(&p))
         .collect();
+
+    let added_count = new_tracks.len();
 
     // Run audio waveform Key & BPM analysis exclusively on new tracks
     new_tracks.par_iter_mut().for_each(|track| {
@@ -1261,6 +1385,11 @@ pub fn refresh_configured_directories(
         }
     });
 
+    let mut fingerprints_map = new_fingerprints.into_inner().unwrap_or_default();
+    for t in &new_tracks {
+        fingerprints_map.insert(t.path.clone(), file_fingerprint(Path::new(&t.path)));
+    }
+
     let added_track_names: Vec<String> = new_tracks
         .iter()
         .map(|t| {
@@ -1274,8 +1403,12 @@ pub fn refresh_configured_directories(
 
     final_tracks.extend(new_tracks);
 
-    // Save updated library to disk
-    save_library_to_disk(app_data_path, &final_tracks)?;
+    // Save updated library to disk with fingerprints
+    crate::library_db::save_all_tracks_with_fingerprints(
+        app_data_path,
+        &final_tracks,
+        &fingerprints_map,
+    )?;
 
     let total_count = final_tracks.len();
     let updated_count_val = updated_count.load(Ordering::Relaxed);
@@ -1316,17 +1449,18 @@ pub fn purge_missing_from_library(app_data_path: &Path) -> Result<RefreshLibrary
             }
         })
         .collect();
-    let removed_count = before_count.saturating_sub(final_tracks.len());
+    let total_count = final_tracks.len();
+    let removed_count = before_count.saturating_sub(total_count);
 
     save_library_to_disk(app_data_path, &final_tracks)?;
 
     Ok(RefreshLibraryResult {
-        tracks: final_tracks.clone(),
+        tracks: final_tracks,
         added_count: 0,
         missing_count: 0,
         restored_count: 0,
         removed_count,
-        total_count: final_tracks.len(),
+        total_count,
         updated_count: 0,
         added_track_names: Vec::new(),
         updated_track_names: Vec::new(),

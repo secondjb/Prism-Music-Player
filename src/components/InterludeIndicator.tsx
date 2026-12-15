@@ -30,10 +30,6 @@ export const InterludeIndicator: React.FC<InterludeIndicatorProps> = React.memo(
   activeFontSize = 36,
   onSeek,
 }) => {
-  if (lyricsFontSizePreset === 'maximum' && distance > 1) {
-    return null;
-  }
-
   // Subscribe to store time only when this specific interlude is active
   const storeTime = usePlayerStore((s) => (isActive ? s.currentTime : startSecs));
   const currentTime = propCurrentTime !== undefined ? propCurrentTime : storeTime;
@@ -49,7 +45,7 @@ export const InterludeIndicator: React.FC<InterludeIndicatorProps> = React.memo(
 
   useEffect(() => {
     if (!isActive || !isPlaying) {
-      setAnimTime(currentTime);
+      setAnimTime(syncRef.current.time);
       return;
     }
 
@@ -88,7 +84,11 @@ export const InterludeIndicator: React.FC<InterludeIndicatorProps> = React.memo(
       if (rafId) cancelAnimationFrame(rafId);
       unsubVis();
     };
-  }, [isActive, isPlaying, currentTime]);
+  }, [isActive, isPlaying]);
+
+  if (lyricsFontSizePreset === 'maximum' && distance > 1) {
+    return null;
+  }
 
   // Duration & phase calculations
   const COUNTDOWN_SECS = 3.0;

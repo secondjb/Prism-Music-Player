@@ -219,7 +219,11 @@ export function groupLinkedTracks(
   return clusters;
 }
 
-export function shuffleLinkedClusters(clusters: Track[][], currentTrackId?: string): Track[] {
+export function shuffleLinkedClusters(
+  clusters: Track[][],
+  currentTrackId?: string,
+  rng: () => number = Math.random
+): Track[] {
   let currentCluster: Track[] | null = null;
   const remainingClusters: Track[][] = [];
 
@@ -232,12 +236,40 @@ export function shuffleLinkedClusters(clusters: Track[][], currentTrackId?: stri
   }
 
   for (let i = remainingClusters.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(rng() * (i + 1));
     [remainingClusters[i], remainingClusters[j]] = [remainingClusters[j], remainingClusters[i]];
   }
 
   const finalClusters = currentCluster ? [currentCluster, ...remainingClusters] : remainingClusters;
   return finalClusters.flat();
+}
+
+/**
+ * Builds a fresh shuffled cycle over `queue` while keeping linked track chains intact
+ * and avoiding placing `excludingFirstTrackId` at index 0 when more than one cluster exists.
+ */
+export function buildReshuffledCycle(
+  queue: Track[],
+  linkedTracks: Record<string, string[]> = {},
+  excludingFirstTrackId?: string,
+  rng: () => number = Math.random
+): Track[] {
+  if (queue.length <= 1) return [...queue];
+  const clusters = groupLinkedTracks(queue, linkedTracks);
+  if (clusters.length <= 1) return clusters.flat();
+
+  const shuffled = [...clusters];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+
+  if (excludingFirstTrackId && shuffled[0]?.[0]?.id === excludingFirstTrackId) {
+    const swapIdx = 1 + Math.floor(rng() * (shuffled.length - 1));
+    [shuffled[0], shuffled[swapIdx]] = [shuffled[swapIdx], shuffled[0]];
+  }
+
+  return shuffled.flat();
 }
 
 export const getEffectiveCrossfadeSecs = (
@@ -411,6 +443,8 @@ interface PlayerState {
   setRepeatMode: (mode: RepeatMode) => void;
   shuffleHistory: number[];
   originalQueue: Track[];
+  isPlayingFromUserQueue: boolean;
+  pendingNextCycleQueue: Track[] | null;
 
   // Per-Device Volume Memory
   rememberPerDeviceVolume: boolean;
@@ -934,6 +968,8 @@ export const usePlayerStore = create<PlayerState>()(
           userQueue,
           currentIndex,
           repeatMode,
+          shuffleEnabled,
+          pendingNextCycleQueue,
           linkedTracks,
           alwaysGaplessForLinkedSongs,
           alwaysGaplessSongIds,
@@ -954,7 +990,18 @@ export const usePlayerStore = create<PlayerState>()(
         } else if (currentIndex + 1 < queue.length) {
           nextTrack = queue[currentIndex + 1];
         } else if (repeatMode === 'all' && queue.length > 0) {
-          nextTrack = queue[0];
+          if (shuffleEnabled && queue.length > 1) {
+            const prepared =
+              pendingNextCycleQueue && pendingNextCycleQueue.length === queue.length
+                ? pendingNextCycleQueue
+                : buildReshuffledCycle(queue, linkedTracks, currentTrack.id);
+            if (prepared !== pendingNextCycleQueue) {
+              set({ pendingNextCycleQueue: prepared });
+            }
+            nextTrack = prepared[0] ?? queue[0];
+          } else {
+            nextTrack = queue[0];
+          }
         }
 
         if (!nextTrack) {
@@ -980,7 +1027,18 @@ export const usePlayerStore = create<PlayerState>()(
       },
 
       onTrackTransitioned: () => {
-        const { userQueue, currentIndex, queue, repeatMode, onTrackFinished, sleepTimer, pause } = get();
+        const {
+          userQueue,
+          currentIndex,
+          queue,
+          repeatMode,
+          shuffleEnabled,
+          pendingNextCycleQueue,
+          linkedTracks,
+          onTrackFinished,
+          sleepTimer,
+          pause,
+        } = get();
         if (sleepTimer.active && ((sleepTimer.mode === 'tracks' && sleepTimer.remainingTracks <= 1) || (sleepTimer.mode === 'time' && sleepTimer.remainingSeconds <= 1))) {
           pause();
           set({
@@ -1001,6 +1059,7 @@ export const usePlayerStore = create<PlayerState>()(
           set({
             userQueue: remainingUserQueue,
             currentTrack: nextUserTrack,
+            isPlayingFromUserQueue: true,
             duration: nextUserTrack.duration_secs,
             currentTime: 0,
             isPlaying: true,
@@ -1020,25 +1079,48 @@ export const usePlayerStore = create<PlayerState>()(
           set({
             currentIndex: nextIdx,
             currentTrack: nextTrack,
+            isPlayingFromUserQueue: false,
+            pendingNextCycleQueue: null,
             duration: nextTrack.duration_secs,
             currentTime: 0,
             isPlaying: true,
           });
         } else if (repeatMode === 'all' && queue.length > 0) {
-          const nextTrack = queue[0];
-          const sameIndexAndTrack = currentIndex === 0 && get().currentTrack === nextTrack;
-          set({
-            currentIndex: 0,
-            currentTrack: nextTrack,
-            duration: nextTrack.duration_secs,
-            currentTime: 0,
-            isPlaying: true,
-          });
-          if (sameIndexAndTrack) {
-            get().syncNextTrackToBackend();
+          if (shuffleEnabled && queue.length > 1) {
+            const nextCycle =
+              pendingNextCycleQueue && pendingNextCycleQueue.length === queue.length
+                ? pendingNextCycleQueue
+                : buildReshuffledCycle(queue, linkedTracks, get().currentTrack?.id);
+            const nextTrack = nextCycle[0];
+            set({
+              queue: nextCycle,
+              pendingNextCycleQueue: null,
+              shuffleHistory: [],
+              currentIndex: 0,
+              currentTrack: nextTrack,
+              isPlayingFromUserQueue: false,
+              duration: nextTrack.duration_secs,
+              currentTime: 0,
+              isPlaying: true,
+            });
+          } else {
+            const nextTrack = queue[0];
+            const sameIndexAndTrack = currentIndex === 0 && get().currentTrack === nextTrack;
+            set({
+              currentIndex: 0,
+              currentTrack: nextTrack,
+              isPlayingFromUserQueue: false,
+              pendingNextCycleQueue: null,
+              duration: nextTrack.duration_secs,
+              currentTime: 0,
+              isPlaying: true,
+            });
+            if (sameIndexAndTrack) {
+              get().syncNextTrackToBackend();
+            }
           }
         } else {
-          set({ isPlaying: false, currentTime: 0 });
+          set({ isPlaying: false, currentTime: 0, pendingNextCycleQueue: null });
         }
       },
       replayGainMode: 'track',
@@ -1316,9 +1398,11 @@ export const usePlayerStore = create<PlayerState>()(
       // Shuffle & Repeat
       shuffleEnabled: false,
       repeatMode: 'off',
-      setRepeatMode: (mode) => set({ repeatMode: mode }),
+      setRepeatMode: (mode) => set({ repeatMode: mode, pendingNextCycleQueue: null }),
       shuffleHistory: [],
       originalQueue: [],
+      isPlayingFromUserQueue: false,
+      pendingNextCycleQueue: null,
 
       // Per-Device Volume Memory
       rememberPerDeviceVolume: true,
@@ -1775,6 +1859,9 @@ export const usePlayerStore = create<PlayerState>()(
             queue: newQueue,
             currentIndex: finalIndex,
             currentTrack: track,
+            isPlayingFromUserQueue: false,
+            pendingNextCycleQueue: null,
+            shuffleHistory: [],
             duration: track.duration_secs,
             currentTime: 0,
             isPlaying: true,
@@ -1819,6 +1906,8 @@ export const usePlayerStore = create<PlayerState>()(
           set({
             currentIndex: index,
             currentTrack: track,
+            isPlayingFromUserQueue: false,
+            pendingNextCycleQueue: null,
             duration: track.duration_secs,
             currentTime: 0,
             isPlaying: true,
@@ -1987,7 +2076,20 @@ export const usePlayerStore = create<PlayerState>()(
       },
 
       nextTrack: async (isUserInitiated = true) => {
-        const { userQueue, currentIndex, queue, repeatMode, playIndex, onTrackFinished, replayCurrentTrack, sleepTimer, pause } = get();
+        const {
+          userQueue,
+          currentIndex,
+          queue,
+          repeatMode,
+          shuffleEnabled,
+          pendingNextCycleQueue,
+          linkedTracks,
+          playIndex,
+          onTrackFinished,
+          replayCurrentTrack,
+          sleepTimer,
+          pause,
+        } = get();
         if (!isUserInitiated && sleepTimer.active && sleepTimer.mode === 'tracks' && sleepTimer.remainingTracks <= 1) {
           pause();
           set({
@@ -2004,7 +2106,7 @@ export const usePlayerStore = create<PlayerState>()(
 
         if (repeatMode === 'one') {
           if (isUserInitiated) {
-            set({ repeatMode: 'all' });
+            set({ repeatMode: 'all', pendingNextCycleQueue: null });
           } else {
             replayCurrentTrack();
             return;
@@ -2019,6 +2121,7 @@ export const usePlayerStore = create<PlayerState>()(
           set({
             userQueue: remainingUserQueue,
             currentTrack: nextUserTrack,
+            isPlayingFromUserQueue: true,
             duration: nextUserTrack.duration_secs,
             currentTime: 0,
             isPlaying: true,
@@ -2049,10 +2152,24 @@ export const usePlayerStore = create<PlayerState>()(
         const nextIdx = currentIndex + 1;
         if (nextIdx >= queue.length) {
           if (effectiveRepeatMode === 'all') {
+            if (shuffleEnabled && queue.length > 1) {
+              const nextCycle =
+                pendingNextCycleQueue && pendingNextCycleQueue.length === queue.length
+                  ? pendingNextCycleQueue
+                  : buildReshuffledCycle(queue, linkedTracks, get().currentTrack?.id);
+              set({
+                queue: nextCycle,
+                pendingNextCycleQueue: null,
+                shuffleHistory: [],
+                isPlayingFromUserQueue: false,
+              });
+            } else {
+              set({ pendingNextCycleQueue: null, isPlayingFromUserQueue: false });
+            }
             playIndex(0);
           } else {
             // repeatMode === 'off': stop at end
-            set({ isPlaying: false, currentTime: 0 });
+            set({ isPlaying: false, currentTime: 0, pendingNextCycleQueue: null });
             try {
               await invoke('pause_audio');
             } catch (e) {
@@ -2065,23 +2182,27 @@ export const usePlayerStore = create<PlayerState>()(
       },
 
       previousTrack: () => {
-        const { currentIndex, queue, currentTime, seek, playIndex, shuffleEnabled, shuffleHistory, repeatMode } = get();
+        const {
+          currentIndex,
+          queue,
+          currentTime,
+          seek,
+          playIndex,
+          repeatMode,
+          isPlayingFromUserQueue,
+        } = get();
         if (currentTime > 3) {
           seek(0);
           return;
         }
         if (repeatMode === 'one') {
-          set({ repeatMode: 'all' });
+          set({ repeatMode: 'all', pendingNextCycleQueue: null });
         }
         if (queue.length === 0) return;
 
-        if (shuffleEnabled && shuffleHistory.length > 1) {
-          // Go back in shuffle history
-          const newHistory = [...shuffleHistory];
-          newHistory.pop(); // Remove current
-          const prevIdx = newHistory[newHistory.length - 1];
-          set({ shuffleHistory: newHistory });
-          playIndex(prevIdx);
+        if (isPlayingFromUserQueue) {
+          const resumeIdx = currentIndex >= 0 && currentIndex < queue.length ? currentIndex : queue.length - 1;
+          playIndex(resumeIdx);
           return;
         }
 
@@ -2127,9 +2248,11 @@ export const usePlayerStore = create<PlayerState>()(
       },
 
       reorderContextQueue: (fromOffset, toOffset) => {
+        if (fromOffset < 0 || toOffset < 0 || fromOffset === toOffset) return;
         const { queue, currentIndex } = get();
-        const absoluteFrom = currentIndex + 1 + fromOffset;
-        const absoluteTo = currentIndex + 1 + toOffset;
+        const base = currentIndex >= 0 && currentIndex < queue.length ? currentIndex + 1 : 0;
+        const absoluteFrom = base + fromOffset;
+        const absoluteTo = base + toOffset;
         if (
           absoluteFrom < 0 ||
           absoluteFrom >= queue.length ||
@@ -2141,20 +2264,39 @@ export const usePlayerStore = create<PlayerState>()(
         const updated = [...queue];
         const [moved] = updated.splice(absoluteFrom, 1);
         updated.splice(absoluteTo, 0, moved);
-        set({ queue: updated, lastActionTimestampMs: Date.now() });
+        set({ queue: updated, pendingNextCycleQueue: null, lastActionTimestampMs: Date.now() });
       },
 
       reshuffleUpcomingContext: () => {
-        const { queue, currentIndex } = get();
-        if (currentIndex < 0 || currentIndex >= queue.length - 1) return;
-        const head = queue.slice(0, currentIndex + 1);
-        const upcoming = queue.slice(currentIndex + 1);
-        const shuffled = [...upcoming];
-        for (let i = shuffled.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+        const { queue, currentIndex, linkedTracks, isPlayingFromUserQueue } = get();
+        if (queue.length <= 1) return;
+
+        if (currentIndex < 0 || currentIndex >= queue.length) {
+          const clusters = groupLinkedTracks(queue, linkedTracks);
+          const shuffled = shuffleLinkedClusters(clusters);
+          set({ queue: shuffled, pendingNextCycleQueue: null, lastActionTimestampMs: Date.now() });
+          return;
         }
-        set({ queue: [...head, ...shuffled], lastActionTimestampMs: Date.now() });
+
+        if (currentIndex >= queue.length - 1) return;
+
+        // Keep the current track and any linked followers immediately chained to it pinned
+        let splitIdx = currentIndex + 1;
+        if (!isPlayingFromUserQueue) {
+          while (
+            splitIdx < queue.length &&
+            linkedTracks[queue[splitIdx - 1].id]?.includes(queue[splitIdx].id)
+          ) {
+            splitIdx += 1;
+          }
+        }
+        if (splitIdx >= queue.length - 1) return;
+
+        const head = queue.slice(0, splitIdx);
+        const upcoming = queue.slice(splitIdx);
+        const clusters = groupLinkedTracks(upcoming, linkedTracks);
+        const shuffled = shuffleLinkedClusters(clusters);
+        set({ queue: [...head, ...shuffled], pendingNextCycleQueue: null, lastActionTimestampMs: Date.now() });
       },
 
       clearUserQueue: () => set({ userQueue: [] }),
@@ -2163,6 +2305,10 @@ export const usePlayerStore = create<PlayerState>()(
         set({
           queue: [],
           userQueue: [],
+          originalQueue: [],
+          pendingNextCycleQueue: null,
+          shuffleHistory: [],
+          isPlayingFromUserQueue: false,
           currentIndex: -1,
           currentTrack: null,
           isPlaying: false,
@@ -2277,27 +2423,55 @@ export const usePlayerStore = create<PlayerState>()(
             const currentObj = state.currentTrack;
             const sourceQueue = state.queue.length > 0 ? state.queue : state.tracks;
             const clusters = groupLinkedTracks(sourceQueue, state.linkedTracks);
-            const shuffledQueue = shuffleLinkedClusters(clusters, currentObj?.id);
-            const newCurrentIndex = currentObj
-              ? Math.max(0, shuffledQueue.findIndex((t) => t.id === currentObj.id))
-              : 0;
+            if (state.isPlayingFromUserQueue || !currentObj) {
+              const shuffledQueue = shuffleLinkedClusters(clusters);
+              return {
+                shuffleEnabled: true,
+                originalQueue: [...sourceQueue],
+                queue: shuffledQueue,
+                currentIndex: -1,
+                pendingNextCycleQueue: null,
+                shuffleHistory: [],
+              };
+            }
+            const shuffledQueue = shuffleLinkedClusters(clusters, currentObj.id);
+            const foundIdx = shuffledQueue.findIndex((t) => t.id === currentObj.id);
             return {
               shuffleEnabled: true,
               originalQueue: [...sourceQueue],
               queue: shuffledQueue,
-              currentIndex: newCurrentIndex,
+              currentIndex: foundIdx,
+              pendingNextCycleQueue: null,
+              shuffleHistory: [],
             };
           } else {
             const rawOrig = state.originalQueue.length > 0 ? state.originalQueue : state.queue;
             const orig = clusterQueueWithLinks(rawOrig, state.linkedTracks);
+            if (state.isPlayingFromUserQueue) {
+              const anchorTrack =
+                state.currentIndex >= 0 && state.currentIndex < state.queue.length
+                  ? state.queue[state.currentIndex]
+                  : null;
+              const restoredIdx = anchorTrack ? orig.findIndex((t) => t.id === anchorTrack.id) : -1;
+              return {
+                shuffleEnabled: false,
+                queue: orig,
+                currentIndex: restoredIdx,
+                originalQueue: [],
+                pendingNextCycleQueue: null,
+                shuffleHistory: [],
+              };
+            }
             const restoredIdx = state.currentTrack
               ? orig.findIndex((t) => t.id === state.currentTrack?.id)
               : 0;
             return {
               shuffleEnabled: false,
               queue: orig,
-              currentIndex: restoredIdx >= 0 ? restoredIdx : 0,
+              currentIndex: restoredIdx >= 0 ? restoredIdx : orig.length > 0 ? 0 : -1,
               originalQueue: [],
+              pendingNextCycleQueue: null,
+              shuffleHistory: [],
             };
           }
         }),
@@ -2307,7 +2481,7 @@ export const usePlayerStore = create<PlayerState>()(
           const modes: RepeatMode[] = ['off', 'all', 'one'];
           const currentIdx = modes.indexOf(state.repeatMode);
           const nextMode = modes[(currentIdx + 1) % modes.length];
-          return { repeatMode: nextMode };
+          return { repeatMode: nextMode, pendingNextCycleQueue: null };
         }),
 
       // Playlist actions
@@ -2666,7 +2840,7 @@ export const usePlayerStore = create<PlayerState>()(
         }),
 
       playPlaylistNext: (playlistId) => {
-        const { tracks, playlists, likedTrackIds, currentTrack, playTrack } = get();
+        const { tracks, playlists, likedTrackIds, currentTrack, playTrack, shuffleEnabled, linkedTracks } = get();
         const targetTracks = resolvePlaylistTracks(playlistId, tracks, playlists, likedTrackIds);
         if (targetTracks.length === 0) return;
 
@@ -2676,20 +2850,24 @@ export const usePlayerStore = create<PlayerState>()(
         }
 
         const existingIndex = targetTracks.findIndex((t) => t.id === currentTrack.id);
-        if (existingIndex !== -1) {
-          set({
-            queue: targetTracks,
-            originalQueue: targetTracks,
-            currentIndex: existingIndex,
-          });
-        } else {
-          const newQueue = [currentTrack, ...targetTracks];
-          set({
-            queue: newQueue,
-            originalQueue: newQueue,
-            currentIndex: 0,
-          });
+        const baseQueue = existingIndex !== -1 ? targetTracks : [currentTrack, ...targetTracks];
+        const clustered = clusterQueueWithLinks(baseQueue, linkedTracks);
+
+        let finalQueue = clustered;
+        if (shuffleEnabled) {
+          const clusters = groupLinkedTracks(clustered, linkedTracks, true);
+          finalQueue = shuffleLinkedClusters(clusters, currentTrack.id);
         }
+        const finalIndex = Math.max(0, finalQueue.findIndex((t) => t.id === currentTrack.id));
+
+        set({
+          queue: finalQueue,
+          originalQueue: clustered,
+          currentIndex: finalIndex,
+          isPlayingFromUserQueue: false,
+          pendingNextCycleQueue: null,
+          shuffleHistory: [],
+        });
       },
 
       addPlaylistToQueue: (playlistId) => {

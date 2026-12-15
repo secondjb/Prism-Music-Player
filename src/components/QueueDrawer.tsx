@@ -67,6 +67,7 @@ const QueueDrawerContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       usePlayerStore.setState({
         userQueue: remainingUserQueue,
         currentTrack: targetTrack,
+        isPlayingFromUserQueue: true,
         duration: targetTrack.duration_secs,
         currentTime: 0,
         isPlaying: true,

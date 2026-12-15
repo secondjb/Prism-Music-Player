@@ -38,6 +38,7 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
         state.queue !== prevState.queue ||
         state.currentIndex !== prevState.currentIndex ||
         state.repeatMode !== prevState.repeatMode ||
+        state.shuffleEnabled !== prevState.shuffleEnabled ||
         state.linkedTracks !== prevState.linkedTracks ||
         state.alwaysGaplessForLinkedSongs !== prevState.alwaysGaplessForLinkedSongs ||
         state.alwaysGaplessSongIds !== prevState.alwaysGaplessSongIds ||

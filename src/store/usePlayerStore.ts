@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist, PersistStorage, StorageValue } from 'zustand/middleware';
 import { Track, ActiveTab, SleepTimer, RepeatMode, Playlist, RefreshLibraryResult, BackgroundType, LyricsLayoutMode, LyricsArtSize, PopoutLyricsSettings } from '../types/player';
-import { P2pSyncInfo } from '../types/sync';
+import { P2pSyncInfo, SavedRemoteHost } from '../types/sync';
 import { invoke } from '@tauri-apps/api/core';
 import { fetchLatestRelease, UpdateCheckResult } from '../utils/updateChecker';
 import { invalidateTrackArtCache } from '../utils/useTrackArt';
@@ -464,7 +464,10 @@ interface PlayerState {
   p2pSyncInfo: P2pSyncInfo | null;
   p2pActiveDeviceId: string;
   p2pConnectedClients: number;
-  p2pPairedClients: Array<{ name: string; version: string; pairedAt: number }>;
+  p2pPairedClients: Array<{ name: string; version: string; pairedAt: number; deviceId?: string }>;
+  p2pSavedHosts: SavedRemoteHost[];
+  statsOnlySync: boolean;
+  peerStatsOnlySync: boolean;
   isDesktopAudioEnabled: boolean;
   isCompanionAudioEnabled: boolean;
   starredDeviceId: string;
@@ -474,10 +477,14 @@ interface PlayerState {
   setP2pSyncInfo: (info: P2pSyncInfo | null) => void;
   setP2pConnectedClients: (count: number) => void;
   setP2pActiveDeviceId: (id: string) => void;
+  setStatsOnlySync: (enabled: boolean) => void;
+  setPeerStatsOnlySync: (enabled: boolean) => void;
+  saveRemoteHost: (host: SavedRemoteHost) => void;
+  removeRemoteHost: (deviceId: string) => void;
   setIsDesktopAudioEnabled: (enabled: boolean) => void;
   setIsCompanionAudioEnabled: (enabled: boolean) => void;
-  addP2pPairedClient: (client: { name: string; version: string; pairedAt: number }) => void;
-  removeP2pPairedClient: (name: string) => void;
+  addP2pPairedClient: (client: { name: string; version: string; pairedAt: number; deviceId?: string }) => void;
+  removeP2pPairedClient: (nameOrId: string) => void;
   lastActionTimestampMs: number;
   setLastActionTimestampMs: (ts: number) => void;
   reshuffleUpcomingContext: () => void;
@@ -1594,6 +1601,9 @@ export const usePlayerStore = create<PlayerState>()(
       p2pActiveDeviceId: 'desktop',
       p2pConnectedClients: 0,
       p2pPairedClients: [],
+      p2pSavedHosts: [],
+      statsOnlySync: false,
+      peerStatsOnlySync: false,
       isDesktopAudioEnabled: true,
       isCompanionAudioEnabled: false,
       starredDeviceId: 'desktop',
@@ -1601,20 +1611,80 @@ export const usePlayerStore = create<PlayerState>()(
       isPairingModalOpen: false,
       setIsPairingModalOpen: (open) => set({ isPairingModalOpen: open }),
       setP2pSyncInfo: (info) => set({ p2pSyncInfo: info }),
-      setP2pConnectedClients: (count) => set({ p2pConnectedClients: count }),
+      setP2pConnectedClients: (count) =>
+        set((state) => ({
+          p2pConnectedClients: count,
+          ...(count <= 0
+            ? {
+                peerStatsOnlySync: false,
+                p2pActiveDeviceId: 'desktop',
+                isDesktopAudioEnabled: true,
+                isCompanionAudioEnabled: false,
+                starredDeviceId: 'desktop',
+              }
+            : state.statsOnlySync || state.peerStatsOnlySync
+              ? {
+                  p2pActiveDeviceId: 'desktop',
+                  isDesktopAudioEnabled: true,
+                  isCompanionAudioEnabled: false,
+                  starredDeviceId: 'desktop',
+                }
+              : {}),
+        })),
       setP2pActiveDeviceId: (id) => set({ p2pActiveDeviceId: id }),
+      setStatsOnlySync: (enabled) =>
+        set(() => ({
+          statsOnlySync: enabled,
+          ...(enabled
+            ? {
+                p2pActiveDeviceId: 'desktop',
+                isDesktopAudioEnabled: true,
+                isCompanionAudioEnabled: false,
+                starredDeviceId: 'desktop',
+              }
+            : {}),
+        })),
+      setPeerStatsOnlySync: (enabled) =>
+        set(() => ({
+          peerStatsOnlySync: enabled,
+          ...(enabled
+            ? {
+                p2pActiveDeviceId: 'desktop',
+                isDesktopAudioEnabled: true,
+                isCompanionAudioEnabled: false,
+                starredDeviceId: 'desktop',
+              }
+            : {}),
+        })),
+      saveRemoteHost: (host) =>
+        set((state) => ({
+          p2pSavedHosts: [
+            host,
+            ...state.p2pSavedHosts.filter(
+              (h) => h.deviceId !== host.deviceId && !(h.host === host.host && h.port === host.port)
+            ),
+          ].slice(0, 12),
+        })),
+      removeRemoteHost: (deviceId) =>
+        set((state) => ({
+          p2pSavedHosts: state.p2pSavedHosts.filter((h) => h.deviceId !== deviceId),
+        })),
       setIsDesktopAudioEnabled: (enabled) => set({ isDesktopAudioEnabled: enabled }),
       setIsCompanionAudioEnabled: (enabled) => set({ isCompanionAudioEnabled: enabled }),
       addP2pPairedClient: (client) =>
         set((state) => ({
           p2pPairedClients: [
             client,
-            ...state.p2pPairedClients.filter((c) => c.name !== client.name),
+            ...state.p2pPairedClients.filter((c) =>
+              client.deviceId && c.deviceId ? c.deviceId !== client.deviceId : c.name !== client.name
+            ),
           ],
         })),
-      removeP2pPairedClient: (name) =>
+      removeP2pPairedClient: (nameOrId) =>
         set((state) => ({
-          p2pPairedClients: state.p2pPairedClients.filter((c) => c.name !== name),
+          p2pPairedClients: state.p2pPairedClients.filter(
+            (c) => c.name !== nameOrId && c.deviceId !== nameOrId
+          ),
         })),
       lastActionTimestampMs: Date.now(),
       setLastActionTimestampMs: (ts) => set({ lastActionTimestampMs: ts }),
@@ -3200,6 +3270,8 @@ export const usePlayerStore = create<PlayerState>()(
         deviceVolumes: state.deviceVolumes,
         activeAudioDeviceName: state.activeAudioDeviceName,
         p2pPairedClients: state.p2pPairedClients,
+        p2pSavedHosts: state.p2pSavedHosts,
+        statsOnlySync: state.statsOnlySync,
         showAudioSpecs: state.showAudioSpecs,
         showAudioSpecsInLibrary: state.showAudioSpecsInLibrary,
         isRomanizationEnabled: state.isRomanizationEnabled,

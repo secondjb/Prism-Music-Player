@@ -157,11 +157,21 @@ export async function hydratePlaybackFromDb(savedTracks: Track[]): Promise<Hydra
     const repeatMode: RepeatMode =
       dto.repeatMode === 'one' || dto.repeatMode === 'all' ? dto.repeatMode : 'off';
 
+    let normalizedIndex = dto.currentIndex;
+    if (
+      normalizedIndex < 0 ||
+      normalizedIndex >= queue.length ||
+      (currentTrack && queue[normalizedIndex]?.id !== currentTrack.id)
+    ) {
+      const matchedIdx = currentTrack ? queue.findIndex((t) => t.id === currentTrack!.id) : -1;
+      normalizedIndex = matchedIdx >= 0 ? matchedIdx : queue.length > 0 ? 0 : -1;
+    }
+
     return {
       queue,
       userQueue,
-      currentTrack,
-      currentIndex: dto.currentIndex,
+      currentTrack: currentTrack ?? (normalizedIndex >= 0 ? queue[normalizedIndex] : null),
+      currentIndex: normalizedIndex,
       currentTime: dto.positionSecs || 0,
       duration: dto.durationSecs || currentTrack?.duration_secs || 0,
       shuffleEnabled: Boolean(dto.shuffleEnabled),

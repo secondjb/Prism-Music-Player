@@ -19,7 +19,13 @@ pub enum CoreEvent {
     P2pClientPaired {
         device_name: String,
         client_version: String,
+        device_id: Option<String>,
     },
+    P2pSyncModeUpdate {
+        stats_only: bool,
+        sender_device_id: Option<String>,
+    },
+    P2pNetworkChanged(String),
     P2pCommand(serde_json::Value),
     P2pRemoteStateSync(serde_json::Value),
     P2pSwapDevice {

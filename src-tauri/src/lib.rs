@@ -276,6 +276,10 @@ pub fn run() {
             commands::setup_adb_reverse,
             commands::send_p2p_file,
             commands::unpair_p2p_device,
+            commands::set_p2p_stats_only_sync,
+            commands::get_p2p_stats_only_sync,
+            commands::discover_p2p_peers,
+            commands::resolve_p2p_peer,
             log_frontend_message
         ])
         .run(tauri::generate_context!())

@@ -345,7 +345,7 @@ export const SettingsView: React.FC = () => {
         <CompanionSyncSection
           isCollapsed={collapsedSections.has('sync')}
           onToggleCollapse={() => toggleSection('sync')}
-          shouldShow={shouldShowSection('sync', 'companion sync android phone pairing remote control mdns qr wifi')}
+          shouldShow={shouldShowSection('sync', 'companion sync android phone pairing remote control mdns udp discovery stats-only stats only qr wifi')}
           onOpenPairingModal={() => setIsPairingModalOpen(true)}
         />
 

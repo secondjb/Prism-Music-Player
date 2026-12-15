@@ -2,7 +2,17 @@ import { useEffect, useRef } from 'react';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { broadcastStateSync, broadcastPlaylistsSync, broadcastLibraryManifest, broadcastTrackNotFound, sendP2pFile } from '../utils/p2pSync';
+import {
+  broadcastStateSync,
+  broadcastPlaylistsSync,
+  broadcastLibraryManifest,
+  broadcastTrackNotFound,
+  sendP2pFile,
+  isEffectiveStatsOnlyState,
+  setP2pStatsOnlySync,
+  fetchP2pSyncInfo,
+} from '../utils/p2pSync';
+import { remoteP2pClient } from '../utils/remoteP2pClient';
 import { scheduleSavePlaybackQueue, scheduleSavePlaybackPosition } from '../utils/playbackPersistence';
 import { isAppHidden, subscribeAppVisibility } from '../utils/windowVisibility';
 
@@ -29,6 +39,9 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
   const sleepTimerMode = usePlayerStore((s) => s.sleepTimer.mode);
   const tickSleepTimerSecond = usePlayerStore((s) => s.tickSleepTimerSecond);
   const p2pConnectedClients = usePlayerStore((s) => s.p2pConnectedClients);
+  const statsOnlySync = usePlayerStore((s) => s.statsOnlySync);
+  const peerStatsOnlySync = usePlayerStore((s) => s.peerStatsOnlySync);
+  const effectiveStatsOnly = statsOnlySync || peerStatsOnlySync;
 
   // Auto-sync backend next track whenever queue or playback state changes
   useEffect(() => {
@@ -62,6 +75,11 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
         broadcastStateSync(true);
       } else if (state.volume !== prevState.volume) {
         broadcastStateSync(false);
+      }
+
+      if (state.statsOnlySync !== prevState.statsOnlySync) {
+        setP2pStatsOnlySync(state.statsOnlySync).catch(() => {});
+        remoteP2pClient.setLocalStatsOnly(state.statsOnlySync).catch(() => {});
       }
 
       if (state.playlists !== prevState.playlists) {
@@ -138,7 +156,8 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
 
     const pollTick = async () => {
       const hidden = isAppHidden();
-      if (hidden && usePlayerStore.getState().p2pConnectedClients === 0) return;
+      const s = usePlayerStore.getState();
+      if (hidden && (s.p2pConnectedClients === 0 || isEffectiveStatsOnlyState(s))) return;
 
       const tickStart = performance.now();
       const intervalJitter = tickStart - lastTick - pollInterval;
@@ -243,8 +262,8 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
         interval = null;
       }
       if (hidden) {
-        // When minimized, only poll at 1s if a P2P companion is actively connected
-        if (p2pConnectedClients > 0) {
+        // When minimized, only poll at 1s if a P2P companion is actively connected and playback sync is enabled
+        if (p2pConnectedClients > 0 && !effectiveStatsOnly) {
           interval = setInterval(pollTick, 1000);
         }
       } else {
@@ -259,7 +278,7 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
       if (interval) clearInterval(interval);
       unsubVis();
     };
-  }, [isPlaying, nextTrack, showLyricsFullscreen, activeTab, p2pConnectedClients]);
+  }, [isPlaying, nextTrack, showLyricsFullscreen, activeTab, p2pConnectedClients, effectiveStatsOnly]);
 
   // Sleep timer interval tick (runs globally)
   useEffect(() => {
@@ -523,8 +542,9 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
 
       // P2P Companion remote command handling
       registerListen('p2p-command', (event: any) => {
-        const { action, seekPositionMs, volume, repeatMode, trackFilename, trackTitle, trackArtist, queueFilenames, index, fromIndex, toIndex } = event.payload || {};
         const store = usePlayerStore.getState();
+        if (isEffectiveStatsOnlyState(store)) return;
+        const { action, seekPositionMs, volume, repeatMode, trackFilename, trackTitle, trackArtist, queueFilenames, index, fromIndex, toIndex } = event.payload || {};
         switch (action) {
           case 'CLEAR_QUEUE': {
             store.clearQueue();
@@ -793,8 +813,9 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
 
       // P2P Output routing sync (checkboxes & starred queue authority)
       registerListen('p2p-routing-sync', (event: any) => {
-        const { isDesktopEnabled, isCompanionEnabled, starredDeviceId } = event.payload || {};
         const store = usePlayerStore.getState();
+        if (isEffectiveStatsOnlyState(store)) return;
+        const { isDesktopEnabled, isCompanionEnabled, starredDeviceId } = event.payload || {};
         if (typeof isDesktopEnabled === 'boolean') {
           store.setIsDesktopAudioEnabled(isDesktopEnabled);
         }
@@ -811,6 +832,7 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
         const state = event.payload;
         if (!state) return;
         const store = usePlayerStore.getState();
+        if (isEffectiveStatsOnlyState(store)) return;
         // If desktop itself is not actively outputting audio, reflect remote playback and queue in UI
         if (!store.isPlaying && state.currentTrack) {
           const allTracks = store.tracks || [];
@@ -856,8 +878,9 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
 
       // P2P Companion audio output target handoff (desktop vs android companion)
       registerListen('p2p-swap-device', (event: any) => {
-        const { targetDeviceId } = event.payload || {};
         const store = usePlayerStore.getState();
+        if (isEffectiveStatsOnlyState(store)) return;
+        const { targetDeviceId } = event.payload || {};
         store.setP2pActiveDeviceId(targetDeviceId);
         if (targetDeviceId === 'local' || targetDeviceId === 'android') {
           // Playback handed off to Android companion -> pause desktop engine
@@ -885,8 +908,31 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
       // P2P Companion requested instantaneous state sync (e.g. after handshake approval)
       registerListen('p2p-request-state-sync', () => {
         lastCompanionConnectTime = performance.now();
+        if (isEffectiveStatsOnlyState()) return;
         broadcastStateSync(true);
         broadcastPlaylistsSync();
+      });
+
+      // P2P Sync Mode reconciliation updates from peer
+      registerListen<{ statsOnly?: boolean; senderDeviceId?: string }>('p2p-sync-mode-update', (event) => {
+        const peerFlag = Boolean(event.payload?.statsOnly);
+        const store = usePlayerStore.getState();
+        const wasEffective = isEffectiveStatsOnlyState(store);
+        store.setPeerStatsOnlySync(peerFlag);
+        const nowEffective = isEffectiveStatsOnlyState(usePlayerStore.getState());
+        if (wasEffective && !nowEffective) {
+          broadcastStateSync(true);
+        }
+      });
+
+      // P2P Network / DHCP IP refresh notifications from Rust watchdog
+      registerListen<string>('p2p-network-changed', () => {
+        fetchP2pSyncInfo()
+          .then((info) => {
+            usePlayerStore.getState().setP2pSyncInfo(info);
+            if (info.device_id) remoteP2pClient.setLocalDeviceId(info.device_id);
+          })
+          .catch(() => {});
       });
 
       // P2P Companion playlist synchronization
@@ -917,7 +963,9 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
         if (count > 0) {
           setTimeout(() => {
             broadcastLibraryManifest().catch(console.error);
-            broadcastPlaylistsSync().catch(console.error);
+            if (!isEffectiveStatsOnlyState()) {
+              broadcastPlaylistsSync().catch(console.error);
+            }
           }, 300);
         }
       });
@@ -925,16 +973,24 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
       // P2P Companion device paired event
       registerListen('p2p-client-paired', (event: any) => {
         lastCompanionConnectTime = performance.now();
-        const { deviceName, clientVersion } = event.payload || {};
+        const { deviceName, clientVersion, deviceId } = event.payload || {};
         usePlayerStore.getState().addP2pPairedClient({
           name: deviceName || 'Companion Device',
           version: clientVersion || '1.0.0',
           pairedAt: Date.now(),
+          deviceId: deviceId || undefined,
         });
         setTimeout(() => {
           broadcastLibraryManifest().catch(console.error);
-          broadcastPlaylistsSync().catch(console.error);
+          if (!isEffectiveStatsOnlyState()) {
+            broadcastPlaylistsSync().catch(console.error);
+          }
         }, 300);
+      });
+
+      remoteP2pClient.setLocalStatsOnly(usePlayerStore.getState().statsOnlySync).catch(() => {});
+      remoteP2pClient.setOnHostResolved((host) => {
+        usePlayerStore.getState().saveRemoteHost(host);
       });
 
       registerListen<{

@@ -7,6 +7,7 @@ import Tooltip from '@mui/material/Tooltip';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import Slider from '@mui/material/Slider';
+import Switch from '@mui/material/Switch';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   Smartphone,
@@ -31,8 +32,13 @@ import {
   Repeat1,
   KeyRound,
   ClipboardPaste,
+  Radar,
+  BarChart3,
+  Info,
+  Trash2,
 } from 'lucide-react';
 import { usePlayerStore } from '../store/usePlayerStore';
+import { DiscoveredPeerDto, SavedRemoteHost } from '../types/sync';
 import {
   fetchP2pSyncInfo,
   regenerateP2pToken,
@@ -41,6 +47,10 @@ import {
   setupAdbReverse,
   broadcastP2pFrame,
   broadcastRoutingSync,
+  computeEffectiveStatsOnly,
+  getSyncModeStatusMessage,
+  discoverP2pPeers,
+  resolveP2pPeer,
 } from '../utils/p2pSync';
 import {
   remoteP2pClient,
@@ -64,6 +74,12 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
   const setP2pActiveDeviceId = usePlayerStore((s) => s.setP2pActiveDeviceId);
   const p2pPairedClients = usePlayerStore((s) => s.p2pPairedClients);
   const removeP2pPairedClient = usePlayerStore((s) => s.removeP2pPairedClient);
+  const p2pSavedHosts = usePlayerStore((s) => s.p2pSavedHosts);
+  const saveRemoteHost = usePlayerStore((s) => s.saveRemoteHost);
+  const removeRemoteHost = usePlayerStore((s) => s.removeRemoteHost);
+  const statsOnlySync = usePlayerStore((s) => s.statsOnlySync);
+  const setStatsOnlySync = usePlayerStore((s) => s.setStatsOnlySync);
+  const peerStatsOnlySync = usePlayerStore((s) => s.peerStatsOnlySync);
   const isDesktopAudioEnabled = usePlayerStore((s) => s.isDesktopAudioEnabled);
   const setIsDesktopAudioEnabled = usePlayerStore((s) => s.setIsDesktopAudioEnabled);
   const isCompanionAudioEnabled = usePlayerStore((s) => s.isCompanionAudioEnabled);
@@ -72,6 +88,9 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
   const setStarredDeviceId = usePlayerStore((s) => s.setStarredDeviceId);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
+
+  const effectiveStatsOnly = computeEffectiveStatsOnly(statsOnlySync, peerStatsOnlySync);
+  const peerStatusMessage = getSyncModeStatusMessage(statsOnlySync, peerStatsOnlySync);
 
   const [activeTab, setActiveTab] = useState<'share' | 'connect'>(initialTab);
   const [connectionMode, setConnectionMode] = useState<'wifi' | 'usb'>('wifi');
@@ -82,20 +101,44 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
   const [isSettingUpAdb, setIsSettingUpAdb] = useState(false);
   const [adbMessage, setAdbMessage] = useState<string | null>(null);
 
-  // Client connection state (for connecting to another laptop)
+  // Client connection & discovery state (for connecting to another laptop / device)
   const [remoteInput, setRemoteInput] = useState('');
   const [remoteStatus, setRemoteStatus] = useState<RemoteConnectionStatus>(
     remoteP2pClient.getStatus()
   );
+  const [discoveredPeers, setDiscoveredPeers] = useState<DiscoveredPeerDto[]>([]);
+  const [isScanningPeers, setIsScanningPeers] = useState(false);
+  const [resolvingHostId, setResolvingHostId] = useState<string | null>(null);
+
+  const runPeerDiscovery = async () => {
+    setIsScanningPeers(true);
+    try {
+      const peers = await discoverP2pPeers();
+      setDiscoveredPeers(peers);
+    } catch (e) {
+      console.debug('Peer discovery failed:', e);
+    } finally {
+      setIsScanningPeers(false);
+    }
+  };
 
   useEffect(() => {
     if (open) {
       setActiveTab(initialTab);
       fetchP2pSyncInfo()
-        .then((info) => setP2pSyncInfo(info))
+        .then((info) => {
+          setP2pSyncInfo(info);
+          if (info.device_id) remoteP2pClient.setLocalDeviceId(info.device_id);
+        })
         .catch((err) => console.debug('Failed to get sync info:', err));
     }
   }, [open, initialTab, setP2pSyncInfo]);
+
+  useEffect(() => {
+    if (open && activeTab === 'connect' && !remoteStatus.isConnected) {
+      runPeerDiscovery();
+    }
+  }, [open, activeTab, remoteStatus.isConnected]);
 
   useEffect(() => {
     const unsub = remoteP2pClient.subscribe((s) => setRemoteStatus(s));
@@ -182,6 +225,52 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
     remoteP2pClient.connect(remoteInput.trim());
   };
 
+  const handleSelectDiscoveredPeer = (peer: DiscoveredPeerDto) => {
+    const saved = p2pSavedHosts.find((h) => h.deviceId === peer.deviceId);
+    if (saved) {
+      const updated: SavedRemoteHost = {
+        ...saved,
+        host: peer.host,
+        port: peer.port,
+        deviceName: peer.deviceName,
+        lastConnectedAt: Date.now(),
+      };
+      saveRemoteHost(updated);
+      remoteP2pClient.connectSavedHost(updated);
+      return;
+    }
+    setRemoteInput(`${peer.host}:${peer.port}:`);
+  };
+
+  const handleReconnectSavedHost = async (saved: SavedRemoteHost) => {
+    setResolvingHostId(saved.deviceId);
+    try {
+      const resolved = await resolveP2pPeer(
+        saved.deviceId,
+        saved.host,
+        saved.port,
+        saved.deviceName
+      );
+      if (resolved) {
+        const updated: SavedRemoteHost = {
+          ...saved,
+          host: resolved.host,
+          port: resolved.port,
+          deviceName: resolved.deviceName || saved.deviceName,
+          lastConnectedAt: Date.now(),
+        };
+        saveRemoteHost(updated);
+        remoteP2pClient.connectSavedHost(updated);
+        return;
+      }
+    } catch {
+      // Fallback to direct connect
+    } finally {
+      setResolvingHostId(null);
+    }
+    remoteP2pClient.connectSavedHost(saved);
+  };
+
   const handlePasteClipboard = async () => {
     try {
       const text = await navigator.clipboard.readText();
@@ -199,8 +288,11 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
       ? `${p2pSyncInfo?.device_name || 'Prism Desktop'} (USB)`
       : p2pSyncInfo?.device_name || 'Prism Desktop'
   );
+  const deviceIdParam = p2pSyncInfo?.device_id
+    ? `&deviceId=${encodeURIComponent(p2pSyncInfo.device_id)}`
+    : '';
 
-  const pairingUri = `prism://pair?host=${effectiveHost}&port=${effectivePort}&token=${token}&name=${deviceName}`;
+  const pairingUri = `prism://pair?host=${effectiveHost}&port=${effectivePort}&token=${token}&name=${deviceName}${deviceIdParam}`;
   const rawString = `${effectiveHost}:${effectivePort}:${token}`;
 
   const formatTime = (ms: number) => {
@@ -316,17 +408,62 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
               <div className="flex items-center gap-3">
                 <Chip
                   size="small"
-                  label={`${p2pConnectedClients} companion${p2pConnectedClients === 1 ? '' : 's'} paired`}
+                  label={
+                    effectiveStatsOnly
+                      ? p2pConnectedClients > 0
+                        ? `Stats-Only (${p2pConnectedClients})`
+                        : 'Stats-Only Mode'
+                      : `${p2pConnectedClients} companion${p2pConnectedClients === 1 ? '' : 's'} paired`
+                  }
                   sx={{
-                    bgcolor: p2pConnectedClients > 0 ? 'rgba(16, 185, 129, 0.2)' : 'rgba(255, 255, 255, 0.06)',
-                    color: p2pConnectedClients > 0 ? '#34d399' : '#a1a1aa',
+                    bgcolor: effectiveStatsOnly
+                      ? 'rgba(56, 189, 248, 0.18)'
+                      : p2pConnectedClients > 0
+                        ? 'rgba(16, 185, 129, 0.2)'
+                        : 'rgba(255, 255, 255, 0.06)',
+                    color: effectiveStatsOnly
+                      ? '#38bdf8'
+                      : p2pConnectedClients > 0
+                        ? '#34d399'
+                        : '#a1a1aa',
                     border: '1px solid',
-                    borderColor: p2pConnectedClients > 0 ? 'rgba(16, 185, 129, 0.4)' : 'rgba(255, 255, 255, 0.08)',
+                    borderColor: effectiveStatsOnly
+                      ? 'rgba(56, 189, 248, 0.35)'
+                      : p2pConnectedClients > 0
+                        ? 'rgba(16, 185, 129, 0.4)'
+                        : 'rgba(255, 255, 255, 0.08)',
                     fontSize: '11px',
                     fontWeight: 600,
                   }}
                 />
               </div>
+            </div>
+
+            {/* Stats-Only Sync Toggle & Peer Status */}
+            <div className="w-full p-3.5 rounded-xl bg-white/[0.03] border border-white/10 mb-4 space-y-2">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-start gap-2 min-w-0">
+                  <BarChart3 className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-white">Stats-Only Sync</div>
+                    <div className="text-[11px] text-zinc-400 leading-snug">
+                      Sync listening stats only without showing the other device or syncing/affecting playback
+                    </div>
+                  </div>
+                </div>
+                <Switch
+                  checked={statsOnlySync}
+                  onChange={(e) => setStatsOnlySync(e.target.checked)}
+                  size="small"
+                  slotProps={{ input: { 'aria-label': 'Stats-Only Sync' } }}
+                />
+              </div>
+              {peerStatusMessage && (
+                <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-300 font-medium">
+                  <Info className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+                  <span>{peerStatusMessage}</span>
+                </div>
+              )}
             </div>
 
             {/* Connection Mode Switcher */}
@@ -458,7 +595,8 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
               </div>
             </div>
 
-            {/* Simultaneous Audio Output Routing Checkboxes */}
+            {/* Simultaneous Audio Output Routing Checkboxes (hidden in Stats-Only Sync mode) */}
+            {!effectiveStatsOnly && (
             <div className="w-full bg-white/[0.03] border border-white/10 rounded-xl p-3.5 mb-4">
               <div className="text-xs font-semibold text-zinc-300 mb-2.5 flex items-center justify-between">
                 <span className="flex items-center gap-1.5">
@@ -543,6 +681,7 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
                 </label>
               </div>
             </div>
+            )}
 
             {/* Paired Companion Devices Container */}
             {p2pPairedClients.length > 0 && (
@@ -653,14 +792,134 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
             {!remoteStatus.isConnected ? (
               <div className="space-y-4">
                 <div className="p-4 rounded-xl bg-white/[0.03] border border-white/5 space-y-2">
-                  <div className="text-xs font-semibold text-white flex items-center gap-2">
-                    <Laptop className="w-4 h-4 text-emerald-400" />
-                    <span>Connect to Another Prism Instance</span>
+                  <div className="text-xs font-semibold text-white flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2">
+                      <Laptop className="w-4 h-4 text-emerald-400" />
+                      <span>Connect to Another Prism Instance</span>
+                    </span>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      onClick={runPeerDiscovery}
+                      disabled={isScanningPeers}
+                      startIcon={<Radar className={`w-3.5 h-3.5 ${isScanningPeers ? 'animate-spin' : ''}`} />}
+                      sx={{
+                        borderColor: 'rgba(255, 255, 255, 0.14)',
+                        color: '#e4e4e7',
+                        borderRadius: '8px',
+                        fontSize: '10px',
+                        textTransform: 'none',
+                        py: 0.25,
+                        px: 1.25,
+                      }}
+                    >
+                      {isScanningPeers ? 'Scanning LAN...' : 'Scan LAN'}
+                    </Button>
                   </div>
                   <p className="text-[11px] text-zinc-400 leading-relaxed">
-                    Paste the pairing string (<code className="text-emerald-400 font-mono">host:port:token</code>) or <code className="text-indigo-400 font-mono">prism://pair?...</code> copied from your other laptop to control its playback over LAN.
+                    Discover nearby Prism hosts via mDNS & UDP (:45872), reconnect a saved laptop by device ID, or paste a pairing code (<code className="text-emerald-400 font-mono">host:port:token</code>).
                   </p>
                 </div>
+
+                {/* Saved Remote Laptops (with Device ID auto-healing reconnect) */}
+                {p2pSavedHosts.length > 0 && (
+                  <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/10 space-y-2">
+                    <div className="text-[11px] font-semibold text-zinc-300 flex items-center justify-between">
+                      <span>Saved Remote Hosts</span>
+                      <span className="text-[10px] text-zinc-500">Auto-heals IP changes</span>
+                    </div>
+                    <div className="space-y-1.5 max-h-32 overflow-y-auto custom-scrollbar pr-1">
+                      {p2pSavedHosts.map((saved) => (
+                        <div
+                          key={saved.deviceId}
+                          className="flex items-center justify-between gap-2 p-2 rounded-lg bg-black/30 border border-white/5"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-white truncate">{saved.deviceName}</div>
+                            <div className="text-[10px] text-zinc-400 font-mono truncate">
+                              {saved.host}:{saved.port} • ID {saved.deviceId.slice(0, 8)}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <Button
+                              size="small"
+                              variant="contained"
+                              disabled={resolvingHostId === saved.deviceId}
+                              onClick={() => handleReconnectSavedHost(saved)}
+                              sx={{
+                                bgcolor: 'var(--color-stop-1, #6366f1)',
+                                color: '#fff',
+                                borderRadius: '8px',
+                                fontSize: '10px',
+                                textTransform: 'none',
+                                py: 0.25,
+                                px: 1.25,
+                              }}
+                            >
+                              {resolvingHostId === saved.deviceId ? 'Locating...' : 'Reconnect'}
+                            </Button>
+                            <IconButton
+                              size="small"
+                              onClick={() => removeRemoteHost(saved.deviceId)}
+                              sx={{ color: '#a1a1aa', '&:hover': { color: '#f87171' } }}
+                            >
+                              <Trash2 size={13} />
+                            </IconButton>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Live mDNS + UDP Discovered Devices */}
+                {discoveredPeers.length > 0 && (
+                  <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/10 space-y-2">
+                    <div className="text-[11px] font-semibold text-zinc-300 flex items-center justify-between">
+                      <span>Discovered on LAN</span>
+                      <span className="text-[10px] text-emerald-400 font-mono">{discoveredPeers.length} found</span>
+                    </div>
+                    <div className="space-y-1.5 max-h-36 overflow-y-auto custom-scrollbar pr-1">
+                      {discoveredPeers.map((peer) => {
+                        const isSaved = p2pSavedHosts.some((h) => h.deviceId === peer.deviceId);
+                        return (
+                          <div
+                            key={peer.deviceId}
+                            className="flex items-center justify-between gap-2 p-2 rounded-lg bg-black/30 border border-white/5"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold text-white truncate flex items-center gap-1.5">
+                                <span>{peer.deviceName}</span>
+                                <span className="text-[9px] px-1.5 py-0.25 rounded bg-white/10 text-zinc-300 uppercase font-mono">
+                                  {peer.discoverySource}
+                                </span>
+                              </div>
+                              <div className="text-[10px] text-zinc-400 font-mono truncate">
+                                {peer.host}:{peer.port} • {peer.platform}
+                              </div>
+                            </div>
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              onClick={() => handleSelectDiscoveredPeer(peer)}
+                              sx={{
+                                borderColor: isSaved ? 'rgba(16, 185, 129, 0.45)' : 'rgba(255, 255, 255, 0.16)',
+                                color: isSaved ? '#34d399' : '#e4e4e7',
+                                borderRadius: '8px',
+                                fontSize: '10px',
+                                textTransform: 'none',
+                                py: 0.25,
+                                px: 1.25,
+                              }}
+                            >
+                              {isSaved ? 'Connect' : 'Use IP'}
+                            </Button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 <div className="space-y-2">
                   <div className="flex items-center gap-2">
@@ -702,6 +961,12 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
                       {remoteStatus.isConnecting ? 'Connecting...' : 'Connect'}
                     </Button>
                   </div>
+
+                  {remoteStatus.reconnecting && (
+                    <div className="p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/25 text-xs text-indigo-300">
+                      Reconnecting to remote Prism host...
+                    </div>
+                  )}
 
                   {remoteStatus.error && (
                     <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs text-rose-300">
@@ -756,8 +1021,19 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
                   </Button>
                 </div>
 
-                {/* Remote Now Playing Card */}
-                {remoteStatus.remotePlaybackState?.currentTrack ? (
+                {/* Remote Now Playing Card (hidden when effectiveStatsOnly is active) */}
+                {remoteStatus.effectiveStatsOnly ? (
+                  <div className="p-5 rounded-2xl bg-sky-500/10 border border-sky-500/20 text-center space-y-1.5">
+                    <div className="text-xs font-bold text-sky-300 flex items-center justify-center gap-1.5">
+                      <BarChart3 className="w-4 h-4" />
+                      <span>Stats-Only Sync Active</span>
+                    </div>
+                    <p className="text-[11px] text-zinc-300">
+                      {remoteStatus.syncModeStatusMessage ||
+                        'Playback controls and remote Now Playing are isolated in Stats-Only mode.'}
+                    </p>
+                  </div>
+                ) : remoteStatus.remotePlaybackState?.currentTrack ? (
                   <div className="p-4 rounded-2xl bg-black/40 border border-white/10 space-y-4">
                     <div className="flex items-center gap-3">
                       <div className="w-14 h-14 rounded-xl bg-zinc-800 border border-white/10 overflow-hidden shrink-0 flex items-center justify-center text-zinc-500">

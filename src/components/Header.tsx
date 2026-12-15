@@ -11,6 +11,7 @@ import SettingsIcon from '@mui/icons-material/Settings';
 import PhoneAndroidIcon from '@mui/icons-material/PhoneAndroid';
 import { X, PanelLeft } from 'lucide-react';
 import { usePlayerStore } from '../store/usePlayerStore';
+import { computeEffectiveStatsOnly } from '../utils/p2pSync';
 
 export const Header: React.FC = () => {
   const searchQuery = usePlayerStore((s) => s.searchQuery);
@@ -20,6 +21,10 @@ export const Header: React.FC = () => {
   const isSidebarVisible = usePlayerStore((s) => s.isSidebarVisible);
   const toggleSidebar = usePlayerStore((s) => s.toggleSidebar);
   const p2pConnectedClients = usePlayerStore((s) => s.p2pConnectedClients);
+  const statsOnlySync = usePlayerStore((s) => s.statsOnlySync);
+  const peerStatsOnlySync = usePlayerStore((s) => s.peerStatsOnlySync);
+  const effectiveStatsOnly = computeEffectiveStatsOnly(statsOnlySync, peerStatsOnlySync);
+  const showActiveCompanionBadge = p2pConnectedClients > 0 && !effectiveStatsOnly;
   const isPairingModalOpen = usePlayerStore((s) => s.isPairingModalOpen);
   const setIsPairingModalOpen = usePlayerStore((s) => s.setIsPairingModalOpen);
 
@@ -198,13 +203,20 @@ export const Header: React.FC = () => {
         </Box>
 
         {/* Android Companion Pairing Button */}
-        <Tooltip title="Android Companion Pairing & Remote" arrow>
+        <Tooltip
+          title={
+            effectiveStatsOnly
+              ? 'Companion Sync (Stats-Only Mode)'
+              : 'Android Companion Pairing & Remote'
+          }
+          arrow
+        >
           <IconButton
             onClick={() => setIsPairingModalOpen(true)}
             sx={{
-              color: isPairingModalOpen || p2pConnectedClients > 0 ? '#ffffff' : '#a1a1aa',
+              color: isPairingModalOpen || showActiveCompanionBadge ? '#ffffff' : '#a1a1aa',
               bgcolor:
-                isPairingModalOpen || p2pConnectedClients > 0
+                isPairingModalOpen || showActiveCompanionBadge
                   ? 'var(--color-stop-1, #4f46e5)'
                   : 'rgba(255, 255, 255, 0.05)',
               border: '1px solid rgba(255, 255, 255, 0.1)',
@@ -212,7 +224,7 @@ export const Header: React.FC = () => {
               p: 1,
               '&:hover': {
                 bgcolor:
-                  isPairingModalOpen || p2pConnectedClients > 0
+                  isPairingModalOpen || showActiveCompanionBadge
                     ? 'color-mix(in srgb, var(--color-stop-1, #4f46e5) 85%, black)'
                     : 'rgba(255, 255, 255, 0.12)',
                 color: '#ffffff',
@@ -221,7 +233,7 @@ export const Header: React.FC = () => {
           >
             <Badge
               badgeContent={p2pConnectedClients}
-              invisible={p2pConnectedClients === 0}
+              invisible={!showActiveCompanionBadge}
               sx={{
                 '& .MuiBadge-badge': {
                   fontSize: '9px',

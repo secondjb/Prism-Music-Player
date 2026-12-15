@@ -11,13 +11,18 @@ import {
   Copy,
   ShieldCheck,
   KeyRound,
+  BarChart3,
+  Info,
 } from 'lucide-react';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import Tooltip from '@mui/material/Tooltip';
 import IconButton from '@mui/material/IconButton';
+import Switch from '@mui/material/Switch';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import {
+  computeEffectiveStatsOnly,
+  getSyncModeStatusMessage,
   regenerateP2pToken,
   sendP2pStatsSync,
   setP2pActiveDevice,
@@ -41,6 +46,9 @@ export const CompanionSyncSection: React.FC<CompanionSyncSectionProps> = ({
   const p2pConnectedClients = usePlayerStore((s) => s.p2pConnectedClients);
   const p2pActiveDeviceId = usePlayerStore((s) => s.p2pActiveDeviceId);
   const setP2pActiveDeviceId = usePlayerStore((s) => s.setP2pActiveDeviceId);
+  const statsOnlySync = usePlayerStore((s) => s.statsOnlySync);
+  const setStatsOnlySync = usePlayerStore((s) => s.setStatsOnlySync);
+  const peerStatsOnlySync = usePlayerStore((s) => s.peerStatsOnlySync);
 
   const [isRotating, setIsRotating] = useState(false);
   const [isSyncingStats, setIsSyncingStats] = useState(false);
@@ -48,6 +56,9 @@ export const CompanionSyncSection: React.FC<CompanionSyncSectionProps> = ({
   const [copied, setCopied] = useState(false);
 
   if (!shouldShow) return null;
+
+  const effectiveStatsOnly = computeEffectiveStatsOnly(statsOnlySync, peerStatsOnlySync);
+  const peerStatusMessage = getSyncModeStatusMessage(statsOnlySync, peerStatsOnlySync);
 
   const handleRotateSecret = async () => {
     setIsRotating(true);
@@ -77,6 +88,7 @@ export const CompanionSyncSection: React.FC<CompanionSyncSectionProps> = ({
   };
 
   const handleSwapTarget = async () => {
+    if (effectiveStatsOnly) return;
     const next = p2pActiveDeviceId === 'desktop' ? 'local' : 'desktop';
     setP2pActiveDeviceId(next);
     try {
@@ -89,6 +101,14 @@ export const CompanionSyncSection: React.FC<CompanionSyncSectionProps> = ({
   const rawString =
     p2pSyncInfo?.raw_pairing_string ||
     `${p2pSyncInfo?.host || '127.0.0.1'}:9876:${p2pSyncInfo?.token || ''}`;
+
+  const chipLabel = effectiveStatsOnly
+    ? p2pConnectedClients > 0
+      ? `Stats-Only (${p2pConnectedClients})`
+      : 'Stats-Only'
+    : p2pConnectedClients > 0
+      ? `${p2pConnectedClients} Active`
+      : 'Ready';
 
   return (
     <div className="glass-card rounded-2xl border border-white/10 shadow-xl transition-all shrink-0">
@@ -115,20 +135,35 @@ export const CompanionSyncSection: React.FC<CompanionSyncSectionProps> = ({
               <h3 className="text-sm font-bold text-white">Android Companion & P2P Sync</h3>
               <Chip
                 size="small"
-                label={p2pConnectedClients > 0 ? `${p2pConnectedClients} Active` : 'Ready'}
+                label={chipLabel}
                 sx={{
                   height: 20,
                   fontSize: '10px',
                   fontWeight: 600,
-                  bgcolor: p2pConnectedClients > 0 ? 'rgba(16, 185, 129, 0.2)' : 'rgba(255, 255, 255, 0.06)',
-                  color: p2pConnectedClients > 0 ? '#34d399' : '#a1a1aa',
+                  bgcolor:
+                    effectiveStatsOnly
+                      ? 'rgba(56, 189, 248, 0.18)'
+                      : p2pConnectedClients > 0
+                        ? 'rgba(16, 185, 129, 0.2)'
+                        : 'rgba(255, 255, 255, 0.06)',
+                  color:
+                    effectiveStatsOnly
+                      ? '#38bdf8'
+                      : p2pConnectedClients > 0
+                        ? '#34d399'
+                        : '#a1a1aa',
                   border: '1px solid',
-                  borderColor: p2pConnectedClients > 0 ? 'rgba(16, 185, 129, 0.4)' : 'rgba(255, 255, 255, 0.08)',
+                  borderColor:
+                    effectiveStatsOnly
+                      ? 'rgba(56, 189, 248, 0.35)'
+                      : p2pConnectedClients > 0
+                        ? 'rgba(16, 185, 129, 0.4)'
+                        : 'rgba(255, 255, 255, 0.08)',
                 }}
               />
             </div>
             <p className="text-xs text-zinc-400 truncate">
-              Local Wi-Fi discovery, QR pairing, remote control, and listening history synchronization
+              mDNS & UDP LAN discovery, QR pairing, remote control, and listening history synchronization
             </p>
           </div>
         </div>
@@ -150,36 +185,92 @@ export const CompanionSyncSection: React.FC<CompanionSyncSectionProps> = ({
             <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/5 flex flex-col justify-between">
               <div className="text-[11px] font-medium text-zinc-400 mb-1 flex items-center gap-1.5">
                 <Radio className="w-3.5 h-3.5 text-emerald-400" />
-                <span>LAN WebSocket Server</span>
+                <span>LAN Server & Discovery</span>
               </div>
-              <div className="text-xs font-semibold text-white font-mono">
+              <div className="text-xs font-semibold text-white font-mono truncate">
                 ws://{p2pSyncInfo?.host || '127.0.0.1'}:{p2pSyncInfo?.port || 9876}/prism-sync
               </div>
+              {p2pSyncInfo?.device_id && (
+                <div className="text-[10px] text-zinc-500 font-mono mt-1 truncate">
+                  ID: {p2pSyncInfo.device_id.slice(0, 8)} • mDNS + UDP :45872
+                </div>
+              )}
             </div>
 
             <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/5 flex flex-col justify-between">
               <div className="text-[11px] font-medium text-zinc-400 mb-1 flex items-center gap-1.5">
                 <Smartphone className="w-3.5 h-3.5 text-indigo-400" />
-                <span>Connected Companions</span>
+                <span>{effectiveStatsOnly ? 'Connected Peers (Stats)' : 'Connected Companions'}</span>
               </div>
               <div className="text-xs font-semibold text-white">
-                {p2pConnectedClients} device{p2pConnectedClients === 1 ? '' : 's'} paired
+                {p2pConnectedClients} device{p2pConnectedClients === 1 ? '' : 's'} connected
               </div>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/5 flex flex-col justify-between">
-              <div className="text-[11px] font-medium text-zinc-400 mb-1 flex items-center gap-1.5">
-                {p2pActiveDeviceId === 'desktop' ? (
-                  <Monitor className="w-3.5 h-3.5 text-emerald-400" />
-                ) : (
-                  <Smartphone className="w-3.5 h-3.5 text-cyan-400" />
-                )}
-                <span>Active Audio Output</span>
+            {effectiveStatsOnly ? (
+              <div className="p-3.5 rounded-xl bg-sky-500/10 border border-sky-500/20 flex flex-col justify-between">
+                <div className="text-[11px] font-medium text-sky-300 mb-1 flex items-center gap-1.5">
+                  <BarChart3 className="w-3.5 h-3.5 text-sky-400" />
+                  <span>Sync Mode</span>
+                </div>
+                <div className="text-xs font-semibold text-white">
+                  Stats-Only (Playback Isolated)
+                </div>
               </div>
-              <div className="text-xs font-semibold text-white capitalize">
-                {p2pActiveDeviceId === 'desktop' ? 'Windows Desktop' : 'Android Companion'}
+            ) : (
+              <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/5 flex flex-col justify-between">
+                <div className="text-[11px] font-medium text-zinc-400 mb-1 flex items-center gap-1.5">
+                  {p2pActiveDeviceId === 'desktop' ? (
+                    <Monitor className="w-3.5 h-3.5 text-emerald-400" />
+                  ) : (
+                    <Smartphone className="w-3.5 h-3.5 text-cyan-400" />
+                  )}
+                  <span>Active Audio Output</span>
+                </div>
+                <div className="text-xs font-semibold text-white capitalize">
+                  {p2pActiveDeviceId === 'desktop' ? 'Windows Desktop' : 'Android Companion'}
+                </div>
               </div>
+            )}
+          </div>
+
+          {/* Stats-Only Sync Preference Toggle */}
+          <div className="p-4 rounded-xl bg-white/[0.03] border border-white/10 space-y-2.5">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <BarChart3
+                  className="w-4 h-4 shrink-0 mt-0.5"
+                  style={{ color: 'var(--color-stop-1, #6366f1)' }}
+                />
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-white">Stats-Only Sync</div>
+                  <div className="text-[11px] text-zinc-400 leading-snug">
+                    Sync listening stats only without showing the other device or syncing/affecting playback
+                  </div>
+                </div>
+              </div>
+              <Switch
+                checked={statsOnlySync}
+                onChange={(e) => setStatsOnlySync(e.target.checked)}
+                size="small"
+                slotProps={{ input: { 'aria-label': 'Stats-Only Sync' } }}
+                sx={{
+                  '& .MuiSwitch-switchBase.Mui-checked': {
+                    color: 'var(--color-stop-1, #6366f1)',
+                  },
+                  '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': {
+                    backgroundColor: 'var(--color-stop-1, #6366f1)',
+                  },
+                }}
+              />
             </div>
+
+            {peerStatusMessage && (
+              <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-300 font-medium">
+                <Info className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+                <span>{peerStatusMessage}</span>
+              </div>
+            )}
           </div>
 
           {/* Quick Pairing & Connect Card */}
@@ -189,9 +280,9 @@ export const CompanionSyncSection: React.FC<CompanionSyncSectionProps> = ({
                 <QrCode className="w-5 h-5" />
               </div>
               <div>
-                <div className="text-xs font-bold text-white mb-0.5">Quick Pairing & Remote Control</div>
+                <div className="text-xs font-bold text-white mb-0.5">Quick Pairing & Discovery</div>
                 <div className="text-[11px] text-zinc-400">
-                  Scan QR with your phone, or connect two laptops manually with the pairing code.
+                  Scan QR with your phone, or discover nearby Prism laptops on LAN automatically.
                 </div>
               </div>
             </div>
@@ -216,7 +307,7 @@ export const CompanionSyncSection: React.FC<CompanionSyncSectionProps> = ({
                   },
                 }}
               >
-                Pair / Connect Laptop
+                Pair / Connect Device
               </Button>
             </div>
           </div>
@@ -262,7 +353,7 @@ export const CompanionSyncSection: React.FC<CompanionSyncSectionProps> = ({
           <div className="flex items-center gap-2 p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-[11px] text-zinc-300">
             <ShieldCheck className="w-4 h-4 text-indigo-400 shrink-0" />
             <span>
-              <strong>Hardened LAN Isolation:</strong> The 32-character authentication secret is never broadcast over mDNS. Only devices holding this exact pairing code can connect. Remote commands are strictly limited to playback controls.
+              <strong>Hardened LAN Isolation:</strong> The 32-character authentication secret is never broadcast over mDNS or UDP discovery. Only devices holding this exact pairing code can connect.
             </span>
           </div>
 
@@ -292,33 +383,35 @@ export const CompanionSyncSection: React.FC<CompanionSyncSectionProps> = ({
                 Sync Stats to Companion
               </Button>
 
-              <Button
-                variant="outlined"
-                size="small"
-                onClick={handleSwapTarget}
-                startIcon={
-                  p2pActiveDeviceId === 'desktop' ? (
-                    <Smartphone className="w-3.5 h-3.5 text-indigo-400" />
-                  ) : (
-                    <Monitor className="w-3.5 h-3.5 text-emerald-400" />
-                  )
-                }
-                sx={{
-                  borderColor: 'rgba(255, 255, 255, 0.12)',
-                  color: '#e4e4e7',
-                  borderRadius: '10px',
-                  py: 0.75,
-                  fontSize: '11px',
-                  textTransform: 'none',
-                  bgcolor: 'rgba(255, 255, 255, 0.03)',
-                  '&:hover': {
-                    borderColor: 'rgba(255, 255, 255, 0.25)',
-                    bgcolor: 'rgba(255, 255, 255, 0.08)',
-                  },
-                }}
-              >
-                {p2pActiveDeviceId === 'desktop' ? 'Switch Audio to Companion' : 'Switch Audio to Desktop'}
-              </Button>
+              {!effectiveStatsOnly && (
+                <Button
+                  variant="outlined"
+                  size="small"
+                  onClick={handleSwapTarget}
+                  startIcon={
+                    p2pActiveDeviceId === 'desktop' ? (
+                      <Smartphone className="w-3.5 h-3.5 text-indigo-400" />
+                    ) : (
+                      <Monitor className="w-3.5 h-3.5 text-emerald-400" />
+                    )
+                  }
+                  sx={{
+                    borderColor: 'rgba(255, 255, 255, 0.12)',
+                    color: '#e4e4e7',
+                    borderRadius: '10px',
+                    py: 0.75,
+                    fontSize: '11px',
+                    textTransform: 'none',
+                    bgcolor: 'rgba(255, 255, 255, 0.03)',
+                    '&:hover': {
+                      borderColor: 'rgba(255, 255, 255, 0.25)',
+                      bgcolor: 'rgba(255, 255, 255, 0.08)',
+                    },
+                  }}
+                >
+                  {p2pActiveDeviceId === 'desktop' ? 'Switch Audio to Companion' : 'Switch Audio to Desktop'}
+                </Button>
+              )}
             </div>
 
             {syncFeedback && (

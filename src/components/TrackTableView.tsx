@@ -121,6 +121,7 @@ import {
 
 import { Track } from '../types/player';
 import { usePlayerStore, TrackColumnId, GridSortState } from '../store/usePlayerStore';
+import { getTrackArtists, normalizeArtistKey } from '../utils/artistParser';
 import { getCachedTrackThumb, loadTrackThumb } from '../utils/useTrackArt';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
@@ -472,6 +473,74 @@ const createOrderCellTemplate = () => (h: any, p: any) => {
   );
 };
 
+const buildStencilArtistLinks = (
+  h: any,
+  track: Track,
+  className: string,
+  fallbackClassName: string
+) => {
+  const store = usePlayerStore.getState();
+  const artists = getTrackArtists(track, {
+    trackArtistOverrides: store.trackArtistOverrides,
+    artistStringOverrides: store.artistStringOverrides,
+    knownCommaArtists: store.knownCommaArtists,
+    verifiedCommaArtistsCache: store.verifiedCommaArtistsCache,
+  });
+  const isSingleUnknown =
+    artists.length === 1 && normalizeArtistKey(artists[0]) === 'unknown artist';
+  if (isSingleUnknown) {
+    return [
+      h(
+        'span',
+        {
+          class: `truncate ${fallbackClassName}`,
+        },
+        'Unknown Artist'
+      ),
+    ];
+  }
+
+  const children: any[] = [];
+  for (let i = 0; i < artists.length; i++) {
+    const artistName = artists[i];
+    if (i > 0) {
+      children.push(
+        h(
+          'span',
+          {
+            class: 'text-zinc-500 shrink-0',
+          },
+          ', '
+        )
+      );
+    }
+    children.push(
+      h(
+        'span',
+        {
+          title: artistName,
+          onClick: (e: any) => {
+            e.stopPropagation();
+            usePlayerStore.getState().navigateToArtist(artistName);
+          },
+          class: `hover:underline hover:text-indigo-400 cursor-pointer ${className}`,
+        },
+        artistName
+      )
+    );
+  }
+  return [
+    h(
+      'span',
+      {
+        title: artists.join(', '),
+        class: 'truncate min-w-0 max-w-full inline-block',
+      },
+      children
+    ),
+  ];
+};
+
 const createNavLinkCellTemplate = (field: 'artist' | 'album') => (h: any, p: any) => {
   if (!h) return null;
   const model = p?.model;
@@ -479,9 +548,41 @@ const createNavLinkCellTemplate = (field: 'artist' | 'album') => (h: any, p: any
   if (!track.id || model?.__isSpacer) return null;
   const density = usePlayerStore.getState().trackGridDensity;
   const sizeClass = density === 'massive' ? 'text-base' : density === 'huge' ? 'text-sm' : 'text-xs';
-  const value = field === 'artist' ? track.artist : track.album;
-  const unknownLabel = field === 'artist' ? 'Unknown Artist' : 'Unknown Album';
-  const hasLink = Boolean(value && value !== unknownLabel);
+
+  const cellContent =
+    field === 'artist'
+      ? buildStencilArtistLinks(
+          h,
+          track,
+          `text-zinc-300 ${sizeClass}`,
+          `text-zinc-400 ${sizeClass}`
+        )
+      : (() => {
+          const value = track.album;
+          const hasLink = Boolean(value && value !== 'Unknown Album');
+          return [
+            hasLink
+              ? h(
+                  'span',
+                  {
+                    title: value,
+                    onClick: (e: any) => {
+                      e.stopPropagation();
+                      usePlayerStore.getState().navigateToAlbum(value);
+                    },
+                    class: `truncate text-zinc-400 hover:underline hover:text-indigo-400 cursor-pointer min-w-0 max-w-full ${sizeClass}`,
+                  },
+                  value
+                )
+              : h(
+                  'span',
+                  {
+                    class: `truncate text-zinc-500 ${sizeClass}`,
+                  },
+                  value || '—'
+                ),
+          ];
+        })();
 
   return h(
     'div',
@@ -496,31 +597,7 @@ const createNavLinkCellTemplate = (field: 'artist' | 'album') => (h: any, p: any
       },
       class: 'flex items-center h-full w-full min-w-0 overflow-hidden cursor-grab active:cursor-grabbing',
     },
-    [
-      hasLink
-        ? h(
-            'span',
-            {
-              title: value,
-              onClick: (e: any) => {
-                e.stopPropagation();
-                if (field === 'artist') usePlayerStore.getState().navigateToArtist(value);
-                else usePlayerStore.getState().navigateToAlbum(value);
-              },
-              class: `truncate ${
-                field === 'artist' ? 'text-zinc-300' : 'text-zinc-400'
-              } hover:underline hover:text-indigo-400 cursor-pointer min-w-0 max-w-full ${sizeClass}`,
-            },
-            value
-          )
-        : h(
-            'span',
-            {
-              class: `truncate ${field === 'artist' ? 'text-zinc-400' : 'text-zinc-500'} ${sizeClass}`,
-            },
-            value || '—'
-          ),
-    ]
+    cellContent
   );
 };
 
@@ -725,9 +802,6 @@ const createTitleCellTemplate = () => (h: any, p: any) => {
   const showSubArtistUnderTitle = store.showSubArtistUnderTitle;
   const trackGridDensity = store.trackGridDensity;
   const isLinked = getLinkedTrackIdSet(store.linkedTracks).has(track.id);
-  const hasSubArtistLink = Boolean(
-    showSubArtistUnderTitle && track.artist && track.artist !== 'Unknown Artist'
-  );
   const matchedLyricSnippet = model?.__matchedLyricSnippet || null;
 
   const titleSizeClass =
@@ -815,28 +889,16 @@ const createTitleCellTemplate = () => (h: any, p: any) => {
 
   if (showSubArtistUnderTitle) {
     children.push(
-      h('div', { class: 'flex items-center min-w-0 leading-none -mt-0.5' }, [
-        hasSubArtistLink
-          ? h(
-              'span',
-              {
-                title: track.artist,
-                onClick: (e: any) => {
-                  e.stopPropagation();
-                  usePlayerStore.getState().navigateToArtist(track.artist);
-                },
-                class: `text-zinc-400 truncate hover:underline hover:text-indigo-400 cursor-pointer min-w-0 max-w-full leading-tight ${subSizeClass}`,
-              },
-              track.artist
-            )
-          : h(
-              'span',
-              {
-                class: `text-zinc-500 truncate leading-tight ${subSizeClass}`,
-              },
-              track.artist
-            ),
-      ])
+      h(
+        'div',
+        { class: 'flex items-center min-w-0 leading-none -mt-0.5' },
+        buildStencilArtistLinks(
+          h,
+          track,
+          `text-zinc-400 leading-tight ${subSizeClass}`,
+          `text-zinc-500 leading-tight ${subSizeClass}`
+        )
+      )
     );
   }
 
@@ -1085,9 +1147,31 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
   const setMainGridSortState = usePlayerStore((s) => s.setMainGridSortState);
   const [localSortState, setLocalSortState] = useState<GridSortState | null>(null);
 
-  const sortState = isMainGrid ? mainGridSortState : localSortState;
+  const searchQuery = usePlayerStore((s) => s.searchQuery);
+  const hasTextSearch = useMemo(() => {
+    if (!searchQuery || !searchQuery.trim()) return false;
+    const rawQ = searchQuery.trim().toLowerCase();
+    if (rawQ === 'replaygain' || rawQ === 'rg' || rawQ === 'has:no-replaygain') return false;
+    const cleaned = rawQ.replace(/\b(replaygain|rg):(missing|none|untagged|0|0\.00|zero|tagged|valid)\b/gi, '').trim();
+    return cleaned.length > 0;
+  }, [searchQuery]);
+  const [searchSortOverride, setSearchSortOverride] = useState<GridSortState | null>(null);
+
+  useEffect(() => {
+    setSearchSortOverride(null);
+  }, [searchQuery]);
+
+  const sortState = hasTextSearch
+    ? searchSortOverride
+    : (isMainGrid ? mainGridSortState : localSortState);
   const setSortState = useCallback(
     (newSortOrUpdater: GridSortState | null | ((prev: GridSortState | null) => GridSortState | null)) => {
+      if (hasTextSearch) {
+        setSearchSortOverride((prev) =>
+          typeof newSortOrUpdater === 'function' ? newSortOrUpdater(prev) : newSortOrUpdater
+        );
+        return;
+      }
       const current = isMainGrid ? usePlayerStore.getState().mainGridSortState : localSortState;
       const nextSort = typeof newSortOrUpdater === 'function' ? newSortOrUpdater(current) : newSortOrUpdater;
       if (!current && !nextSort) return;
@@ -1098,7 +1182,7 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
         setLocalSortState(nextSort);
       }
     },
-    [isMainGrid, setMainGridSortState, localSortState]
+    [hasTextSearch, isMainGrid, setMainGridSortState, localSortState]
   );
 
   const handleHeaderClick = useCallback((prop: string) => {
@@ -1245,7 +1329,6 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
   const sortedTracksRef = useRef<Track[]>(sortedTracks);
   sortedTracksRef.current = sortedTracks;
 
-  const searchQuery = usePlayerStore((s) => s.searchQuery);
   const isSearchActive = Boolean(searchQuery && searchQuery.trim());
   const isRgSearchActive = useMemo(() => {
     if (!searchQuery || !searchQuery.trim()) return false;

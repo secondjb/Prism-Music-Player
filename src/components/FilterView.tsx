@@ -2,6 +2,8 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { useTrackArt } from '../utils/useTrackArt';
 import { Track } from '../types/player';
+import { ArtistLinks } from './common/ArtistLinks';
+import { filterAndSortTracksByRelevance } from '../utils/searchRelevance';
 import { invoke } from '@tauri-apps/api/core';
 import Slider from '@mui/material/Slider';
 import Checkbox from '@mui/material/Checkbox';
@@ -89,17 +91,7 @@ const FilterTrackRow: React.FC<{
         <div className="flex flex-col min-w-0 flex-1">
           <span className="font-semibold text-sm truncate text-white">{track.title}</span>
           <span className="text-xs text-zinc-400 truncate pointer-events-auto">
-            <span 
-              className="cursor-pointer hover:underline hover:text-indigo-400"
-              onClick={(e) => {
-                if (track.artist && track.artist !== 'Unknown Artist') {
-                  e.stopPropagation();
-                  usePlayerStore.getState().navigateToArtist(track.artist);
-                }
-              }}
-            >
-              {track.artist}
-            </span>
+            <ArtistLinks track={track} linkClassName="hover:text-indigo-400" />
             {track.album && (
               <>
                 {' • '}
@@ -501,10 +493,12 @@ export const FilterView: React.FC = () => {
     trackMap,
   ]);
 
-  // Array of resolved matching Track objects
+  // Array of resolved matching Track objects (relevance-sorted when keyword query is present)
   const filteredTracks = useMemo(() => {
-    return filteredTrackIds.map((id) => trackMap.get(id)).filter((t): t is Track => Boolean(t));
-  }, [filteredTrackIds, trackMap]);
+    const resolved = filteredTrackIds.map((id) => trackMap.get(id)).filter((t): t is Track => Boolean(t));
+    if (!query.trim()) return resolved;
+    return filterAndSortTracksByRelevance(resolved, query);
+  }, [filteredTrackIds, trackMap, query]);
 
   // Handle Save as New Playlist with custom inline popover
   const handleOpenSaveModal = () => {

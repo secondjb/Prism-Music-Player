@@ -1,7 +1,15 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { usePlayerStore, getLinkedChainTracks } from '../store/usePlayerStore';
 import { useTrackArt } from '../utils/useTrackArt';
 import { Track } from '../types/player';
+import { ArtistLinks } from './common/ArtistLinks';
+import {
+  getTrackArtists,
+  normalizeArtistKey,
+  verifyCommaArtistOnline,
+} from '../utils/artistParser';
+import { filterAndSortTracksByRelevance } from '../utils/searchRelevance';
 import {
   X,
   Music,
@@ -25,6 +33,8 @@ import {
   Activity,
   Radio,
   Volume2,
+  Pencil,
+  RotateCcw,
 } from 'lucide-react';
 import Checkbox from '@mui/material/Checkbox';
 import { fetchListeningEvents } from '../utils/stats';
@@ -187,6 +197,25 @@ export const SongInfoModal: React.FC = () => {
   const scanTrackReplayGain = usePlayerStore((s) => s.scanTrackReplayGain);
   const setActiveTab = usePlayerStore((s) => s.setActiveTab);
   const setGlobalSearchQuery = usePlayerStore((s) => s.setSearchQuery);
+  const setTrackArtistOverride = usePlayerStore((s) => s.setTrackArtistOverride);
+  const addKnownCommaArtist = usePlayerStore((s) => s.addKnownCommaArtist);
+  const recordVerifiedCommaArtist = usePlayerStore((s) => s.recordVerifiedCommaArtist);
+  const artistSplitOptions = usePlayerStore(
+    useShallow((s) => ({
+      trackArtistOverrides: s.trackArtistOverrides,
+      artistStringOverrides: s.artistStringOverrides,
+      knownCommaArtists: s.knownCommaArtists,
+      verifiedCommaArtistsCache: s.verifiedCommaArtistsCache,
+    }))
+  );
+
+  // Manual Artist Split / Override Editor state
+  const [isEditingArtists, setIsEditingArtists] = useState(false);
+  const [draftArtists, setDraftArtists] = useState<string[]>([]);
+  const [newArtistChipInput, setNewArtistChipInput] = useState('');
+  const [applyArtistToMatchingRaw, setApplyArtistToMatchingRaw] = useState(true);
+  const [isVerifyingArtistOnline, setIsVerifyingArtistOnline] = useState(false);
+  const [artistEditNotice, setArtistEditNotice] = useState<string | null>(null);
 
   const [onlineData, setOnlineData] = useState<ITunesResult | null>(null);
   const [isLoadingOnline, setIsLoadingOnline] = useState(false);
@@ -340,20 +369,95 @@ export const SongInfoModal: React.FC = () => {
     fetchOnlineMetadata();
   }, [infoModalTrack]);
 
+  useEffect(() => {
+    setIsEditingArtists(false);
+    setNewArtistChipInput('');
+    setArtistEditNotice(null);
+  }, [infoModalTrack?.id]);
+
+  const resolvedArtists = useMemo(() => {
+    const target = activeTrack || infoModalTrack;
+    return target ? getTrackArtists(target, artistSplitOptions) : [];
+  }, [activeTrack, infoModalTrack, artistSplitOptions]);
+
+  const hasArtistOverride = useMemo(() => {
+    const target = activeTrack || infoModalTrack;
+    if (!target) return false;
+    const rawKey = target.artist ? normalizeArtistKey(target.artist) : '';
+    return Boolean(
+      artistSplitOptions.trackArtistOverrides?.[target.id] ||
+        (rawKey && artistSplitOptions.artistStringOverrides?.[rawKey])
+    );
+  }, [activeTrack, infoModalTrack, artistSplitOptions]);
+
+  const openArtistEditor = () => {
+    setDraftArtists(resolvedArtists.length > 0 ? [...resolvedArtists] : []);
+    setNewArtistChipInput('');
+    setArtistEditNotice(null);
+    setIsEditingArtists(true);
+  };
+
+  const handleSaveArtistOverride = () => {
+    const target = activeTrack || infoModalTrack;
+    if (!target) return;
+    const cleaned = draftArtists.map((a) => a.trim()).filter(Boolean);
+    if (cleaned.length === 0) {
+      setArtistEditNotice('Add at least one artist name.');
+      return;
+    }
+    if (cleaned.length === 1 && cleaned[0].includes(',')) {
+      addKnownCommaArtist(cleaned[0]);
+    }
+    setTrackArtistOverride(
+      target.id,
+      cleaned,
+      applyArtistToMatchingRaw ? target.artist : null
+    );
+    setIsEditingArtists(false);
+    setArtistEditNotice('Saved artist split override.');
+    setTimeout(() => setArtistEditNotice(null), 3000);
+  };
+
+  const handleResetArtistOverride = () => {
+    const target = activeTrack || infoModalTrack;
+    if (!target) return;
+    setTrackArtistOverride(target.id, null, target.artist);
+    setIsEditingArtists(false);
+    setArtistEditNotice('Reset to automatic tag detection.');
+    setTimeout(() => setArtistEditNotice(null), 3000);
+  };
+
+  const handleVerifyArtistOnline = async () => {
+    const target = activeTrack || infoModalTrack;
+    if (!target?.artist || isVerifyingArtistOnline) return;
+    setIsVerifyingArtistOnline(true);
+    setArtistEditNotice(null);
+    try {
+      const res = await verifyCommaArtistOnline(target.artist);
+      if (res) {
+        recordVerifiedCommaArtist(target.artist, res);
+        if (res.isSingleArtist) {
+          const singleName = res.canonicalName || target.artist.trim();
+          setDraftArtists([singleName]);
+          setArtistEditNotice(`Verified single artist on ${res.source || 'public API'}: "${singleName}"`);
+        } else {
+          setArtistEditNotice('Not found as a single artist entity online — edit chips manually if needed.');
+        }
+      } else {
+        setArtistEditNotice('Online verification unavailable (offline or rate-limited).');
+      }
+    } finally {
+      setIsVerifyingArtistOnline(false);
+    }
+  };
+
   const candidateTracks = useMemo(() => {
     if (!infoModalTrack || !searchQuery.trim()) return [];
-    const q = searchQuery.toLowerCase().trim();
-    return tracks
-      .filter((t) => t.id !== infoModalTrack.id)
-      .filter((t) => {
-        return (
-          t.title.toLowerCase().includes(q) ||
-          (t.artist && t.artist.toLowerCase().includes(q)) ||
-          (t.album && t.album.toLowerCase().includes(q))
-        );
-      })
-      .slice(0, 10);
-  }, [tracks, infoModalTrack, searchQuery]);
+    const pool = tracks.filter((t) => t.id !== infoModalTrack.id);
+    return filterAndSortTracksByRelevance(pool, searchQuery, {
+      artistOptions: artistSplitOptions,
+    }).slice(0, 10);
+  }, [tracks, infoModalTrack, searchQuery, artistSplitOptions]);
 
   // Full ordered chain of tracks in this suite
   const linkedChain = useMemo(() => {
@@ -446,18 +550,163 @@ export const SongInfoModal: React.FC = () => {
 
           <div className="flex flex-col gap-1 min-w-0 flex-1 w-full text-center sm:text-left">
             <h2 className="text-2xl sm:text-3xl xl:text-4xl font-black text-white drop-shadow-sm truncate">{(activeTrack || infoModalTrack).title}</h2>
-            <p 
-              className="text-lg sm:text-xl xl:text-2xl font-bold mt-0.5 sm:mt-1 cursor-pointer hover:underline truncate"
-              style={{ color: 'var(--color-stop-1, #6366f1)' }}
-              onClick={() => {
-                if ((activeTrack || infoModalTrack).artist && (activeTrack || infoModalTrack).artist !== 'Unknown Artist') {
-                  usePlayerStore.getState().navigateToArtist((activeTrack || infoModalTrack).artist);
-                  setInfoModalTrack(null);
-                }
-              }}
-            >
-              {(activeTrack || infoModalTrack).artist}
-            </p>
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mt-0.5 sm:mt-1">
+              <p
+                className="text-lg sm:text-xl xl:text-2xl font-bold truncate"
+                style={{ color: 'var(--color-stop-1, #6366f1)' }}
+              >
+                <ArtistLinks
+                  track={activeTrack || infoModalTrack}
+                  onBeforeNavigate={() => setInfoModalTrack(null)}
+                  separatorClassName="text-zinc-400 font-normal"
+                />
+              </p>
+              <button
+                type="button"
+                onClick={() => (isEditingArtists ? setIsEditingArtists(false) : openArtistEditor())}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-white/5 hover:bg-white/15 border border-white/10 text-zinc-300 hover:text-white transition-colors cursor-pointer shrink-0"
+                title="Edit how multi-artist or comma-containing artist tags are split"
+              >
+                <Pencil className="w-3 h-3" />
+                <span>{isEditingArtists ? 'Close Editor' : 'Edit Split'}</span>
+              </button>
+              {hasArtistOverride && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                  Override
+                </span>
+              )}
+            </div>
+            {artistEditNotice && (
+              <p className="text-xs text-emerald-400 mt-0.5">{artistEditNotice}</p>
+            )}
+            {isEditingArtists && (
+              <div className="mt-2 p-3.5 rounded-2xl bg-black/45 border border-white/15 flex flex-col gap-2.5 text-left">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                    Artist Split Override
+                  </span>
+                  <span className="text-[11px] font-mono text-zinc-500 truncate max-w-[200px]" title={(activeTrack || infoModalTrack).artist}>
+                    Raw: {(activeTrack || infoModalTrack).artist}
+                  </span>
+                </div>
+
+                {Array.isArray((activeTrack || infoModalTrack).artists) && (activeTrack || infoModalTrack).artists!.length > 0 && (
+                  <p className="text-[11px] text-zinc-400">
+                    File multi-value tags: {(activeTrack || infoModalTrack).artists!.join(' | ')}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap gap-1.5">
+                  {draftArtists.map((chip, idx) => (
+                    <span
+                      key={`${chip}-${idx}`}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-white/10 border border-white/15 text-white"
+                    >
+                      <span>{chip}</span>
+                      <button
+                        type="button"
+                        onClick={() => setDraftArtists((prev) => prev.filter((_, i) => i !== idx))}
+                        className="text-zinc-400 hover:text-red-400 cursor-pointer"
+                        title="Remove artist"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={newArtistChipInput}
+                    onChange={(e) => setNewArtistChipInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && newArtistChipInput.trim()) {
+                        e.preventDefault();
+                        setDraftArtists((prev) => [...prev, newArtistChipInput.trim()]);
+                        setNewArtistChipInput('');
+                      }
+                    }}
+                    placeholder="Add individual artist (e.g. Tyler, The Creator)"
+                    className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-white/15 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-indigo-400"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newArtistChipInput.trim()) return;
+                      setDraftArtists((prev) => [...prev, newArtistChipInput.trim()]);
+                      setNewArtistChipInput('');
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    Add
+                  </button>
+                </div>
+
+                {(activeTrack || infoModalTrack).artist?.includes(',') && (
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setDraftArtists([(activeTrack || infoModalTrack).artist.trim()])}
+                      className="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] text-zinc-200 cursor-pointer"
+                    >
+                      Keep as Single Artist
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraftArtists(
+                          (activeTrack || infoModalTrack).artist
+                            .split(/\s*[,;]\s*/)
+                            .map((s) => s.trim())
+                            .filter(Boolean)
+                        )
+                      }
+                      className="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] text-zinc-200 cursor-pointer"
+                    >
+                      Split on Commas
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleVerifyArtistOnline}
+                      disabled={isVerifyingArtistOnline}
+                      className="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] text-indigo-300 cursor-pointer disabled:opacity-50"
+                    >
+                      {isVerifyingArtistOnline ? 'Verifying...' : 'Verify Online'}
+                    </button>
+                  </div>
+                )}
+
+                <label className="flex items-center gap-2 text-[11px] text-zinc-300 cursor-pointer select-none">
+                  <Checkbox
+                    checked={applyArtistToMatchingRaw}
+                    onChange={(e) => setApplyArtistToMatchingRaw(e.target.checked)}
+                    size="small"
+                    sx={{ p: 0, color: 'var(--color-stop-1, #6366f1)', '&.Mui-checked': { color: 'var(--color-stop-1, #6366f1)' } }}
+                  />
+                  <span>Apply to all tracks with this artist tag</span>
+                </label>
+
+                <div className="flex items-center justify-between gap-2 pt-1 border-t border-white/10">
+                  <button
+                    type="button"
+                    onClick={handleResetArtistOverride}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] text-zinc-400 hover:text-white hover:bg-white/10 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Reset</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveArtistOverride}
+                    className="px-3 py-1 rounded-lg text-xs font-bold text-white cursor-pointer"
+                    style={{ backgroundColor: 'var(--color-stop-1, #6366f1)' }}
+                  >
+                    Save Split
+                  </button>
+                </div>
+              </div>
+            )}
             <p 
               className="text-sm sm:text-base text-zinc-400 mt-0.5 sm:mt-1 cursor-pointer hover:underline hover:text-white truncate"
               onClick={() => {
@@ -914,7 +1163,12 @@ export const SongInfoModal: React.FC = () => {
                               )}
                             </div>
                             <span className="text-xs text-zinc-400 truncate mt-0.5">
-                              {chainTrack.artist} {chainTrack.album ? `• ${chainTrack.album}` : ''}
+                              <ArtistLinks
+                                track={chainTrack}
+                                onBeforeNavigate={() => setInfoModalTrack(null)}
+                                linkClassName="hover:text-indigo-400"
+                              />{' '}
+                              {chainTrack.album ? `• ${chainTrack.album}` : ''}
                             </span>
                           </div>
                         </div>
@@ -1053,7 +1307,12 @@ export const SongInfoModal: React.FC = () => {
                                 {candidate.title}
                               </span>
                               <span className="text-[11px] text-zinc-400 truncate block w-full">
-                                {candidate.artist} {candidate.album ? `• ${candidate.album}` : ''}
+                                <ArtistLinks
+                                  track={candidate}
+                                  onBeforeNavigate={() => setInfoModalTrack(null)}
+                                  linkClassName="hover:text-indigo-400"
+                                />{' '}
+                                {candidate.album ? `• ${candidate.album}` : ''}
                               </span>
                             </div>
                           </div>

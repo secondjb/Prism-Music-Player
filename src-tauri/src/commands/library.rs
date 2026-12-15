@@ -245,3 +245,49 @@ pub async fn search_tracks_by_lyrics(app_handle: AppHandle, query: String) -> Re
         .await
         .map_err(|e| format!("Task execution failed: {}", e))?
 }
+
+#[tauri::command]
+pub async fn get_artist_image(
+    app_handle: AppHandle,
+    artist_name: String,
+    force_refresh: Option<bool>,
+    allow_network: Option<bool>,
+) -> Option<String> {
+    let dir = app_handle.path().app_data_dir().ok()?;
+    let force = force_refresh.unwrap_or(false);
+    let network = allow_network.unwrap_or(true);
+    tokio::task::spawn_blocking(move || {
+        prism_core::artist_images::get_or_fetch_artist_image(&dir, &artist_name, force, network)
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+#[tauri::command]
+pub async fn clear_artist_image_cache(app_handle: AppHandle) -> Result<(), String> {
+    let dir = app_handle.path().app_data_dir().map_err(|e| e.to_string())?;
+    tokio::task::spawn_blocking(move || prism_core::artist_images::clear_artist_image_cache(&dir))
+        .await
+        .map_err(|e| format!("Task execution failed: {}", e))?
+}
+
+#[tauri::command]
+pub async fn get_artist_split_cache(app_handle: AppHandle) -> Option<String> {
+    let dir = app_handle.path().app_data_dir().ok()?;
+    tokio::task::spawn_blocking(move || crate::library_db::get_artist_split_cache(&dir).ok().flatten())
+        .await
+        .ok()
+        .flatten()
+}
+
+#[tauri::command]
+pub async fn save_artist_split_cache(
+    app_handle: AppHandle,
+    payload_json: String,
+) -> Result<(), String> {
+    let dir = app_handle.path().app_data_dir().map_err(|e| e.to_string())?;
+    tokio::task::spawn_blocking(move || crate::library_db::save_artist_split_cache(&dir, &payload_json))
+        .await
+        .map_err(|e| format!("Task execution failed: {}", e))?
+}

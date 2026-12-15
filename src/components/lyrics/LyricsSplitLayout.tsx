@@ -15,6 +15,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { Track, RepeatMode } from '../../types/player';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { MarqueeText } from '../MarqueeText';
+import { ArtistLinks } from '../common/ArtistLinks';
 import { LyricsSeekbar } from './LyricsSeekbar';
 import { LyricLineRow } from './LyricLineRow';
 import { InterludeIndicator } from '../InterludeIndicator';
@@ -298,12 +299,6 @@ export const LyricsSplitLayout: React.FC<LyricsSplitLayoutProps> = ({
               />
               <Box
                 component="span"
-                onClick={() => {
-                  if (currentTrack.artist && currentTrack.artist !== 'Unknown Artist') {
-                    setShowLyricsFullscreen(false);
-                    usePlayerStore.getState().navigateToArtist(currentTrack.artist);
-                  }
-                }}
                 sx={{
                   fontWeight: 700,
                   color: 'rgb(228 228 231)',
@@ -311,11 +306,13 @@ export const LyricsSplitLayout: React.FC<LyricsSplitLayoutProps> = ({
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                   whiteSpace: 'nowrap',
-                  cursor: 'pointer',
-                  '&:hover': { textDecoration: 'underline', color: 'var(--color-stop-1, #6366f1)' },
                 }}
               >
-                {currentTrack.artist}
+                <ArtistLinks
+                  track={currentTrack}
+                  onBeforeNavigate={() => setShowLyricsFullscreen(false)}
+                  linkClassName="hover:text-[var(--color-stop-1,#6366f1)]"
+                />
               </Box>
               {currentTrack.album && (
                 <Box

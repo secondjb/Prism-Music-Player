@@ -5,6 +5,13 @@ import { P2pSyncInfo } from '../types/sync';
 import { invoke } from '@tauri-apps/api/core';
 import { fetchLatestRelease, UpdateCheckResult } from '../utils/updateChecker';
 import { invalidateTrackArtCache } from '../utils/useTrackArt';
+import {
+  VerifiedCommaArtistEntry,
+  normalizeArtistKey,
+  loadLocalVerifiedCommaCache,
+  loadPersistedArtistSplitCache,
+  savePersistedArtistSplitCache,
+} from '../utils/artistParser';
 
 export type TrackColumnId =
   | 'order'
@@ -618,6 +625,21 @@ interface PlayerState {
   selectedAlbum: string | null;
   navigateToArtist: (artist: string) => void;
   navigateToAlbum: (album: string) => void;
+
+  // Multi-artist splitting, overrides & artist image preferences
+  trackArtistOverrides: Record<string, string[]>;
+  artistStringOverrides: Record<string, string[]>;
+  knownCommaArtists: string[];
+  verifiedCommaArtistsCache: Record<string, VerifiedCommaArtistEntry>;
+  autoFetchArtistImages: boolean;
+  autoVerifyCommaArtists: boolean;
+  setTrackArtistOverride: (trackId: string, artists: string[] | null, applyToRawArtist?: string | null) => void;
+  setArtistStringOverride: (rawArtist: string, artists: string[] | null) => void;
+  addKnownCommaArtist: (name: string) => void;
+  recordVerifiedCommaArtist: (name: string, entry: VerifiedCommaArtistEntry) => void;
+  hydrateArtistSplitCache: () => Promise<void>;
+  toggleAutoFetchArtistImages: () => void;
+  toggleAutoVerifyCommaArtists: () => void;
 }
 
 export const normalizePath = (dir: string): string => {
@@ -1327,6 +1349,144 @@ export const usePlayerStore = create<PlayerState>()(
       selectedAlbum: null,
       navigateToArtist: (artist) => set({ selectedArtist: artist, activeTab: 'artistView', infoModalTrack: null }),
       navigateToAlbum: (album) => set({ selectedAlbum: album, activeTab: 'albumView', infoModalTrack: null }),
+
+      trackArtistOverrides: {},
+      artistStringOverrides: {},
+      knownCommaArtists: [],
+      verifiedCommaArtistsCache: loadLocalVerifiedCommaCache(),
+      autoFetchArtistImages: true,
+      autoVerifyCommaArtists: true,
+
+      setTrackArtistOverride: (trackId, artists, applyToRawArtist) => {
+        set((state) => {
+          const nextTrackOverrides = { ...state.trackArtistOverrides };
+          const cleaned = artists ? artists.map((a) => a.trim()).filter(Boolean) : null;
+          if (cleaned && cleaned.length > 0) {
+            nextTrackOverrides[trackId] = cleaned;
+          } else {
+            delete nextTrackOverrides[trackId];
+          }
+
+          const nextStringOverrides = { ...state.artistStringOverrides };
+          if (applyToRawArtist) {
+            const rawKey = normalizeArtistKey(applyToRawArtist);
+            if (rawKey) {
+              if (cleaned && cleaned.length > 0) {
+                nextStringOverrides[rawKey] = cleaned;
+              } else {
+                delete nextStringOverrides[rawKey];
+              }
+            }
+          }
+
+          void savePersistedArtistSplitCache({
+            verifiedCommaArtistsCache: state.verifiedCommaArtistsCache,
+            trackArtistOverrides: nextTrackOverrides,
+            artistStringOverrides: nextStringOverrides,
+            knownCommaArtists: state.knownCommaArtists,
+          });
+
+          return {
+            trackArtistOverrides: nextTrackOverrides,
+            artistStringOverrides: nextStringOverrides,
+          };
+        });
+      },
+
+      setArtistStringOverride: (rawArtist, artists) => {
+        const rawKey = normalizeArtistKey(rawArtist);
+        if (!rawKey) return;
+        set((state) => {
+          const nextStringOverrides = { ...state.artistStringOverrides };
+          const cleaned = artists ? artists.map((a) => a.trim()).filter(Boolean) : null;
+          if (cleaned && cleaned.length > 0) {
+            nextStringOverrides[rawKey] = cleaned;
+          } else {
+            delete nextStringOverrides[rawKey];
+          }
+          void savePersistedArtistSplitCache({
+            verifiedCommaArtistsCache: state.verifiedCommaArtistsCache,
+            trackArtistOverrides: state.trackArtistOverrides,
+            artistStringOverrides: nextStringOverrides,
+            knownCommaArtists: state.knownCommaArtists,
+          });
+          return { artistStringOverrides: nextStringOverrides };
+        });
+      },
+
+      addKnownCommaArtist: (name) => {
+        const trimmed = name.trim();
+        const key = normalizeArtistKey(trimmed);
+        if (!trimmed || !key || !trimmed.includes(',')) return;
+        set((state) => {
+          const exists = state.knownCommaArtists.some((k) => normalizeArtistKey(k) === key);
+          const nextKnown = exists ? state.knownCommaArtists : [...state.knownCommaArtists, trimmed];
+          const nextVerified = {
+            ...state.verifiedCommaArtistsCache,
+            [key]: {
+              isSingleArtist: true,
+              canonicalName: trimmed,
+              source: 'manual' as const,
+              checkedAt: Date.now(),
+            },
+          };
+          void savePersistedArtistSplitCache({
+            verifiedCommaArtistsCache: nextVerified,
+            trackArtistOverrides: state.trackArtistOverrides,
+            artistStringOverrides: state.artistStringOverrides,
+            knownCommaArtists: nextKnown,
+          });
+          return {
+            knownCommaArtists: nextKnown,
+            verifiedCommaArtistsCache: nextVerified,
+          };
+        });
+      },
+
+      recordVerifiedCommaArtist: (name, entry) => {
+        const key = normalizeArtistKey(name);
+        if (!key) return;
+        set((state) => {
+          const nextVerified = {
+            ...state.verifiedCommaArtistsCache,
+            [key]: entry,
+          };
+          void savePersistedArtistSplitCache({
+            verifiedCommaArtistsCache: nextVerified,
+            trackArtistOverrides: state.trackArtistOverrides,
+            artistStringOverrides: state.artistStringOverrides,
+            knownCommaArtists: state.knownCommaArtists,
+          });
+          return { verifiedCommaArtistsCache: nextVerified };
+        });
+      },
+
+      hydrateArtistSplitCache: async () => {
+        const persisted = await loadPersistedArtistSplitCache();
+        if (!persisted) return;
+        set((state) => ({
+          verifiedCommaArtistsCache: {
+            ...persisted.verifiedCommaArtistsCache,
+            ...state.verifiedCommaArtistsCache,
+          },
+          trackArtistOverrides: {
+            ...persisted.trackArtistOverrides,
+            ...state.trackArtistOverrides,
+          },
+          artistStringOverrides: {
+            ...persisted.artistStringOverrides,
+            ...state.artistStringOverrides,
+          },
+          knownCommaArtists: Array.from(
+            new Set([...(persisted.knownCommaArtists || []), ...state.knownCommaArtists])
+          ),
+        }));
+      },
+
+      toggleAutoFetchArtistImages: () =>
+        set((state) => ({ autoFetchArtistImages: !state.autoFetchArtistImages })),
+      toggleAutoVerifyCommaArtists: () =>
+        set((state) => ({ autoVerifyCommaArtists: !state.autoVerifyCommaArtists })),
 
       // Track Grid View Customization
       visibleTrackColumns: [
@@ -3086,6 +3246,12 @@ export const usePlayerStore = create<PlayerState>()(
         mainGridSortState: state.mainGridSortState,
         isSidebarVisible: state.isSidebarVisible,
         popoutLyricsSettings: state.popoutLyricsSettings,
+        trackArtistOverrides: state.trackArtistOverrides,
+        artistStringOverrides: state.artistStringOverrides,
+        knownCommaArtists: state.knownCommaArtists,
+        verifiedCommaArtistsCache: state.verifiedCommaArtistsCache,
+        autoFetchArtistImages: state.autoFetchArtistImages,
+        autoVerifyCommaArtists: state.autoVerifyCommaArtists,
       }),
     }
   )

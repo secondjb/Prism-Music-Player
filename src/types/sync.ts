@@ -6,8 +6,38 @@ export interface P2pSyncInfo {
   pairing_uri: string;
   raw_pairing_string: string;
   device_name: string;
+  device_id?: string;
   connected_clients: number;
   active_device_id: string;
+  stats_only_sync?: boolean;
+  bound_ports?: number[];
+}
+
+export interface DiscoveredPeerDto {
+  deviceId: string;
+  deviceName: string;
+  host: string;
+  port: number;
+  platform: string;
+  discoverySource: string;
+  lastSeenMs: number;
+}
+
+export interface ResolvedPeerEndpointDto {
+  host: string;
+  port: number;
+  deviceId: string;
+  deviceName: string;
+  source: string;
+}
+
+export interface SavedRemoteHost {
+  deviceId: string;
+  deviceName: string;
+  host: string;
+  port: number;
+  token: string;
+  lastConnectedAt: number;
 }
 
 export interface AndroidTrackDto {

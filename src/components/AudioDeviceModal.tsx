@@ -1,6 +1,11 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { usePlayerStore } from '../store/usePlayerStore';
-import { setP2pActiveDevice, broadcastP2pFrame, broadcastRoutingSync } from '../utils/p2pSync';
+import {
+  setP2pActiveDevice,
+  broadcastP2pFrame,
+  broadcastRoutingSync,
+  computeEffectiveStatsOnly,
+} from '../utils/p2pSync';
 import { invoke } from '@tauri-apps/api/core';
 import {
   Speaker,
@@ -57,6 +62,9 @@ export const AudioDeviceModal: React.FC<AudioDeviceModalProps> = ({ isOpen, onCl
   const starredDeviceId = usePlayerStore((s) => s.starredDeviceId);
   const setStarredDeviceId = usePlayerStore((s) => s.setStarredDeviceId);
   const p2pConnectedClients = usePlayerStore((s) => s.p2pConnectedClients);
+  const statsOnlySync = usePlayerStore((s) => s.statsOnlySync);
+  const peerStatsOnlySync = usePlayerStore((s) => s.peerStatsOnlySync);
+  const effectiveStatsOnly = computeEffectiveStatsOnly(statsOnlySync, peerStatsOnlySync);
   const setP2pActiveDeviceId = usePlayerStore((s) => s.setP2pActiveDeviceId);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
@@ -386,7 +394,8 @@ export const AudioDeviceModal: React.FC<AudioDeviceModalProps> = ({ isOpen, onCl
           )}
         </div>
 
-        {/* Multi-Device Simultaneous Output Routing */}
+        {/* Multi-Device Simultaneous Output Routing (hidden in Stats-Only Sync mode) */}
+        {!effectiveStatsOnly && (
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-zinc-300 uppercase tracking-wider flex items-center gap-1.5">
@@ -492,6 +501,7 @@ export const AudioDeviceModal: React.FC<AudioDeviceModalProps> = ({ isOpen, onCl
             </label>
           </div>
         </div>
+        )}
 
         {/* Section 2: Output Devices & Hardware Capabilities */}
         <div className="flex flex-col gap-2 pt-1">

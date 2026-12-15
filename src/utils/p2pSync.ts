@@ -1,7 +1,48 @@
 import { invoke } from '@tauri-apps/api/core';
 import { Track } from '../types/player';
-import { AndroidTrackDto, PlaybackStateDto, P2pSyncInfo, SyncPlaylistDto } from '../types/sync';
+import {
+  AndroidTrackDto,
+  DiscoveredPeerDto,
+  PlaybackStateDto,
+  P2pSyncInfo,
+  ResolvedPeerEndpointDto,
+  SyncPlaylistDto,
+} from '../types/sync';
 import { usePlayerStore } from '../store/usePlayerStore';
+
+const STATS_ONLY_SUPPRESSED_FRAME_TYPES = new Set([
+  'state_sync',
+  'queue_sync',
+  'command',
+  'swap_device',
+  'routing_sync',
+]);
+
+export function computeEffectiveStatsOnly(localStatsOnly: boolean, peerStatsOnly: boolean): boolean {
+  return Boolean(localStatsOnly || peerStatsOnly);
+}
+
+export function getSyncModeStatusMessage(localStatsOnly: boolean, peerStatsOnly: boolean): string | null {
+  if (!localStatsOnly && peerStatsOnly) {
+    return 'Peer has Stats-Only Sync enabled';
+  }
+  return null;
+}
+
+export function shouldSuppressFrameInStatsOnly(
+  frameType: string,
+  effectiveStatsOnly: boolean
+): boolean {
+  return effectiveStatsOnly && STATS_ONLY_SUPPRESSED_FRAME_TYPES.has(frameType);
+}
+
+export function isEffectiveStatsOnlyState(state?: {
+  statsOnlySync?: boolean;
+  peerStatsOnlySync?: boolean;
+}): boolean {
+  const s = state ?? usePlayerStore.getState();
+  return computeEffectiveStatsOnly(Boolean(s.statsOnlySync), Boolean(s.peerStatsOnlySync));
+}
 
 /**
  * Transforms a desktop Track model to the JSON schema expected by Android SyncFrame / PlaybackState.
@@ -39,7 +80,10 @@ let pendingBroadcastTimeout: any = null;
  * Broadcasts arbitrary P2P frame to all connected companion devices.
  */
 export async function broadcastP2pFrame(frame: any): Promise<void> {
-  if (!window.__TAURI_INTERNALS__) return;
+  if (typeof window === 'undefined' || !window.__TAURI_INTERNALS__) return;
+  if (frame && typeof frame.type === 'string' && shouldSuppressFrameInStatsOnly(frame.type, isEffectiveStatsOnlyState())) {
+    return;
+  }
   try {
     await invoke('broadcast_p2p_frame', {
       frameJson: JSON.stringify(frame),
@@ -54,9 +98,9 @@ export async function broadcastP2pFrame(frame: any): Promise<void> {
  * Debounced to prevent saturating the LAN network during rapid position updates.
  */
 export async function broadcastStateSync(forceImmediate = false): Promise<void> {
-  if (!window.__TAURI_INTERNALS__) return;
+  if (typeof window === 'undefined' || !window.__TAURI_INTERNALS__) return;
   const state = usePlayerStore.getState();
-  if (state.p2pConnectedClients <= 0) {
+  if (state.p2pConnectedClients <= 0 || isEffectiveStatsOnlyState(state)) {
     if (pendingBroadcastTimeout) {
       clearTimeout(pendingBroadcastTimeout);
       pendingBroadcastTimeout = null;
@@ -201,7 +245,38 @@ export async function sendP2pStatsSync(): Promise<number> {
 }
 
 export async function setP2pActiveDevice(deviceId: string): Promise<void> {
+  if (isEffectiveStatsOnlyState()) return;
   await invoke('set_p2p_active_device', { deviceId });
+}
+
+export async function setP2pStatsOnlySync(statsOnly: boolean): Promise<boolean> {
+  if (typeof window === 'undefined' || !window.__TAURI_INTERNALS__) return statsOnly;
+  return await invoke<boolean>('set_p2p_stats_only_sync', { statsOnly });
+}
+
+export async function getP2pStatsOnlySync(): Promise<boolean> {
+  if (typeof window === 'undefined' || !window.__TAURI_INTERNALS__) return false;
+  return await invoke<boolean>('get_p2p_stats_only_sync');
+}
+
+export async function discoverP2pPeers(): Promise<DiscoveredPeerDto[]> {
+  if (typeof window === 'undefined' || !window.__TAURI_INTERNALS__) return [];
+  return await invoke<DiscoveredPeerDto[]>('discover_p2p_peers');
+}
+
+export async function resolveP2pPeer(
+  deviceId: string | null | undefined,
+  fallbackHost: string,
+  fallbackPort: number,
+  deviceName?: string
+): Promise<ResolvedPeerEndpointDto | null> {
+  if (typeof window === 'undefined' || !window.__TAURI_INTERNALS__) return null;
+  return await invoke<ResolvedPeerEndpointDto | null>('resolve_p2p_peer', {
+    deviceId: deviceId || null,
+    fallbackHost,
+    fallbackPort,
+    deviceName: deviceName || null,
+  });
 }
 
 export interface AdbReverseResult {
@@ -219,6 +294,7 @@ export async function broadcastRoutingSync(
   isCompanionEnabled: boolean,
   starredDeviceId?: string
 ): Promise<void> {
+  if (isEffectiveStatsOnlyState()) return;
   await broadcastP2pFrame({
     type: 'routing_sync',
     isDesktopEnabled,

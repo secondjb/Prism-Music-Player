@@ -6,6 +6,8 @@ import IconButton from '@mui/material/IconButton';
 import { Play, X, GripVertical, Music } from 'lucide-react';
 import { Track } from '../../types/player';
 import { useTrackArt } from '../../utils/useTrackArt';
+import { usePlayerStore } from '../../store/usePlayerStore';
+import { ArtistLinks } from '../common/ArtistLinks';
 
 export interface QueueItemRowProps {
   track: Track;
@@ -215,7 +217,11 @@ export const QueueItemRow: React.FC<QueueItemRowProps> = ({
             {track.title}
           </Typography>
           <Typography noWrap variant="caption" sx={{ fontSize: '11px', color: '#a1a1aa' }}>
-            {track.artist || 'Unknown Artist'}
+            <ArtistLinks
+              track={track}
+              onBeforeNavigate={() => usePlayerStore.setState({ isQueueOpen: false })}
+              linkClassName="hover:text-[var(--color-stop-1,#818cf8)]"
+            />
           </Typography>
         </Box>
 

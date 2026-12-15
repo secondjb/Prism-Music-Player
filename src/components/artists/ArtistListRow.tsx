@@ -5,7 +5,7 @@ import Typography from '@mui/material/Typography';
 import IconButton from '@mui/material/IconButton';
 import { User, Play } from 'lucide-react';
 import { Track } from '../../types/player';
-import { useTrackArt } from '../../utils/useTrackArt';
+import { useArtistImage } from '../../utils/artistImageFetcher';
 
 export interface ArtistListRowProps {
   artistName: string;
@@ -36,7 +36,11 @@ export const ArtistListRow: React.FC<ArtistListRowProps> = React.memo(({
   }, []);
 
   const firstTrack = artistTracks[0];
-  const art = useTrackArt(isVisible ? firstTrack : null, { thumbnail: true, maxSize: 128 });
+  const { imageUrl: art } = useArtistImage(
+    isVisible ? artistName : null,
+    isVisible ? firstTrack : null,
+    { maxSize: 128 }
+  );
 
   return (
     <Box

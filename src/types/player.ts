@@ -3,6 +3,7 @@ export interface Track {
   path: string;
   title: string;
   artist: string;
+  artists?: string[] | null;
   album: string;
   duration_secs: number;
   sample_rate: number;

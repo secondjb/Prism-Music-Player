@@ -14,6 +14,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { Track, RepeatMode } from '../../types/player';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { MarqueeText } from '../MarqueeText';
+import { ArtistLinks } from '../common/ArtistLinks';
 import { LyricsSeekbar } from './LyricsSeekbar';
 import { LyricLineRow } from './LyricLineRow';
 import { InterludeIndicator } from '../InterludeIndicator';
@@ -370,18 +371,15 @@ export const LyricsCenteredLayout: React.FC<LyricsCenteredLayoutProps> = ({
               }`}
             />
             <span
-              className={`font-medium text-zinc-300 truncate mt-0.5 transition-all cursor-pointer hover:underline hover:text-[var(--color-stop-1,#a5b4fc)] ${
+              className={`font-medium text-zinc-300 truncate mt-0.5 transition-all ${
                 artExpanded ? 'text-sm md:text-lg' : 'text-xs md:text-sm'
               }`}
-              onClick={(e) => {
-                if (currentTrack.artist && currentTrack.artist !== 'Unknown Artist') {
-                  e.stopPropagation();
-                  setShowLyricsFullscreen(false);
-                  usePlayerStore.getState().navigateToArtist(currentTrack.artist);
-                }
-              }}
             >
-              {currentTrack.artist}
+              <ArtistLinks
+                track={currentTrack}
+                onBeforeNavigate={() => setShowLyricsFullscreen(false)}
+                linkClassName="hover:text-[var(--color-stop-1,#a5b4fc)]"
+              />
             </span>
             {currentTrack.album && (
               <span

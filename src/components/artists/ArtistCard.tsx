@@ -3,7 +3,7 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { User, Play } from 'lucide-react';
 import { Track } from '../../types/player';
-import { useTrackArt } from '../../utils/useTrackArt';
+import { useArtistImage } from '../../utils/artistImageFetcher';
 import { observeVisibility } from '../../utils/sharedIntersectionObserver';
 
 export interface ArtistCardProps {
@@ -28,7 +28,11 @@ export const ArtistCard: React.FC<ArtistCardProps> = React.memo(({
   }, []);
 
   const firstTrack = artistTracks[0];
-  const art = useTrackArt(isVisible ? firstTrack : null, { thumbnail: true, maxSize: 256 });
+  const { imageUrl: art } = useArtistImage(
+    isVisible ? artistName : null,
+    isVisible ? firstTrack : null,
+    { maxSize: 256 }
+  );
 
   return (
     <Box

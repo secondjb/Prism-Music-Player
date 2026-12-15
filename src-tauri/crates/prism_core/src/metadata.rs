@@ -11,6 +11,8 @@ pub struct TrackMetadata {
     pub path: String,
     pub title: String,
     pub artist: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artists: Option<Vec<String>>,
     pub album: String,
     pub duration_secs: f64,
     pub sample_rate: u32,
@@ -560,10 +562,36 @@ pub fn parse_flac_file(path: &Path) -> Option<TrackMetadata> {
         .filter(|t| !t.is_empty())
         .unwrap_or_else(|| filename.clone());
 
-    let artist = comments
-        .and_then(|c| c.artist().map(|a| a.join(", ")))
-        .filter(|a| !a.is_empty())
-        .unwrap_or_else(|| "Unknown Artist".to_string());
+    let raw_vorbis_artists: Vec<String> = comments
+        .and_then(|c| c.artist().map(|a| collect_cleaned_artist_values(a.iter().map(|s| s.as_str()))))
+        .unwrap_or_default();
+
+    let mut raw_vorbis_artists_plural: Vec<String> = Vec::new();
+    if let Some(c) = comments {
+        for (k, values) in &c.comments {
+            if k.eq_ignore_ascii_case("ARTISTS") {
+                raw_vorbis_artists_plural.extend(
+                    collect_cleaned_artist_values(values.iter().map(|s| s.as_str())),
+                );
+            }
+        }
+    }
+
+    let artists: Option<Vec<String>> = if raw_vorbis_artists_plural.len() > 1 {
+        Some(raw_vorbis_artists_plural.clone())
+    } else if raw_vorbis_artists.len() > 1 {
+        Some(raw_vorbis_artists.clone())
+    } else {
+        None
+    };
+
+    let artist = if !raw_vorbis_artists.is_empty() {
+        raw_vorbis_artists.join(", ")
+    } else if !raw_vorbis_artists_plural.is_empty() {
+        raw_vorbis_artists_plural.join(", ")
+    } else {
+        "Unknown Artist".to_string()
+    };
 
     let album = comments
         .and_then(|c| c.album().map(|a| a.join(", ")))
@@ -776,6 +804,7 @@ pub fn parse_flac_file(path: &Path) -> Option<TrackMetadata> {
         path: path_str,
         title,
         artist,
+        artists,
         album,
         duration_secs,
         sample_rate,
@@ -830,6 +859,7 @@ pub fn parse_audio_file(path: &Path) -> Option<TrackMetadata> {
 
     let mut title = filename.clone();
     let mut artist = "Unknown Artist".to_string();
+    let mut artists: Option<Vec<String>> = None;
     let mut album = "Unknown Album".to_string();
     let mut genre = None;
     let mut year = None;
@@ -855,7 +885,15 @@ pub fn parse_audio_file(path: &Path) -> Option<TrackMetadata> {
             let cleaned = t.trim();
             if !cleaned.is_empty() { title = cleaned.to_string(); }
         }
-        if let Some(a) = tag.artist() {
+        let multi_track_artists = collect_cleaned_artist_values(
+            tag.get_strings(&lofty::tag::ItemKey::TrackArtist),
+        );
+        if !multi_track_artists.is_empty() {
+            artist = multi_track_artists.join(", ");
+            if multi_track_artists.len() > 1 && artists.is_none() {
+                artists = Some(multi_track_artists);
+            }
+        } else if let Some(a) = tag.artist() {
             let cleaned = a.trim();
             if !cleaned.is_empty() { artist = cleaned.to_string(); }
         }
@@ -910,10 +948,16 @@ pub fn parse_audio_file(path: &Path) -> Option<TrackMetadata> {
             }
         }
 
+        let mut plural_artists_tag: Vec<String> = Vec::new();
         for item in tag.items() {
             let k_str = format!("{:?}", item.key()).to_uppercase();
             if let lofty::tag::ItemValue::Text(val) = item.value() {
                 let cleaned = val.trim();
+                if matches!(item.key(), lofty::tag::ItemKey::Unknown(k) if k.eq_ignore_ascii_case("ARTISTS"))
+                    || (k_str.contains("ARTISTS") && !k_str.contains("ALBUM"))
+                {
+                    plural_artists_tag.extend(collect_cleaned_artist_values(std::iter::once(val.as_str())));
+                }
                 if key.is_none() && (k_str.contains("INITIALKEY") || k_str.contains("KEY") || k_str.contains("TKEY")) {
                     if !cleaned.is_empty() { key = Some(cleaned.to_string()); }
                 }
@@ -937,6 +981,13 @@ pub fn parse_audio_file(path: &Path) -> Option<TrackMetadata> {
                 }
             }
         }
+        let deduped_plural = collect_cleaned_artist_values(plural_artists_tag.iter().map(|s| s.as_str()));
+        if deduped_plural.len() > 1 {
+            if artist == "Unknown Artist" {
+                artist = deduped_plural.join(", ");
+            }
+            artists = Some(deduped_plural);
+        }
     }
 
     if unsynced_lyrics.is_none() {
@@ -950,6 +1001,7 @@ pub fn parse_audio_file(path: &Path) -> Option<TrackMetadata> {
         path: path_str,
         title,
         artist,
+        artists,
         album,
         duration_secs,
         sample_rate,
@@ -1220,6 +1272,10 @@ pub fn refresh_configured_directories(
                 }
                 if track.artist != parsed.artist {
                     track.artist = parsed.artist;
+                    changed = true;
+                }
+                if track.artists != parsed.artists {
+                    track.artists = parsed.artists;
                     changed = true;
                 }
                 if track.album != parsed.album {
@@ -1541,4 +1597,44 @@ pub fn embed_track_lyrics(path_str: &str, lyrics: &str) -> Result<(), String> {
     }
 
     Err("Failed to embed lyrics into track file".to_string())
+}
+
+pub fn collect_cleaned_artist_values<'a>(
+    raw_values: impl Iterator<Item = &'a str>,
+) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut result = Vec::new();
+    for raw in raw_values {
+        for part in raw.split('\0') {
+            let trimmed = part.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let key = trimmed.to_lowercase();
+            if seen.insert(key) {
+                result.push(trimmed.to_string());
+            }
+        }
+    }
+    result
+}
+
+#[cfg(test)]
+mod artist_tag_tests {
+    use super::collect_cleaned_artist_values;
+
+    #[test]
+    fn test_collect_cleaned_artist_values_preserves_commas_and_splits_nulls() {
+        let vals = collect_cleaned_artist_values(
+            ["Tyler, The Creator\0Kali Uchis", "  tyler, the creator  ", "Pharrell Williams"].into_iter(),
+        );
+        assert_eq!(
+            vals,
+            vec![
+                "Tyler, The Creator".to_string(),
+                "Kali Uchis".to_string(),
+                "Pharrell Williams".to_string(),
+            ]
+        );
+    }
 }

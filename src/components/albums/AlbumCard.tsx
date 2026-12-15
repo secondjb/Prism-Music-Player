@@ -4,8 +4,8 @@ import Typography from '@mui/material/Typography';
 import { Disc, Play } from 'lucide-react';
 import { Track } from '../../types/player';
 import { useTrackArt } from '../../utils/useTrackArt';
-import { usePlayerStore } from '../../store/usePlayerStore';
 import { observeVisibility } from '../../utils/sharedIntersectionObserver';
+import { ArtistLinks } from '../common/ArtistLinks';
 
 export interface AlbumCardProps {
   albumName: string;
@@ -32,7 +32,6 @@ export const AlbumCard: React.FC<AlbumCardProps> = React.memo(({
 
   const firstTrack = albumTracks[0];
   const art = useTrackArt(isVisible ? firstTrack : null, { thumbnail: true, maxSize: 256 });
-  const navigateToArtist = usePlayerStore((s) => s.navigateToArtist);
 
   return (
     <Box
@@ -161,24 +160,17 @@ export const AlbumCard: React.FC<AlbumCardProps> = React.memo(({
           variant="caption"
           noWrap
           title={artist}
-          onClick={(e) => {
-            if (artist !== 'Unknown Artist') {
-              e.stopPropagation();
-              navigateToArtist(artist);
-            }
-          }}
           sx={{
             color: '#a1a1aa',
             fontSize: '11px',
             mt: 0.25,
-            cursor: 'pointer',
-            '&:hover': {
-              color: 'var(--color-stop-1, #818cf8)',
-              textDecoration: 'underline',
-            },
           }}
         >
-          {artist}
+          <ArtistLinks
+            track={firstTrack}
+            artistText={artist}
+            linkClassName="hover:text-[var(--color-stop-1,#818cf8)]"
+          />
         </Typography>
 
         <Typography variant="caption" sx={{ color: '#71717a', fontSize: '11px', fontFamily: 'monospace', mt: 0.5 }}>

@@ -6,7 +6,7 @@ import IconButton from '@mui/material/IconButton';
 import { Disc, Play } from 'lucide-react';
 import { Track } from '../../types/player';
 import { useTrackArt } from '../../utils/useTrackArt';
-import { usePlayerStore } from '../../store/usePlayerStore';
+import { ArtistLinks } from '../common/ArtistLinks';
 
 export interface AlbumListRowProps {
   albumName: string;
@@ -40,7 +40,6 @@ export const AlbumListRow: React.FC<AlbumListRowProps> = React.memo(({
 
   const firstTrack = albumTracks[0];
   const art = useTrackArt(isVisible ? firstTrack : null, { thumbnail: true, maxSize: 128 });
-  const navigateToArtist = usePlayerStore((s) => s.navigateToArtist);
 
   return (
     <Box
@@ -125,24 +124,17 @@ export const AlbumListRow: React.FC<AlbumListRowProps> = React.memo(({
           <Typography
             noWrap
             variant="caption"
-            onClick={(e) => {
-              if (artist !== 'Unknown Artist') {
-                e.stopPropagation();
-                navigateToArtist(artist);
-              }
-            }}
             sx={{
               color: '#a1a1aa',
               fontSize: '11px',
-              cursor: 'pointer',
               display: 'block',
-              '&:hover': {
-                color: 'var(--color-stop-1, #818cf8)',
-                textDecoration: 'underline',
-              },
             }}
           >
-            {artist}
+            <ArtistLinks
+              track={firstTrack}
+              artistText={artist}
+              linkClassName="hover:text-[var(--color-stop-1,#818cf8)]"
+            />
           </Typography>
         </Box>
       </Stack>

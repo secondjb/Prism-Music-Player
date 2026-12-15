@@ -64,7 +64,8 @@ fn open_connection(app_data_path: &Path) -> Result<Connection, String> {
              bpm INTEGER,
              missing_since INTEGER,
              mtime_secs INTEGER,
-             file_size INTEGER
+             file_size INTEGER,
+             artists_json TEXT
          );
          CREATE INDEX IF NOT EXISTS idx_tracks_position ON tracks(position);
          CREATE INDEX IF NOT EXISTS idx_tracks_id ON tracks(id);
@@ -77,6 +78,21 @@ fn open_connection(app_data_path: &Path) -> Result<Connection, String> {
              album_key TEXT PRIMARY KEY,
              stops_json TEXT NOT NULL,
              updated_at INTEGER NOT NULL
+         );
+         CREATE TABLE IF NOT EXISTS artist_split_cache (
+             cache_key TEXT PRIMARY KEY,
+             payload_json TEXT NOT NULL,
+             updated_at INTEGER NOT NULL
+         );
+         CREATE TABLE IF NOT EXISTS artist_image_cache (
+             artist_key TEXT PRIMARY KEY,
+             artist_name TEXT NOT NULL,
+             file_path TEXT,
+             source TEXT,
+             status TEXT NOT NULL,
+             checked_at INTEGER NOT NULL,
+             retry_after INTEGER NOT NULL,
+             failure_count INTEGER NOT NULL DEFAULT 0
          );",
     )
     .map_err(|e| e.to_string())?;
@@ -84,6 +100,7 @@ fn open_connection(app_data_path: &Path) -> Result<Connection, String> {
     for alter_sql in [
         "ALTER TABLE tracks ADD COLUMN mtime_secs INTEGER",
         "ALTER TABLE tracks ADD COLUMN file_size INTEGER",
+        "ALTER TABLE tracks ADD COLUMN artists_json TEXT",
     ] {
         if let Err(e) = conn.execute(alter_sql, []) {
             let msg = e.to_string().to_lowercase();
@@ -150,12 +167,18 @@ fn row_to_track(row: &Row<'_>) -> rusqlite::Result<TrackMetadata> {
     let year: Option<i64> = row.get(16)?;
     let bpm: Option<i64> = row.get(19)?;
     let missing_since: Option<i64> = row.get(20)?;
+    let artists_json: Option<String> = row.get(21)?;
+    let artists: Option<Vec<String>> = artists_json
+        .as_deref()
+        .and_then(|s| serde_json::from_str::<Vec<String>>(s).ok())
+        .filter(|v| !v.is_empty());
 
     Ok(TrackMetadata {
         id: row.get(0)?,
         path: row.get(1)?,
         title: row.get(2)?,
         artist: row.get(3)?,
+        artists,
         album: row.get(4)?,
         duration_secs: row.get(5)?,
         sample_rate: row.get::<_, i64>(6)? as u32,
@@ -221,8 +244,8 @@ fn insert_tracks_tx(
                     duration_secs, sample_rate, bit_depth, channels, bit_rate_kbps,
                     replay_gain_db, replay_gain_peak, replay_gain_album_db, replay_gain_album_peak,
                     unsynced_lyrics, genre, year, date, key_sig, bpm, missing_since,
-                    mtime_secs, file_size
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)",
+                    mtime_secs, file_size, artists_json
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)",
             )
             .map_err(|e| e.to_string())?;
 
@@ -231,6 +254,11 @@ fn insert_tracks_tx(
                 .and_then(|m| m.get(&t.path).copied())
                 .or_else(|| existing_fps.get(&t.path).copied())
                 .unwrap_or((None, None));
+            let artists_json = t
+                .artists
+                .as_ref()
+                .filter(|v| !v.is_empty())
+                .and_then(|v| serde_json::to_string(v).ok());
 
             stmt.execute(params![
                 idx as i64,
@@ -257,6 +285,7 @@ fn insert_tracks_tx(
                 t.missing_since.map(|v| v as i64),
                 mtime_secs,
                 file_size,
+                artists_json,
             ])
             .map_err(|e| e.to_string())?;
         }
@@ -321,7 +350,7 @@ pub fn load_all_tracks(app_data_path: &Path) -> Result<Vec<TrackMetadata>, Strin
                 "SELECT id, path, title, artist, album,
                         duration_secs, sample_rate, bit_depth, channels, bit_rate_kbps,
                         replay_gain_db, replay_gain_peak, replay_gain_album_db, replay_gain_album_peak,
-                        unsynced_lyrics, genre, year, date, key_sig, bpm, missing_since
+                        unsynced_lyrics, genre, year, date, key_sig, bpm, missing_since, artists_json
                  FROM tracks
                  ORDER BY position ASC",
             )
@@ -370,7 +399,7 @@ pub fn load_tracks_chunk(
                 "SELECT id, path, title, artist, album,
                         duration_secs, sample_rate, bit_depth, channels, bit_rate_kbps,
                         replay_gain_db, replay_gain_peak, replay_gain_album_db, replay_gain_album_peak,
-                        unsynced_lyrics, genre, year, date, key_sig, bpm, missing_since
+                        unsynced_lyrics, genre, year, date, key_sig, bpm, missing_since, artists_json
                  FROM tracks
                  WHERE position >= ?1
                  ORDER BY position ASC
@@ -542,6 +571,110 @@ pub fn save_album_palette(app_data_path: &Path, album_key: &str, stops_json: &st
             params![album_key, stops_json, now],
         )
         .map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
+
+pub fn get_artist_split_cache(app_data_path: &Path) -> Result<Option<String>, String> {
+    with_connection(app_data_path, |conn| {
+        match conn.query_row(
+            "SELECT payload_json FROM artist_split_cache WHERE cache_key = 'global'",
+            [],
+            |r| r.get::<_, String>(0),
+        ) {
+            Ok(json) => Ok(Some(json)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(e.to_string()),
+        }
+    })
+}
+
+pub fn save_artist_split_cache(app_data_path: &Path, payload_json: &str) -> Result<(), String> {
+    with_connection(app_data_path, |conn| {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        conn.execute(
+            "INSERT OR REPLACE INTO artist_split_cache (cache_key, payload_json, updated_at) VALUES ('global', ?1, ?2)",
+            params![payload_json, now],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
+
+#[derive(Debug, Clone)]
+pub struct ArtistImageCacheRecord {
+    pub artist_key: String,
+    pub artist_name: String,
+    pub file_path: Option<String>,
+    pub source: Option<String>,
+    pub status: String,
+    pub checked_at: i64,
+    pub retry_after: i64,
+    pub failure_count: u32,
+}
+
+pub fn get_artist_image_record(
+    app_data_path: &Path,
+    artist_key: &str,
+) -> Result<Option<ArtistImageCacheRecord>, String> {
+    with_connection(app_data_path, |conn| {
+        match conn.query_row(
+            "SELECT artist_key, artist_name, file_path, source, status, checked_at, retry_after, failure_count
+             FROM artist_image_cache WHERE artist_key = ?1",
+            params![artist_key],
+            |r| {
+                let fail_i64: i64 = r.get(7)?;
+                Ok(ArtistImageCacheRecord {
+                    artist_key: r.get(0)?,
+                    artist_name: r.get(1)?,
+                    file_path: r.get(2)?,
+                    source: r.get(3)?,
+                    status: r.get(4)?,
+                    checked_at: r.get(5)?,
+                    retry_after: r.get(6)?,
+                    failure_count: fail_i64.max(0) as u32,
+                })
+            },
+        ) {
+            Ok(rec) => Ok(Some(rec)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(e.to_string()),
+        }
+    })
+}
+
+pub fn upsert_artist_image_record(
+    app_data_path: &Path,
+    rec: &ArtistImageCacheRecord,
+) -> Result<(), String> {
+    with_connection(app_data_path, |conn| {
+        conn.execute(
+            "INSERT OR REPLACE INTO artist_image_cache
+             (artist_key, artist_name, file_path, source, status, checked_at, retry_after, failure_count)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                rec.artist_key,
+                rec.artist_name,
+                rec.file_path,
+                rec.source,
+                rec.status,
+                rec.checked_at,
+                rec.retry_after,
+                rec.failure_count as i64,
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
+
+pub fn clear_artist_image_records(app_data_path: &Path) -> Result<(), String> {
+    with_connection(app_data_path, |conn| {
+        conn.execute("DELETE FROM artist_image_cache", [])
+            .map_err(|e| e.to_string())?;
         Ok(())
     })
 }
@@ -897,6 +1030,7 @@ mod tests {
             path: path.into(),
             title: format!("Title {}", id),
             artist: "Artist".into(),
+            artists: None,
             album: "Album".into(),
             duration_secs: 180.5,
             sample_rate: 48000,
@@ -996,6 +1130,23 @@ mod tests {
 
         let hits = search_tracks_by_lyrics(&dir, "hello").unwrap();
         assert_eq!(hits, vec!["1".to_string()]);
+
+        assert!(get_artist_split_cache(&dir).unwrap().is_none());
+        save_artist_split_cache(&dir, "{\"knownCommaArtists\":[\"Tyler, The Creator\"]}").unwrap();
+        assert_eq!(
+            get_artist_split_cache(&dir).unwrap().as_deref(),
+            Some("{\"knownCommaArtists\":[\"Tyler, The Creator\"]}")
+        );
+
+        let mut multi_track = sample_track("2", "C:/Music/2.flac");
+        multi_track.artist = "Tyler, The Creator, Kali Uchis".into();
+        multi_track.artists = Some(vec!["Tyler, The Creator".into(), "Kali Uchis".into()]);
+        save_all_tracks(&dir, &[multi_track]).unwrap();
+        let reloaded = load_all_tracks(&dir).unwrap();
+        assert_eq!(
+            reloaded[0].artists,
+            Some(vec!["Tyler, The Creator".to_string(), "Kali Uchis".to_string()])
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -11,10 +11,13 @@ import {
   Volume2,
   ChevronDown,
   Search,
+  User,
 } from 'lucide-react';
 import Checkbox from '@mui/material/Checkbox';
 import LinearProgress from '@mui/material/LinearProgress';
+import { invoke } from '@tauri-apps/api/core';
 import { usePlayerStore } from '../../store/usePlayerStore';
+import { clearArtistImageFrontendCache } from '../../utils/artistImageFetcher';
 import { open } from '@tauri-apps/plugin-dialog';
 
 interface LibrarySettingsSectionProps {
@@ -48,6 +51,11 @@ export const LibrarySettingsSection: React.FC<LibrarySettingsSectionProps> = ({
   const replayGainScanProgress = usePlayerStore((s) => s.replayGainScanProgress);
   const startReplayGainScan = usePlayerStore((s) => s.startReplayGainScan);
   const cancelReplayGainScan = usePlayerStore((s) => s.cancelReplayGainScan);
+  const autoFetchArtistImages = usePlayerStore((s) => s.autoFetchArtistImages);
+  const toggleAutoFetchArtistImages = usePlayerStore((s) => s.toggleAutoFetchArtistImages);
+  const autoVerifyCommaArtists = usePlayerStore((s) => s.autoVerifyCommaArtists);
+  const toggleAutoVerifyCommaArtists = usePlayerStore((s) => s.toggleAutoVerifyCommaArtists);
+  const [artistCacheClearedMsg, setArtistCacheClearedMsg] = React.useState<string | null>(null);
 
   const [scanUntaggedOnly, setScanUntaggedOnly] = React.useState(true);
   const [includeZeroDb, setIncludeZeroDb] = React.useState(true);
@@ -659,6 +667,67 @@ export const LibrarySettingsSection: React.FC<LibrarySettingsSectionProps> = ({
                 ))}
               </div>
             )}
+          </div>
+
+          {/* Artist Metadata & Portraits */}
+          <div className="flex flex-col gap-2.5 p-3.5 rounded-2xl bg-white/5 border border-white/10">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2">
+                <User className="w-4 h-4" style={{ color: 'var(--color-stop-1, #6366f1)' }} />
+                <span className="text-xs font-bold text-white uppercase tracking-wider">
+                  Artist Portraits & Multi-Artist Parsing
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  clearArtistImageFrontendCache();
+                  if (typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__) {
+                    try {
+                      await invoke('clear_artist_image_cache');
+                    } catch {}
+                  }
+                  setArtistCacheClearedMsg('Artist image cache cleared.');
+                  setTimeout(() => setArtistCacheClearedMsg(null), 3000);
+                }}
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-zinc-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Clear Artist Image Cache</span>
+              </button>
+            </div>
+
+            {artistCacheClearedMsg && (
+              <span className="text-[11px] text-emerald-400 font-medium">{artistCacheClearedMsg}</span>
+            )}
+
+            <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer select-none">
+              <Checkbox
+                checked={autoFetchArtistImages}
+                onChange={toggleAutoFetchArtistImages}
+                size="small"
+                sx={{
+                  color: 'var(--color-stop-1, #6366f1)',
+                  '&.Mui-checked': { color: 'var(--color-stop-1, #6366f1)' },
+                  p: 0.25,
+                }}
+              />
+              <span>Fetch artist portraits from public APIs (Deezer / Wikipedia) and cache locally</span>
+            </label>
+
+            <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer select-none">
+              <Checkbox
+                checked={autoVerifyCommaArtists}
+                onChange={toggleAutoVerifyCommaArtists}
+                size="small"
+                sx={{
+                  color: 'var(--color-stop-1, #6366f1)',
+                  '&.Mui-checked': { color: 'var(--color-stop-1, #6366f1)' },
+                  p: 0.25,
+                }}
+              />
+              <span>Verify ambiguous comma-containing artist names online (iTunes / MusicBrainz)</span>
+            </label>
           </div>
         </div>
       )}

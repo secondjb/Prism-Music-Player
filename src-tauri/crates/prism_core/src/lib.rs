@@ -1,3 +1,4 @@
+pub mod artist_images;
 pub mod audio;
 pub mod audio_analysis;
 pub mod events;

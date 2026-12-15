@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, useDeferredValue, lazy, Suspense } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { usePlayerStore, getEffectiveReplayGain } from './store/usePlayerStore';
 import { Track, LibraryChunkResponse } from './types/player';
+import { filterAndSortTracksByRelevance } from './utils/searchRelevance';
+import { isAmbiguousCommaArtist, normalizeArtistKey, verifyCommaArtistOnline } from './utils/artistParser';
 import { useTrackArt, invalidateTrackArtCache } from './utils/useTrackArt';
 import { useAudioPlayback } from './hooks/useAudioPlayback';
 import { useMainWindowPopoutBridge } from './hooks/usePopoutSync';
@@ -126,6 +129,7 @@ export const App: React.FC = () => {
             await invoke('clear_art_cache');
           } catch {}
           invalidateTrackArtCache();
+          await store.hydrateArtistSplitCache();
 
           let savedTracks: Track[] = [];
 
@@ -223,6 +227,16 @@ export const App: React.FC = () => {
               }
             })
             .catch(() => {});
+        } else {
+          try {
+            const rawMock = localStorage.getItem('prism_dev_mock_tracks');
+            if (rawMock) {
+              const parsed = JSON.parse(rawMock);
+              if (Array.isArray(parsed) && parsed.length > 0) {
+                setTracks(parsed);
+              }
+            }
+          } catch {}
         }
       } catch (e) {
         console.warn('Auto init load notice:', e);
@@ -261,6 +275,56 @@ export const App: React.FC = () => {
     };
   }, [deferredSearchQuery]);
 
+  const artistSplitOptions = usePlayerStore(
+    useShallow((s) => ({
+      trackArtistOverrides: s.trackArtistOverrides,
+      artistStringOverrides: s.artistStringOverrides,
+      knownCommaArtists: s.knownCommaArtists,
+      verifiedCommaArtistsCache: s.verifiedCommaArtistsCache,
+    }))
+  );
+  const autoVerifyCommaArtists = usePlayerStore((s) => s.autoVerifyCommaArtists);
+  const recordVerifiedCommaArtist = usePlayerStore((s) => s.recordVerifiedCommaArtist);
+
+  // Background rate-limited verification for ambiguous comma-containing artist tags
+  useEffect(() => {
+    if (!autoVerifyCommaArtists || tracks.length === 0) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+    const candidates: string[] = [];
+    const seen = new Set<string>();
+    for (let i = 0; i < tracks.length && candidates.length < 15; i++) {
+      const t = tracks[i];
+      if (Array.isArray(t.artists) && t.artists.length > 0) continue;
+      if (t.id && artistSplitOptions.trackArtistOverrides?.[t.id]) continue;
+      if (!t.artist || !isAmbiguousCommaArtist(t.artist, artistSplitOptions)) continue;
+      const key = normalizeArtistKey(t.artist);
+      if (!seen.has(key)) {
+        seen.add(key);
+        candidates.push(t.artist.trim());
+      }
+    }
+
+    if (candidates.length === 0) return;
+    let cancelled = false;
+    (async () => {
+      for (const candidate of candidates) {
+        if (cancelled) break;
+        const result = await verifyCommaArtistOnline(
+          candidate,
+          usePlayerStore.getState().verifiedCommaArtistsCache
+        );
+        if (!cancelled && result) {
+          recordVerifiedCommaArtist(candidate, result);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [tracks, autoVerifyCommaArtists, artistSplitOptions, recordVerifiedCommaArtist]);
+
   const filteredTracks = useMemo(() => {
     if (!deferredSearchQuery || !deferredSearchQuery.trim()) {
       if (activeTab === 'liked') return tracks.filter((t) => likedTrackIdSet.has(t.id));
@@ -296,9 +360,7 @@ export const App: React.FC = () => {
       textFilter = '';
     }
 
-    const metadataMatches: typeof tracks = [];
-    const lyricsOnlyMatches: typeof tracks = [];
-
+    const baseTracks: typeof tracks = [];
     for (const t of tracks) {
       if (activeTab === 'liked' && !likedTrackIdSet.has(t.id)) continue;
 
@@ -310,29 +372,20 @@ export const App: React.FC = () => {
         if (!hasValid) continue;
       }
 
-      if (!textFilter) {
-        metadataMatches.push(t);
-        continue;
-      }
-
-      const titleMatch = t.title?.toLowerCase().includes(textFilter);
-      const artistMatch = t.artist?.toLowerCase().includes(textFilter);
-      const albumMatch = t.album?.toLowerCase().includes(textFilter);
-
-      if (titleMatch || artistMatch || albumMatch) {
-        metadataMatches.push(t);
-      } else if (lyricsSearchMatchIds.has(t.id)) {
-        lyricsOnlyMatches.push(t);
-      } else if (!window.__TAURI_INTERNALS__ && t.unsynced_lyrics) {
-        const cleanLyrics = t.unsynced_lyrics.replace(/\[\d+:\d+(\.\d+)?\]/g, ' ');
-        if (cleanLyrics.toLowerCase().includes(textFilter)) {
-          lyricsOnlyMatches.push(t);
-        }
-      }
+      baseTracks.push(t);
     }
 
-    return [...metadataMatches, ...lyricsOnlyMatches];
-  }, [tracks, deferredSearchQuery, activeTab, likedTrackIdSet, lyricsSearchMatchIds]);
+    if (!textFilter) {
+      return baseTracks;
+    }
+
+    const isTauri = typeof window !== 'undefined' && Boolean((window as any).__TAURI_INTERNALS__);
+    return filterAndSortTracksByRelevance(baseTracks, textFilter, {
+      lyricsMatchIds: lyricsSearchMatchIds,
+      allowInlineLyricsFallback: !isTauri,
+      artistOptions: artistSplitOptions,
+    });
+  }, [tracks, deferredSearchQuery, activeTab, likedTrackIdSet, lyricsSearchMatchIds, artistSplitOptions]);
 
   const listeningMsRef = useRef(0);
   const playStartTimestampRef = useRef<number | null>(null);

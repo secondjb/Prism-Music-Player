@@ -4,7 +4,7 @@
 import { invoke } from '@tauri-apps/api/core';
 
 const MAX_PALETTE_CACHE = 32;
-const PALETTE_CACHE_VERSION = 'oklch-v2';
+const PALETTE_CACHE_VERSION = 'oklch-v3';
 const paletteMemCache = new Map<string, string[]>();
 
 function toVersionedCacheKey(albumKey: string): string {

@@ -242,6 +242,7 @@ export function useTrackArt(
   const isThumbnail = options?.thumbnail ?? false;
   const maxSize = options?.maxSize ?? (isThumbnail ? 128 : undefined);
   const thumbKey = track ? `${track.path}_thumb_${maxSize}` : '';
+  const requestKey = track ? (isThumbnail ? thumbKey : track.path) : '';
 
   const getInitial = (): string | null => {
     if (!track) return null;
@@ -254,7 +255,13 @@ export function useTrackArt(
     return null;
   };
 
-  const [art, setArt] = useState<string | null>(getInitial);
+  const cachedArt = getInitial();
+  const [artEntry, setArtEntry] = useState<{ key: string; url: string } | null>(() =>
+    cachedArt && requestKey ? { key: requestKey, url: cachedArt } : null
+  );
+
+  // Never expose stale artwork from a previous track while the new track's art loads.
+  const art = cachedArt ?? (artEntry && artEntry.key === requestKey ? artEntry.url : null);
 
   useEffect(() => {
     if (!art || !art.startsWith('blob:')) return;
@@ -266,39 +273,37 @@ export function useTrackArt(
 
   useEffect(() => {
     if (!track) {
-      setArt(null);
+      setArtEntry(null);
       return;
     }
 
     if (isThumbnail && thumbnailCache.has(thumbKey)) {
-      setArt(thumbnailCache.get(thumbKey)!);
+      setArtEntry({ key: requestKey, url: thumbnailCache.get(thumbKey)! });
       return;
     }
 
     if (!isThumbnail) {
       const cached = getFullArt(track.path);
       if (cached) {
-        setArt(cached);
+        setArtEntry({ key: requestKey, url: cached });
         return;
       }
       if (track.embedded_art_base64) {
         const stored = setFullArt(track.path, track.embedded_art_base64);
-        setArt(stored);
+        setArtEntry({ key: requestKey, url: stored });
         return;
       }
     }
 
-    // Reset to null while loading new track's uncached art
-    setArt(null);
+    // Reset while loading new track's uncached art
+    setArtEntry(null);
 
     let isMounted = true;
-
-    const requestKey = isThumbnail ? thumbKey : track.path;
 
     if (isThumbnail && track.embedded_art_base64) {
       createThumbnail(track.embedded_art_base64, maxSize).then((thumb) => {
         setThumbnail(thumbKey, thumb);
-        if (isMounted) setArt(thumb);
+        if (isMounted) setArtEntry({ key: requestKey, url: thumb });
       });
       return () => {
         isMounted = false;
@@ -320,27 +325,27 @@ export function useTrackArt(
           pendingRequests.delete(requestKey);
           if (!isMounted) return;
           if (!fetchedArt) {
-            setArt(null);
+            setArtEntry(null);
             return;
           }
           if (isThumbnail) {
             setThumbnail(thumbKey, fetchedArt);
-            setArt(fetchedArt);
+            setArtEntry({ key: requestKey, url: fetchedArt });
           } else {
             const stored = setFullArt(track.path, fetchedArt);
-            setArt(stored);
+            setArtEntry({ key: requestKey, url: stored });
           }
         })
         .catch(() => {
           pendingRequests.delete(requestKey);
-          if (isMounted) setArt(null);
+          if (isMounted) setArtEntry(null);
         });
     }
 
     return () => {
       isMounted = false;
     };
-  }, [track?.id, track?.path, track?.embedded_art_base64, isThumbnail, maxSize, thumbKey]);
+  }, [track?.id, track?.path, track?.embedded_art_base64, isThumbnail, maxSize, thumbKey, requestKey]);
 
   return art;
 }

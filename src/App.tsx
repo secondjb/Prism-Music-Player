@@ -101,10 +101,12 @@ export const App: React.FC = () => {
 
   // Dynamically extract and update theme gradient colors from album art globally across all views
   useEffect(() => {
-    if (ambientArt) {
-      const albumKey = currentTrack
-        ? `${currentTrack.artist || ''}::${currentTrack.album || currentTrack.id}`
-        : null;
+    if (ambientArt && currentTrack) {
+      // Key by normalized album name so compilation/cast albums (e.g. Hamilton) share one palette
+      const normalizedAlbum = currentTrack.album?.trim().toLowerCase();
+      const albumKey = normalizedAlbum
+        ? `album::${normalizedAlbum}`
+        : `track::${currentTrack.id}`;
       updateLogoGradientFromImage(ambientArt, albumKey);
     } else if (!currentTrack) {
       updateLogoGradientFromImage(null);

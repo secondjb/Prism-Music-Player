@@ -74,7 +74,17 @@ export function trackToSyncDto(track: Track | null): AndroidTrackDto | null {
 }
 
 let lastBroadcastTime = 0;
-let pendingBroadcastTimeout: any = null;
+let pendingBroadcastTimeout: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Cancels any queued debounced state_sync broadcast (e.g. when entering Stats-Only Sync).
+ */
+export function cancelPendingStateSync(): void {
+  if (pendingBroadcastTimeout) {
+    clearTimeout(pendingBroadcastTimeout);
+    pendingBroadcastTimeout = null;
+  }
+}
 
 /**
  * Broadcasts arbitrary P2P frame to all connected companion devices.
@@ -101,10 +111,7 @@ export async function broadcastStateSync(forceImmediate = false): Promise<void> 
   if (typeof window === 'undefined' || !window.__TAURI_INTERNALS__) return;
   const state = usePlayerStore.getState();
   if (state.p2pConnectedClients <= 0 || isEffectiveStatsOnlyState(state)) {
-    if (pendingBroadcastTimeout) {
-      clearTimeout(pendingBroadcastTimeout);
-      pendingBroadcastTimeout = null;
-    }
+    cancelPendingStateSync();
     return;
   }
 
@@ -159,6 +166,42 @@ export async function broadcastStateSync(forceImmediate = false): Promise<void> 
   };
 
   await broadcastP2pFrame(frame);
+}
+
+export async function broadcastQueueSync(): Promise<void> {
+  if (typeof window === 'undefined' || !window.__TAURI_INTERNALS__) return;
+  const state = usePlayerStore.getState();
+  if (state.p2pConnectedClients <= 0 || isEffectiveStatsOnlyState(state)) return;
+
+  const queueDtos: AndroidTrackDto[] = state.queue
+    .slice(0, 100)
+    .map(trackToSyncDto)
+    .filter((t): t is AndroidTrackDto => t !== null);
+
+  await broadcastP2pFrame({
+    type: 'queue_sync',
+    queue: queueDtos,
+    currentIndex: Math.max(0, state.currentIndex),
+  });
+}
+
+/**
+ * Immediately re-synchronizes state, queue, routing, and playlists when exiting
+ * Stats-Only Sync or completing a peer handshake so playback sync resumes without restart.
+ */
+export async function broadcastFullPlaybackSync(): Promise<void> {
+  if (typeof window === 'undefined' || !window.__TAURI_INTERNALS__) return;
+  const state = usePlayerStore.getState();
+  if (state.p2pConnectedClients <= 0 || isEffectiveStatsOnlyState(state)) return;
+
+  await broadcastStateSync(true);
+  await broadcastQueueSync();
+  await broadcastRoutingSync(
+    state.isDesktopAudioEnabled,
+    state.isCompanionAudioEnabled,
+    state.starredDeviceId
+  );
+  await broadcastPlaylistsSync();
 }
 
 export async function broadcastPlaylistsSync(): Promise<void> {

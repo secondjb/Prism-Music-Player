@@ -444,8 +444,16 @@ class RemoteP2pClientManager {
               ws.close();
             }
           } else if (data.type === 'sync_mode_update') {
+            const wasEffective = this.status.effectiveStatsOnly;
             this.peerStatsOnly = Boolean(data.statsOnly);
-            this.updateStatus(this.recomputeModeFields());
+            const nextMode = this.recomputeModeFields();
+            this.updateStatus(nextMode);
+            if (wasEffective && !nextMode.effectiveStatsOnly) {
+              await this.sendEncryptedOrPlain({
+                type: 'sync_mode_query',
+                senderDeviceId: this.localDeviceId,
+              });
+            }
           } else if (data.type === 'sync_mode_query') {
             await this.sendEncryptedOrPlain({
               type: 'sync_mode_update',

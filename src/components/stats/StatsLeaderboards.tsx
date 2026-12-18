@@ -14,6 +14,7 @@ import { useArtistImage } from '../../utils/artistImageFetcher';
 import { getTrackArtists, normalizeArtistKey } from '../../utils/artistParser';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { observeVisibility } from '../../utils/sharedIntersectionObserver';
+import { TrackContextMenu, TrackContextMenuState } from '../common/TrackContextMenu';
 
 export interface StatsLeaderboardsProps {
   topSongs: TopItem[];
@@ -34,6 +35,7 @@ interface LeaderboardItemRowProps {
   matchedTrack?: Track;
   leaderboardMetric: 'time' | 'plays';
   onItemClick: (item: TopItem) => void;
+  onItemContextMenu?: (e: React.MouseEvent, track: Track) => void;
 }
 
 const LeaderboardItemRow: React.FC<LeaderboardItemRowProps> = React.memo(({
@@ -43,6 +45,7 @@ const LeaderboardItemRow: React.FC<LeaderboardItemRowProps> = React.memo(({
   matchedTrack,
   leaderboardMetric,
   onItemClick,
+  onItemContextMenu,
 }) => {
   const [isVisible, setIsVisible] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -56,6 +59,17 @@ const LeaderboardItemRow: React.FC<LeaderboardItemRowProps> = React.memo(({
   const handleClick = useCallback(() => {
     onItemClick(item);
   }, [onItemClick, item]);
+
+  const handleContextMenu = useCallback(
+    (e: React.MouseEvent) => {
+      if (type === 'track' && matchedTrack && onItemContextMenu) {
+        e.preventDefault();
+        e.stopPropagation();
+        onItemContextMenu(e, matchedTrack);
+      }
+    },
+    [type, matchedTrack, onItemContextMenu]
+  );
 
   const trackArt = useTrackArt(
     isVisible && type !== 'artist' ? (matchedTrack ?? null) : null,
@@ -111,7 +125,7 @@ const LeaderboardItemRow: React.FC<LeaderboardItemRowProps> = React.memo(({
   }, [type, item.artist]);
 
   const tooltipText = type === 'track'
-    ? `${item.name} — ${item.artist || 'Unknown Artist'}${matchedTrack ? ' • Click to play' : ''}`
+    ? `${item.name} — ${item.artist || 'Unknown Artist'}${matchedTrack ? ' • Click to play • Right-click for options' : ''}`
     : type === 'artist'
     ? `${item.name} • Click to view artist`
     : `${item.name} — ${item.artist || 'Unknown Artist'} • Click to view album`;
@@ -121,6 +135,7 @@ const LeaderboardItemRow: React.FC<LeaderboardItemRowProps> = React.memo(({
       <Box
         ref={rowRef}
         onClick={handleClick}
+        onContextMenu={handleContextMenu}
         sx={{
           display: 'flex',
           alignItems: 'center',
@@ -359,6 +374,7 @@ export const StatsLeaderboards: React.FC<StatsLeaderboardsProps> = ({
   const [activeCategory, setActiveCategory] = useState<LeaderboardCategory>('all');
   // Single shared visible count across all 3 categories so they stay perfectly in sync
   const [visibleCount, setVisibleCount] = useState<number>(5);
+  const [contextMenu, setContextMenu] = useState<TrackContextMenuState | null>(null);
 
   const leaderboardsRootRef = useRef<HTMLDivElement>(null);
 
@@ -420,6 +436,14 @@ export const StatsLeaderboards: React.FC<StatsLeaderboardsProps> = ({
     },
     [lookupMaps.bySong, setQueue, playIndex]
   );
+
+  const handleTrackContextMenu = useCallback((e: React.MouseEvent, track: Track) => {
+    setContextMenu({ x: e.clientX, y: e.clientY, track });
+  }, []);
+
+  const handleCloseContextMenu = useCallback(() => {
+    setContextMenu(null);
+  }, []);
 
   const handleArtistClick = useCallback(
     (item: TopItem) => {
@@ -525,6 +549,7 @@ export const StatsLeaderboards: React.FC<StatsLeaderboardsProps> = ({
                   matchedTrack={matched}
                   leaderboardMetric={leaderboardMetric}
                   onItemClick={onItemClick}
+                  onItemContextMenu={catKey === 'tracks' ? handleTrackContextMenu : undefined}
                 />
               );
             })
@@ -658,13 +683,24 @@ export const StatsLeaderboards: React.FC<StatsLeaderboardsProps> = ({
             boxSizing: 'border-box',
           }}
         >
-          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-            <Typography variant="body2" sx={{ fontWeight: 600, color: '#ffffff', fontSize: '12px' }}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline' }}>
+            <Typography
+              variant="body2"
+              sx={{ fontWeight: 600, color: '#ffffff', fontSize: '12px', lineHeight: 1.4 }}
+            >
               {`Showing Top ${Math.min(visibleCount, maxAvailable)} across ${
                 activeCategory === 'all' ? 'all categories' : activeCategory
               }`}
             </Typography>
-            <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '11px', fontFamily: 'monospace' }}>
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.secondary',
+                fontSize: '11px',
+                fontFamily: 'monospace',
+                lineHeight: 1.4,
+              }}
+            >
               {`(${maxAvailable} total logged)`}
             </Typography>
           </Stack>
@@ -722,6 +758,8 @@ export const StatsLeaderboards: React.FC<StatsLeaderboardsProps> = ({
           </Stack>
         </Box>
       )}
+
+      <TrackContextMenu menu={contextMenu} onClose={handleCloseContextMenu} />
     </Box>
   );
 };

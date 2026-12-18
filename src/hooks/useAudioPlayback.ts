@@ -4,9 +4,11 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import {
   broadcastStateSync,
+  broadcastFullPlaybackSync,
   broadcastPlaylistsSync,
   broadcastLibraryManifest,
   broadcastTrackNotFound,
+  cancelPendingStateSync,
   sendP2pFile,
   isEffectiveStatsOnlyState,
   setP2pStatsOnlySync,
@@ -61,6 +63,13 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
         state.syncNextTrackToBackend();
       }
 
+      const wasEffectiveStatsOnly = isEffectiveStatsOnlyState(prevState);
+      const nowEffectiveStatsOnly = isEffectiveStatsOnlyState(state);
+
+      if (!wasEffectiveStatsOnly && nowEffectiveStatsOnly) {
+        cancelPendingStateSync();
+      }
+
       const hasImmediateStateChange =
         state.currentTrack !== prevState.currentTrack ||
         state.isPlaying !== prevState.isPlaying ||
@@ -71,14 +80,23 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
         state.currentIndex !== prevState.currentIndex ||
         state.p2pActiveDeviceId !== prevState.p2pActiveDeviceId;
 
-      if (hasImmediateStateChange) {
-        broadcastStateSync(true);
-      } else if (state.volume !== prevState.volume) {
-        broadcastStateSync(false);
+      if (!nowEffectiveStatsOnly) {
+        if (hasImmediateStateChange) {
+          broadcastStateSync(true);
+        } else if (state.volume !== prevState.volume) {
+          broadcastStateSync(false);
+        }
       }
 
       if (state.statsOnlySync !== prevState.statsOnlySync) {
-        setP2pStatsOnlySync(state.statsOnlySync).catch(() => {});
+        const exitedLocalStatsOnly = prevState.statsOnlySync && !state.statsOnlySync;
+        setP2pStatsOnlySync(state.statsOnlySync)
+          .then((stillEffective) => {
+            if (exitedLocalStatsOnly && !stillEffective && !isEffectiveStatsOnlyState()) {
+              broadcastFullPlaybackSync().catch(() => {});
+            }
+          })
+          .catch(() => {});
         remoteP2pClient.setLocalStatsOnly(state.statsOnlySync).catch(() => {});
       }
 
@@ -909,8 +927,7 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
       registerListen('p2p-request-state-sync', () => {
         lastCompanionConnectTime = performance.now();
         if (isEffectiveStatsOnlyState()) return;
-        broadcastStateSync(true);
-        broadcastPlaylistsSync();
+        broadcastFullPlaybackSync().catch(() => {});
       });
 
       // P2P Sync Mode reconciliation updates from peer
@@ -920,8 +937,10 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
         const wasEffective = isEffectiveStatsOnlyState(store);
         store.setPeerStatsOnlySync(peerFlag);
         const nowEffective = isEffectiveStatsOnlyState(usePlayerStore.getState());
-        if (wasEffective && !nowEffective) {
-          broadcastStateSync(true);
+        if (!wasEffective && nowEffective) {
+          cancelPendingStateSync();
+        } else if (wasEffective && !nowEffective) {
+          broadcastFullPlaybackSync().catch(() => {});
         }
       });
 

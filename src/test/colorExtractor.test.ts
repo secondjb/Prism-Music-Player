@@ -119,6 +119,37 @@ describe('colorExtractor OKLCH perceptual pipeline', () => {
     expect(stops).toEqual(DEFAULT_COLOR_STOPS);
   });
 
+  it('extracts gold stops for dark-star gold covers like Hamilton', () => {
+    const pixels = makePixelBuffer([
+      { rgb: [184, 130, 42], count: 480 }, // antique gold background
+      { rgb: [148, 96, 28], count: 220 },  // deeper bronze
+      { rgb: [12, 10, 8], count: 300 },    // black star silhouette
+    ]);
+
+    const stops = extractPaletteFromPixels(pixels);
+    const [r, g, b] = parseRgb(stops[0]);
+    const { h } = rgbToOklch(r, g, b);
+    expect(h).toBeGreaterThanOrEqual(45);
+    expect(h).toBeLessThanOrEqual(105);
+    expect(r).toBeGreaterThan(g);
+    expect(g).toBeGreaterThan(b);
+  });
+
+  it('extracts rose-pink stops for pink-on-black covers like Pretty Savage', () => {
+    const pixels = makePixelBuffer([
+      { rgb: [14, 10, 12], count: 800 },   // dark black background
+      { rgb: [212, 128, 152], count: 160 }, // pink crown
+      { rgb: [176, 98, 122], count: 40 },   // deeper rose shading
+    ]);
+
+    const stops = extractPaletteFromPixels(pixels);
+    const [r, g, b] = parseRgb(stops[0]);
+    const { h } = rgbToOklch(r, g, b);
+    const isPinkOrRose = h <= 45 || h >= 320;
+    expect(isPinkOrRose, `Expected pink/rose hue, got ${h.toFixed(1)}°`).toBe(true);
+    expect(r).toBeGreaterThan(g);
+  });
+
   it('computes legible contrast text colors', () => {
     expect(getContrastTextColor('#ffffff')).toBe('#09090b');
     expect(getContrastTextColor('#111827')).toBe('#ffffff');

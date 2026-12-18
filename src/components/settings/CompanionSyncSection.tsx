@@ -54,6 +54,7 @@ export const CompanionSyncSection: React.FC<CompanionSyncSectionProps> = ({
   const [isSyncingStats, setIsSyncingStats] = useState(false);
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [showManualCode, setShowManualCode] = useState(false);
 
   if (!shouldShow) return null;
 
@@ -141,24 +142,18 @@ export const CompanionSyncSection: React.FC<CompanionSyncSectionProps> = ({
                   fontSize: '10px',
                   fontWeight: 600,
                   bgcolor:
-                    effectiveStatsOnly
-                      ? 'rgba(56, 189, 248, 0.18)'
-                      : p2pConnectedClients > 0
-                        ? 'rgba(16, 185, 129, 0.2)'
-                        : 'rgba(255, 255, 255, 0.06)',
+                    effectiveStatsOnly || p2pConnectedClients > 0
+                      ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 18%, transparent)'
+                      : 'rgba(255, 255, 255, 0.06)',
                   color:
-                    effectiveStatsOnly
-                      ? '#38bdf8'
-                      : p2pConnectedClients > 0
-                        ? '#34d399'
-                        : '#a1a1aa',
+                    effectiveStatsOnly || p2pConnectedClients > 0
+                      ? 'var(--color-stop-1, #818cf8)'
+                      : 'rgba(255, 255, 255, 0.65)',
                   border: '1px solid',
                   borderColor:
-                    effectiveStatsOnly
-                      ? 'rgba(56, 189, 248, 0.35)'
-                      : p2pConnectedClients > 0
-                        ? 'rgba(16, 185, 129, 0.4)'
-                        : 'rgba(255, 255, 255, 0.08)',
+                    effectiveStatsOnly || p2pConnectedClients > 0
+                      ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 38%, transparent)'
+                      : 'rgba(255, 255, 255, 0.08)',
                 }}
               />
             </div>
@@ -184,7 +179,7 @@ export const CompanionSyncSection: React.FC<CompanionSyncSectionProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/5 flex flex-col justify-between">
               <div className="text-[11px] font-medium text-zinc-400 mb-1 flex items-center gap-1.5">
-                <Radio className="w-3.5 h-3.5 text-emerald-400" />
+                <Radio className="w-3.5 h-3.5" style={{ color: 'var(--color-stop-1, #6366f1)' }} />
                 <span>LAN Server & Discovery</span>
               </div>
               <div className="text-xs font-semibold text-white font-mono truncate">
@@ -199,7 +194,7 @@ export const CompanionSyncSection: React.FC<CompanionSyncSectionProps> = ({
 
             <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/5 flex flex-col justify-between">
               <div className="text-[11px] font-medium text-zinc-400 mb-1 flex items-center gap-1.5">
-                <Smartphone className="w-3.5 h-3.5 text-indigo-400" />
+                <Smartphone className="w-3.5 h-3.5" style={{ color: 'var(--color-stop-2, var(--color-stop-1, #6366f1))' }} />
                 <span>{effectiveStatsOnly ? 'Connected Peers (Stats)' : 'Connected Companions'}</span>
               </div>
               <div className="text-xs font-semibold text-white">
@@ -208,9 +203,18 @@ export const CompanionSyncSection: React.FC<CompanionSyncSectionProps> = ({
             </div>
 
             {effectiveStatsOnly ? (
-              <div className="p-3.5 rounded-xl bg-sky-500/10 border border-sky-500/20 flex flex-col justify-between">
-                <div className="text-[11px] font-medium text-sky-300 mb-1 flex items-center gap-1.5">
-                  <BarChart3 className="w-3.5 h-3.5 text-sky-400" />
+              <div
+                className="p-3.5 rounded-xl border flex flex-col justify-between"
+                style={{
+                  backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 12%, transparent)',
+                  borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 28%, transparent)',
+                }}
+              >
+                <div
+                  className="text-[11px] font-medium mb-1 flex items-center gap-1.5"
+                  style={{ color: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 72%, white)' }}
+                >
+                  <BarChart3 className="w-3.5 h-3.5" style={{ color: 'var(--color-stop-1, #6366f1)' }} />
                   <span>Sync Mode</span>
                 </div>
                 <div className="text-xs font-semibold text-white">
@@ -219,11 +223,11 @@ export const CompanionSyncSection: React.FC<CompanionSyncSectionProps> = ({
               </div>
             ) : (
               <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/5 flex flex-col justify-between">
-                <div className="text-[11px] font-medium text-zinc-400 mb-1 flex items-center gap-1.5">
+                <div className="text-[11px] font-medium text-white/60 mb-1 flex items-center gap-1.5">
                   {p2pActiveDeviceId === 'desktop' ? (
-                    <Monitor className="w-3.5 h-3.5 text-emerald-400" />
+                    <Monitor className="w-3.5 h-3.5" style={{ color: 'var(--color-stop-1, #6366f1)' }} />
                   ) : (
-                    <Smartphone className="w-3.5 h-3.5 text-cyan-400" />
+                    <Smartphone className="w-3.5 h-3.5" style={{ color: 'var(--color-stop-2, var(--color-stop-1, #6366f1))' }} />
                   )}
                   <span>Active Audio Output</span>
                 </div>
@@ -266,8 +270,15 @@ export const CompanionSyncSection: React.FC<CompanionSyncSectionProps> = ({
             </div>
 
             {peerStatusMessage && (
-              <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-300 font-medium">
-                <Info className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+              <div
+                className="flex items-center gap-2 px-3 py-2 rounded-lg border text-[11px] font-medium"
+                style={{
+                  backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 14%, transparent)',
+                  borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 30%, transparent)',
+                  color: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 70%, white)',
+                }}
+              >
+                <Info className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--color-stop-1, #6366f1)' }} />
                 <span>{peerStatusMessage}</span>
               </div>
             )}
@@ -312,46 +323,95 @@ export const CompanionSyncSection: React.FC<CompanionSyncSectionProps> = ({
             </div>
           </div>
 
-          {/* Direct Code & Manual Entry (No Camera) */}
-          <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-            <div className="min-w-0 flex-1">
-              <div className="text-[11px] font-medium text-zinc-400 flex items-center gap-1.5 mb-1">
-                <KeyRound className="w-3.5 h-3.5 text-indigo-400" />
-                <span>Manual Pairing Code (For Devices Without Camera):</span>
+          {/* Collapsible Manual Pairing Code (Hidden by default until clicked) */}
+          <div className="rounded-xl bg-white/[0.02] border border-white/10 overflow-hidden text-xs">
+            <button
+              type="button"
+              aria-expanded={showManualCode}
+              aria-controls="settings-manual-pairing-code-panel"
+              onClick={() => setShowManualCode((prev) => !prev)}
+              className="w-full flex items-center justify-between gap-2 p-3.5 text-left hover:bg-white/[0.04] transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <KeyRound
+                  className="w-3.5 h-3.5 shrink-0"
+                  style={{ color: 'var(--color-stop-1, #6366f1)' }}
+                />
+                <span className="text-[11px] font-semibold text-white truncate">
+                  Manual pairing code
+                </span>
+                {!showManualCode && (
+                  <span className="text-[10px] text-white/45 font-mono hidden sm:inline">
+                    (hidden)
+                  </span>
+                )}
               </div>
-              <div className="font-mono text-emerald-400 truncate select-all">{rawString}</div>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <Tooltip title={copied ? 'Copied code!' : 'Copy Code (host:port:token)'} arrow>
-                <IconButton
-                  size="small"
-                  onClick={() => {
-                    navigator.clipboard.writeText(rawString);
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 2000);
-                  }}
-                  sx={{ color: copied ? '#34d399' : '#a1a1aa' }}
-                >
-                  {copied ? <Check size={14} /> : <Copy size={14} />}
-                </IconButton>
-              </Tooltip>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="text-[10px] text-white/50">
+                  {showManualCode ? 'Hide' : 'Show'}
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 text-white/60 transition-transform duration-200 ${
+                    showManualCode ? 'rotate-180' : ''
+                  }`}
+                />
+              </div>
+            </button>
 
-              <Tooltip title="Regenerate Pairing Token" arrow>
-                <IconButton
-                  size="small"
-                  onClick={handleRotateSecret}
-                  disabled={isRotating}
-                  sx={{ color: '#a1a1aa' }}
+            {showManualCode && (
+              <div
+                id="settings-manual-pairing-code-panel"
+                className="px-3.5 pb-3.5 pt-2 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div
+                  className="font-mono truncate select-all min-w-0 flex-1"
+                  style={{ color: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 70%, white)' }}
                 >
-                  <RefreshCw size={14} className={isRotating ? 'animate-spin' : ''} />
-                </IconButton>
-              </Tooltip>
-            </div>
+                  {rawString}
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Tooltip title={copied ? 'Copied code!' : 'Copy Code (host:port:token)'} arrow>
+                    <IconButton
+                      size="small"
+                      aria-label="Copy pairing code"
+                      onClick={() => {
+                        navigator.clipboard.writeText(rawString);
+                        setCopied(true);
+                        setTimeout(() => setCopied(false), 2000);
+                      }}
+                      sx={{
+                        color: copied ? 'var(--color-stop-1, #818cf8)' : 'rgba(255,255,255,0.6)',
+                      }}
+                    >
+                      {copied ? <Check size={14} /> : <Copy size={14} />}
+                    </IconButton>
+                  </Tooltip>
+
+                  <Tooltip title="Regenerate Pairing Token" arrow>
+                    <IconButton
+                      size="small"
+                      aria-label="Regenerate pairing token"
+                      onClick={handleRotateSecret}
+                      disabled={isRotating}
+                      sx={{ color: 'rgba(255,255,255,0.6)' }}
+                    >
+                      <RefreshCw size={14} className={isRotating ? 'animate-spin' : ''} />
+                    </IconButton>
+                  </Tooltip>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Hardened Security Assurance Banner */}
-          <div className="flex items-center gap-2 p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-[11px] text-zinc-300">
-            <ShieldCheck className="w-4 h-4 text-indigo-400 shrink-0" />
+          <div
+            className="flex items-center gap-2 p-2.5 rounded-xl border text-[11px] text-white/75"
+            style={{
+              backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 12%, transparent)',
+              borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 25%, transparent)',
+            }}
+          >
+            <ShieldCheck className="w-4 h-4 shrink-0" style={{ color: 'var(--color-stop-1, #6366f1)' }} />
             <span>
               <strong>Hardened LAN Isolation:</strong> The 32-character authentication secret is never broadcast over mDNS or UDP discovery. Only devices holding this exact pairing code can connect.
             </span>
@@ -365,7 +425,7 @@ export const CompanionSyncSection: React.FC<CompanionSyncSectionProps> = ({
                 size="small"
                 onClick={handleSyncStats}
                 disabled={isSyncingStats}
-                startIcon={<Database className="w-3.5 h-3.5 text-cyan-400" />}
+                startIcon={<Database className="w-3.5 h-3.5" style={{ color: 'var(--color-stop-1, #6366f1)' }} />}
                 sx={{
                   borderColor: 'rgba(255, 255, 255, 0.12)',
                   color: '#e4e4e7',
@@ -390,9 +450,9 @@ export const CompanionSyncSection: React.FC<CompanionSyncSectionProps> = ({
                   onClick={handleSwapTarget}
                   startIcon={
                     p2pActiveDeviceId === 'desktop' ? (
-                      <Smartphone className="w-3.5 h-3.5 text-indigo-400" />
+                      <Smartphone className="w-3.5 h-3.5" style={{ color: 'var(--color-stop-1, #6366f1)' }} />
                     ) : (
-                      <Monitor className="w-3.5 h-3.5 text-emerald-400" />
+                      <Monitor className="w-3.5 h-3.5" style={{ color: 'var(--color-stop-1, #6366f1)' }} />
                     )
                   }
                   sx={{
@@ -415,7 +475,12 @@ export const CompanionSyncSection: React.FC<CompanionSyncSectionProps> = ({
             </div>
 
             {syncFeedback && (
-              <span className="text-xs text-emerald-400 font-medium">{syncFeedback}</span>
+              <span
+                className="text-xs font-medium"
+                style={{ color: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 70%, white)' }}
+              >
+                {syncFeedback}
+              </span>
             )}
           </div>
         </div>

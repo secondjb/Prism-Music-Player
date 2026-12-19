@@ -85,6 +85,20 @@ impl BoundedArtCache {
         self.map.clear();
         self.order.clear();
     }
+
+    fn remove(&mut self, key: &str) {
+        if self.map.remove(key).is_some() {
+            self.order.retain(|k| k != key);
+        }
+    }
+
+    fn remove_with_prefix(&mut self, prefix: &str) {
+        if self.map.is_empty() {
+            return;
+        }
+        self.map.retain(|k, _| !k.starts_with(prefix));
+        self.order.retain(|k| !k.starts_with(prefix));
+    }
 }
 
 static FULL_ART_CACHE: std::sync::OnceLock<parking_lot::Mutex<BoundedArtCache>> = std::sync::OnceLock::new();
@@ -107,6 +121,40 @@ pub fn clear_art_disk_cache(app_data_dir: &Path) {
     let dir = app_data_dir.join("art_thumbs");
     if dir.exists() {
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// Invalidates in-memory and on-disk cached artwork for specific modified track paths.
+/// Performs a single pass over `art_thumbs` only when `paths` is non-empty.
+pub fn invalidate_art_cache_for_paths(app_data_dir: &Path, paths: &[String]) {
+    if paths.is_empty() {
+        return;
+    }
+
+    {
+        let mut full = get_full_art_cache().lock();
+        let mut thumb = get_thumb_art_cache().lock();
+        for p in paths {
+            full.remove(p);
+            thumb.remove_with_prefix(&format!("{}#", p));
+        }
+    }
+
+    let thumb_dir = app_data_dir.join("art_thumbs");
+    if !thumb_dir.exists() {
+        return;
+    }
+
+    let hashes: std::collections::HashSet<String> = paths.iter().map(|p| fnv1a_64_hex(p)).collect();
+    if let Ok(entries) = std::fs::read_dir(&thumb_dir) {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            if let Some((hash, _)) = name.to_string_lossy().split_once('_') {
+                if hashes.contains(hash) {
+                    let _ = std::fs::remove_file(entry.path());
+                }
+            }
+        }
     }
 }
 
@@ -209,6 +257,36 @@ mod art_cache_tests {
         let decoded_bytes = STANDARD.decode(b64).unwrap();
         let decoded_img = image::load_from_memory(&decoded_bytes).unwrap();
         assert_eq!((decoded_img.width(), decoded_img.height()), (512, 512));
+    }
+
+    #[test]
+    fn test_invalidate_art_cache_for_paths_removes_only_target() {
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "prism_art_invalidation_test_{}",
+            std::process::id()
+        ));
+        let thumb_dir = tmp_dir.join("art_thumbs");
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+        std::fs::create_dir_all(&thumb_dir).unwrap();
+
+        let target = r"C:\Music\target.flac".to_string();
+        let other = r"C:\Music\other.flac".to_string();
+
+        let target_96 = super::art_thumb_disk_path_with_ext(&tmp_dir, &target, 96, "jpg");
+        let target_256 = super::art_thumb_disk_path_with_ext(&tmp_dir, &target, 256, "png");
+        let other_96 = super::art_thumb_disk_path_with_ext(&tmp_dir, &other, 96, "jpg");
+
+        std::fs::write(&target_96, b"old96").unwrap();
+        std::fs::write(&target_256, b"old256").unwrap();
+        std::fs::write(&other_96, b"keep").unwrap();
+
+        super::invalidate_art_cache_for_paths(&tmp_dir, std::slice::from_ref(&target));
+
+        assert!(!target_96.exists());
+        assert!(!target_256.exists());
+        assert!(other_96.exists());
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
     }
 }
 
@@ -1239,6 +1317,7 @@ pub fn refresh_configured_directories(
     let updated_track_names: Mutex<Vec<String>> = Mutex::new(Vec::new());
     let new_fingerprints: Mutex<HashMap<String, (Option<i64>, Option<i64>)>> =
         Mutex::new(HashMap::new());
+    let art_invalidation_paths: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
     // Update metadata for existing tracks present on disk in parallel (skipping unchanged mtime+size)
     updated_tracks.par_iter_mut().for_each(|track| {
@@ -1257,6 +1336,16 @@ pub fn refresh_configured_directories(
             );
             if is_unchanged {
                 return;
+            }
+
+            let fp_changed = matches!(
+                (cached_fp, disk_fp),
+                ((Some(cm), Some(cs)), (Some(dm), Some(ds))) if cm != dm || cs != ds
+            );
+            if fp_changed {
+                if let Ok(mut paths) = art_invalidation_paths.lock() {
+                    paths.push(track.path.clone());
+                }
             }
 
             if let Ok(mut fps) = new_fingerprints.lock() {
@@ -1357,6 +1446,10 @@ pub fn refresh_configured_directories(
             }
         }
     });
+
+    if let Ok(paths) = art_invalidation_paths.into_inner() {
+        invalidate_art_cache_for_paths(app_data_path, &paths);
+    }
 
     let mut final_tracks: Vec<TrackMetadata> = Vec::with_capacity(updated_tracks.len() + 32);
     let mut processed_keys: HashSet<String> = HashSet::new();

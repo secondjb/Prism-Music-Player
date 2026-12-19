@@ -244,13 +244,14 @@ const handleCellClick = (e: React.MouseEvent, track: Track) => {
   }
   const evt = new CustomEvent('prism-row-select', {
     bubbles: true,
+    composed: true,
     detail: {
       track,
       shiftKey: e.shiftKey,
       ctrlKey: e.ctrlKey || e.metaKey,
     },
   });
-  window.dispatchEvent(evt);
+  (e.currentTarget || window).dispatchEvent(evt);
 };
 
 const handleCellContextMenu = (e: React.MouseEvent, track: Track, openPlaylistSubmenu = false) => {
@@ -269,6 +270,7 @@ const handleCellContextMenu = (e: React.MouseEvent, track: Track, openPlaylistSu
 
   const evt = new CustomEvent('prism-open-context-menu', {
     bubbles: true,
+    composed: true,
     detail: {
       x: e.clientX,
       y: e.clientY,
@@ -276,7 +278,7 @@ const handleCellContextMenu = (e: React.MouseEvent, track: Track, openPlaylistSu
       openPlaylistSubmenu,
     },
   });
-  window.dispatchEvent(evt);
+  (e.currentTarget || window).dispatchEvent(evt);
 };
 
 // Ultra-fast native Stencil VNode template for pure text/metadata cells.
@@ -305,7 +307,7 @@ const createTextCellTemplate = (
         onDragStart: (e: any) => handleTrackDragStart(e, track),
         onClick: (e: any) => handleCellClick(e, track),
         onContextMenu: (e: any) => handleCellContextMenu(e, track),
-        onDblClick: () => dispatchPlayTrack(track),
+        onDblClick: (e: any) => dispatchPlayTrack(track, e),
       },
       [
         h(
@@ -381,8 +383,11 @@ const SVG_MORE_VERTICAL: Array<[string, Record<string, string>]> = [
   ['circle', { cx: '12', cy: '19', r: '1' }],
 ];
 
-const dispatchPlayTrack = (track: Track) => {
-  window.dispatchEvent(new CustomEvent('prism-play-track', { bubbles: true, detail: { track } }));
+const dispatchPlayTrack = (track: Track, e?: { currentTarget?: EventTarget | null }) => {
+  const target = e?.currentTarget || window;
+  target.dispatchEvent(
+    new CustomEvent('prism-play-track', { bubbles: true, composed: true, detail: { track } })
+  );
 };
 
 const getSelectedContextTracks = (track: Track): Track[] => {
@@ -424,7 +429,7 @@ const createOrderCellTemplate = () => (h: any, p: any) => {
       onContextMenu: (e: any) => handleCellContextMenu(e, track),
       onDblClick: (e: any) => {
         if ((e.target as HTMLElement)?.closest('button')) return;
-        dispatchPlayTrack(track);
+        dispatchPlayTrack(track, e);
       },
       class: 'w-full h-full flex items-center justify-center font-mono text-zinc-400 cursor-grab active:cursor-grabbing',
     },
@@ -438,7 +443,7 @@ const createOrderCellTemplate = () => (h: any, p: any) => {
             if (usePlayerStore.getState().currentTrack?.id === track.id) {
               usePlayerStore.getState().togglePlay();
             } else {
-              dispatchPlayTrack(track);
+              dispatchPlayTrack(track, e);
             }
           },
           onDblClick: (e: any) => e.stopPropagation(),
@@ -593,7 +598,7 @@ const createNavLinkCellTemplate = (field: 'artist' | 'album') => (h: any, p: any
       onContextMenu: (e: any) => handleCellContextMenu(e, track),
       onDblClick: (e: any) => {
         if ((e.target as HTMLElement)?.closest('a') || (e.target as HTMLElement)?.closest('button')) return;
-        dispatchPlayTrack(track);
+        dispatchPlayTrack(track, e);
       },
       class: 'flex items-center h-full w-full min-w-0 overflow-hidden cursor-grab active:cursor-grabbing',
     },
@@ -735,7 +740,7 @@ const createTrackArtCellTemplate = () => (h: any, p: any) => {
       onDragStart: (e: any) => handleTrackDragStart(e, track),
       onClick: (e: any) => handleCellClick(e, track),
       onContextMenu: (e: any) => handleCellContextMenu(e, track),
-      onDblClick: () => dispatchPlayTrack(track),
+      onDblClick: (e: any) => dispatchPlayTrack(track, e),
       class: 'w-full h-full flex items-center justify-center cursor-grab active:cursor-grabbing',
     },
     [
@@ -911,7 +916,7 @@ const createTitleCellTemplate = () => (h: any, p: any) => {
       onContextMenu: (e: any) => handleCellContextMenu(e, track),
       onDblClick: (e: any) => {
         if ((e.target as HTMLElement)?.closest('a') || (e.target as HTMLElement)?.closest('button')) return;
-        dispatchPlayTrack(track);
+        dispatchPlayTrack(track, e);
       },
       class: 'flex flex-col justify-center h-full min-w-0 pr-2 w-full select-none cursor-grab active:cursor-grabbing',
     },
@@ -938,6 +943,7 @@ const createContextActionCellTemplate = (openPlaylistSubmenu: boolean) => (h: an
           const contextTracks = getSelectedContextTracks(track);
           const evt = new CustomEvent('prism-open-context-menu', {
             bubbles: true,
+            composed: true,
             detail: {
               x: rect.left,
               y: rect.bottom + 4,
@@ -1484,6 +1490,7 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
     };
 
     const handlePlayTrackEvt = (e: Event) => {
+      e.stopPropagation();
       const customEvt = e as CustomEvent<{ track: Track }>;
       if (customEvt.detail?.track) {
         playTrack(customEvt.detail.track, sortedTracksRef.current);
@@ -1491,6 +1498,7 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
     };
 
     const handleRowSelectEvt = (e: Event) => {
+      e.stopPropagation();
       const customEvt = e as CustomEvent<{
         track: Track;
         shiftKey: boolean;
@@ -1508,14 +1516,14 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
       }
     };
 
-    window.addEventListener('prism-open-context-menu', handleOpenMenu);
-    window.addEventListener('prism-play-track', handlePlayTrackEvt);
-    window.addEventListener('prism-row-select', handleRowSelectEvt);
+    container.addEventListener('prism-open-context-menu', handleOpenMenu);
+    container.addEventListener('prism-play-track', handlePlayTrackEvt);
+    container.addEventListener('prism-row-select', handleRowSelectEvt);
 
     return () => {
-      window.removeEventListener('prism-open-context-menu', handleOpenMenu);
-      window.removeEventListener('prism-play-track', handlePlayTrackEvt);
-      window.removeEventListener('prism-row-select', handleRowSelectEvt);
+      container.removeEventListener('prism-open-context-menu', handleOpenMenu);
+      container.removeEventListener('prism-play-track', handlePlayTrackEvt);
+      container.removeEventListener('prism-row-select', handleRowSelectEvt);
     };
   }, [playTrack, tracks, selectTrackRange, toggleSelectTrack, selectSingleTrack]);
 

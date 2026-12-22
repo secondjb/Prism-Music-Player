@@ -931,13 +931,18 @@ fn consume_ring_buffer<T: Copy, F: FnMut(f32) -> T>(
     }
 }
 
+#[inline]
+fn should_finish_eof_drain(free_slots: usize, capacity: usize, elapsed: Duration) -> bool {
+    free_slots >= capacity || elapsed >= Duration::from_millis(750)
+}
+
 fn create_cpal_stream(
     device_name_opt: Option<&str>,
     flush_counter: Arc<AtomicU64>,
     flush_ack: Arc<AtomicU64>,
     device_changed: Arc<AtomicBool>,
     cmd_tx: crossbeam_channel::Sender<AudioCommand>,
-) -> Result<(cpal::Stream, rtrb::Producer<f32>, String, u32, usize, String), String> {
+) -> Result<(cpal::Stream, rtrb::Producer<f32>, String, u32, usize, String, usize), String> {
     let host = cpal::default_host();
     let device = match device_name_opt {
         Some(sel_name) => {
@@ -1024,7 +1029,15 @@ fn create_cpal_stream(
     }.map_err(|e| format!("Failed to build output stream: {}", e))?;
 
     stream.play().map_err(|e| format!("Failed to play stream: {}", e))?;
-    Ok((stream, producer, dev_name, target_sample_rate, target_channels, format_str))
+    Ok((
+        stream,
+        producer,
+        dev_name,
+        target_sample_rate,
+        target_channels,
+        format_str,
+        ring_buffer_capacity,
+    ))
 }
 
 #[cfg(target_os = "windows")]
@@ -1154,7 +1167,7 @@ fn run_audio_engine(
     let device_changed = Arc::new(AtomicBool::new(false));
     let topology_changed = Arc::new(AtomicBool::new(false));
 
-    let (current_stream_init, mut producer, mut active_dev_name, mut target_sample_rate, mut target_channels, active_fmt_init) =
+    let (current_stream_init, mut producer, mut active_dev_name, mut target_sample_rate, mut target_channels, active_fmt_init, mut ring_buffer_capacity) =
         match create_cpal_stream(
             None,
             Arc::clone(&flush_counter),
@@ -1162,10 +1175,10 @@ fn run_audio_engine(
             Arc::clone(&device_changed),
             cmd_tx.clone(),
         ) {
-            Ok(res) => (Some(res.0), Some(res.1), res.2, res.3, res.4, res.5),
+            Ok(res) => (Some(res.0), Some(res.1), res.2, res.3, res.4, res.5, res.6),
             Err(e) => {
                 eprintln!("Initial CPAL initialization failed: {}", e);
-                (None, None, String::new(), 48000, 2, String::new())
+                (None, None, String::new(), 48000, 2, String::new(), 0)
             }
         };
     let mut _current_stream = current_stream_init;
@@ -1206,6 +1219,8 @@ fn run_audio_engine(
     let mut pending_next: Option<(String, f32, bool)> = None;
     let mut configured_crossfade_secs: f32 = 0.0;
     let mut is_playing = false;
+    let mut draining_eof = false;
+    let mut drain_started: Option<std::time::Instant> = None;
     let mut master_volume = 0.8f32;
     let mut last_device_check = std::time::Instant::now();
     let mut staging_buf: Vec<f32> = Vec::with_capacity(512 * 8);
@@ -1219,7 +1234,7 @@ fn run_audio_engine(
                 Err(crossbeam_channel::RecvTimeoutError::Timeout) => None,
                 Err(crossbeam_channel::RecvTimeoutError::Disconnected) => break,
             }
-        } else if !is_playing || current_track.is_none() || producer.is_none() {
+        } else if !is_playing || (current_track.is_none() && !draining_eof) || producer.is_none() {
             if has_event_watcher {
                 match cmd_rx.recv() {
                     Ok(cmd) => Some(cmd),
@@ -1273,6 +1288,8 @@ fn run_audio_engine(
                                 incoming_track = None;
                                 crossfade_state = None;
                                 pending_next = None;
+                                draining_eof = false;
+                                drain_started = None;
                                 current_cmd = cmd_rx.try_recv().ok();
                                 continue;
                             }
@@ -1284,6 +1301,8 @@ fn run_audio_engine(
                         incoming_track = None;
                         crossfade_state = None;
                         pending_next = None;
+                        draining_eof = false;
+                        drain_started = None;
                         match TrackDecoder::open(&path, replay_gain_db, start_position_secs, target_sample_rate, target_channels) {
                             Ok(t) => {
                                 let dur_ms = (t.total_duration_secs * 1000.0) as u64;
@@ -1337,6 +1356,8 @@ fn run_audio_engine(
                         incoming_track = None;
                         crossfade_state = None;
                         pending_next = None;
+                        draining_eof = false;
+                        drain_started = None;
                         is_playing_atomic.store(false, Ordering::SeqCst);
                         pos_ms_atomic.store(0, Ordering::Relaxed);
                         dur_ms_atomic.store(0, Ordering::Relaxed);
@@ -1379,6 +1400,9 @@ fn run_audio_engine(
                                 active_dev_name = res.2;
                                 target_sample_rate = res.3;
                                 target_channels = res.4;
+                                ring_buffer_capacity = res.6;
+                                draining_eof = false;
+                                drain_started = None;
                                 stream_is_playing = true;
                                 if !is_playing {
                                     if let Some(ref stream) = _current_stream {
@@ -1463,6 +1487,9 @@ fn run_audio_engine(
                     active_dev_name = res.2;
                     target_sample_rate = res.3;
                     target_channels = res.4;
+                    ring_buffer_capacity = res.6;
+                    draining_eof = false;
+                    drain_started = None;
                     stream_is_playing = true;
                     if !is_playing {
                         if let Some(ref stream) = _current_stream {
@@ -1498,7 +1525,7 @@ fn run_audio_engine(
         }
 
         // Idle when paused or stopped; pause CPAL stream to stop WASAPI audio thread wakeups
-        if !is_playing || current_track.is_none() || producer.is_none() {
+        if !is_playing || (current_track.is_none() && !draining_eof) || producer.is_none() {
             if stream_is_playing {
                 if let Some(ref stream) = _current_stream {
                     let _ = stream.pause();
@@ -1525,6 +1552,27 @@ fn run_audio_engine(
                 thread::sleep(Duration::from_millis(2));
                 continue;
             }
+        }
+
+        if draining_eof {
+            let free_slots = producer.as_ref().unwrap().slots();
+            let elapsed = drain_started.map(|t| t.elapsed()).unwrap_or_default();
+            if should_finish_eof_drain(free_slots, ring_buffer_capacity, elapsed) {
+                draining_eof = false;
+                drain_started = None;
+                is_playing = false;
+                is_playing_atomic.store(false, Ordering::SeqCst);
+                if stream_is_playing {
+                    if let Some(ref stream) = _current_stream {
+                        let _ = stream.pause();
+                    }
+                    stream_is_playing = false;
+                }
+                event_sink.lock().emit(CoreEvent::TrackFinished);
+            } else {
+                thread::sleep(Duration::from_millis(10));
+            }
+            continue;
         }
 
         let cur = current_track.as_mut().unwrap();
@@ -1666,15 +1714,10 @@ fn run_audio_engine(
 
         if track_ended {
             current_track = None;
-            is_playing = false;
-            is_playing_atomic.store(false, Ordering::SeqCst);
-            if stream_is_playing {
-                if let Some(ref stream) = _current_stream {
-                    let _ = stream.pause();
-                }
-                stream_is_playing = false;
-            }
-            event_sink.lock().emit(CoreEvent::TrackFinished);
+            // Keep the CPAL stream running until any remaining samples in the ring buffer
+            // (~500ms headroom) finish playing out before pausing and signaling TrackFinished.
+            draining_eof = true;
+            drain_started = Some(std::time::Instant::now());
         }
     }
 }
@@ -1792,5 +1835,17 @@ mod tests {
             "Expected >= 60000 remaining frames when resuming at 2.5s of 4.0s, got {}",
             popped_frames
         );
+    }
+
+    #[test]
+    fn test_should_finish_eof_drain() {
+        let cap = 48_000;
+        // Ring buffer still has unplayed samples and safety timeout hasn't elapsed
+        assert!(!should_finish_eof_drain(cap - 24_000, cap, Duration::from_millis(100)));
+        assert!(!should_finish_eof_drain(cap - 1, cap, Duration::from_millis(499)));
+        // Ring buffer fully consumed by audio callback
+        assert!(should_finish_eof_drain(cap, cap, Duration::from_millis(10)));
+        // Safety cap prevents hanging if audio device stalls
+        assert!(should_finish_eof_drain(cap - 1024, cap, Duration::from_millis(750)));
     }
 }

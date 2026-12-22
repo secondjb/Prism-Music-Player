@@ -2122,6 +2122,9 @@ export const usePlayerStore = create<PlayerState>()(
               replayGainDb: getEffectiveReplayGain(track, get().replayGainMode, get().tracks),
               crossfadeSecs: crossfade,
             });
+            // Re-sync after play_audio because AudioCommand::Play clears pending_next
+            // in the Rust engine, which would race with the subscriber's earlier set_next_track.
+            get().syncNextTrackToBackend();
           }
         } catch (e) {
           console.warn('Rust play_audio error:', e);
@@ -2158,6 +2161,8 @@ export const usePlayerStore = create<PlayerState>()(
                 replayGainDb: getEffectiveReplayGain(track, get().replayGainMode, get().tracks),
                 crossfadeSecs: crossfade,
               });
+              // Re-sync after play_audio because AudioCommand::Play clears pending_next.
+              get().syncNextTrackToBackend();
             }
           } catch (e) {
             console.warn('Rust play_audio call pending:', e);
@@ -2210,6 +2215,7 @@ export const usePlayerStore = create<PlayerState>()(
                 path: currentTrack.path,
                 replayGainDb: getEffectiveReplayGain(currentTrack, replayGainMode, tracks),
               });
+              get().syncNextTrackToBackend();
             } else {
               const [, backendDur] = await invoke<[number, number]>('get_playback_position').catch(() => [0, 0]);
               if (backendDur > 0) {
@@ -2370,6 +2376,7 @@ export const usePlayerStore = create<PlayerState>()(
               replayGainDb: getEffectiveReplayGain(nextUserTrack, get().replayGainMode, get().tracks),
               crossfadeSecs: crossfade,
             });
+            get().syncNextTrackToBackend();
           } catch (e) {
             console.warn('Rust play_audio error:', e);
           }

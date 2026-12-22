@@ -75,6 +75,8 @@ Playback is managed by `GlobalAudioEngine`:
 5. **Gapless Playback**:
    - A next-track buffer is preloaded before the current track reaches EOF via `AudioCommand::SetNextTrack` (invalidating stale preloads when the next track changes and clearing failed/consumed `pending_next` entries).
    - Transition executes seamlessly without closing/reopening the CPAL stream.
+   - Because `AudioCommand::Play` clears `pending_next` and `incoming_track`, frontend callers (`playTrack`, `playIndex`, `nextTrack` from user queue, `resume`, `replayCurrentTrack`, `QueueDrawer`) must call `syncNextTrackToBackend()` *after* `invoke('play_audio', ...)` resolves so the store subscriber's earlier `set_next_track` IPC is not wiped out.
+   - When a track reaches decoder EOF with no preloaded `incoming_track`, the engine enters `draining_eof` (keeping the CPAL stream running until the `rtrb` ring buffer drains, capped at 750 ms) before pausing the stream and emitting `CoreEvent::TrackFinished`, preventing the final ~500 ms of buffered audio from being cut off.
 6. **Automatic Output Device Migration & Error Recovery**:
    - The CPAL stream error callback tracks hardware disconnections via `device_changed: Arc<AtomicBool>` and wakes the engine via `cmd_tx`.
    - In default device mode, `IMMNotificationClient` filters `OnDefaultDeviceChanged` to `eRender` + `eMultimedia` and migrates streams seamlessly on unplug/plug events (with 250ms retry recovery when `producer` is offline while playing).

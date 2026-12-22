@@ -79,7 +79,11 @@ const QueueDrawerContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           usePlayerStore.getState().replayGainMode,
           usePlayerStore.getState().tracks
         ),
-      });
+      })
+        .then(() => {
+          usePlayerStore.getState().syncNextTrackToBackend();
+        })
+        .catch(() => {});
     }
   };
 

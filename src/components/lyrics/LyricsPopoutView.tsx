@@ -23,6 +23,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { updateLogoGradientFromImage } from '../../utils/colorExtractor';
 import { usePrebakedBlur } from '../../utils/usePrebakedBlur';
 import { smoothScrollTo30Fps } from '../../utils/smoothScroll';
+import { createCoalescedRafScheduler, shouldResyncLyricsScroll } from '../../utils/lyricsScrollSync';
 import {
   Play,
   Pause,
@@ -240,7 +241,9 @@ export const LyricsPopoutView: React.FC = () => {
 
   const handleClose = () => {
     if (typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__) {
-      getCurrentWindow().hide().catch(() => {});
+      invoke('close_lyrics_popout').catch(() => {
+        getCurrentWindow().close().catch(() => {});
+      });
     }
   };
 
@@ -509,6 +512,9 @@ export const LyricsPopoutView: React.FC = () => {
           0,
           elTopRelativeToContent - containerRect.height / 2 + elRect.height / 2
         );
+        if (!shouldResyncLyricsScroll(container.scrollTop, targetScrollTop, smooth ? 4 : 2)) {
+          return;
+        }
         isProgrammaticScrollRef.current = true;
         cancelSmoothScrollRef.current?.();
         if (smooth) {
@@ -531,6 +537,28 @@ export const LyricsPopoutView: React.FC = () => {
       scrollToActive(true);
     }
   }, [activeIndex, activeInterlude?.key, isUserScrolled, scrollToActive]);
+
+  // Event-driven instant re-sync when popout typography, layout, or container dimensions change
+  useEffect(() => {
+    if (isUserScrolled || lines.length === 0) return;
+    const scheduler = createCoalescedRafScheduler(() => {
+      scrollToActive(false);
+    });
+    scheduler.schedule();
+    return () => scheduler.cancel();
+  }, [
+    isUserScrolled,
+    lines,
+    contentSize.width,
+    contentSize.height,
+    popoutSettings.fontSize,
+    popoutSettings.layoutMode,
+    isRomanizationEnabled,
+    romanizationMode,
+    isTranslationEnabled,
+    translationMode,
+    scrollToActive,
+  ]);
 
   // Background styling & true transparency (no ugly outlines on album art color)
   const bgStyle = useMemo(() => {

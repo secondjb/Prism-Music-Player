@@ -17,6 +17,7 @@ import { InterludeGap, buildLyricTimingIndex, computeActiveLyricState, getLineEn
 import { calculateBalancedFontSize } from '../utils/lyricsTypography';
 import { usePrebakedBlur } from '../utils/usePrebakedBlur';
 import { smoothScrollTo30Fps } from '../utils/smoothScroll';
+import { createCoalescedRafScheduler, shouldResyncLyricsScroll } from '../utils/lyricsScrollSync';
 
 const hasMusicNoteOrInstrumental = (text: string): boolean => {
   if (!text) return false;
@@ -205,13 +206,24 @@ export const LyricsView: React.FC = () => {
     }
   }, []);
 
-  // Check initial window fullscreen state
+  // Check initial window fullscreen state and stay in sync with document fullscreenchange
   useEffect(() => {
     if ((window as any).__TAURI_INTERNALS__) {
       getCurrentWindow().isFullscreen().then(setIsFullscreen).catch(() => {});
     } else {
       setIsFullscreen(!!document.fullscreenElement);
     }
+
+    const handleFullscreenChange = () => {
+      if ((window as any).__TAURI_INTERNALS__) {
+        getCurrentWindow().isFullscreen().then(setIsFullscreen).catch(() => {});
+      } else {
+        setIsFullscreen(!!document.fullscreenElement);
+      }
+      resyncLayoutRef.current();
+    };
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
   }, []);
 
   const toggleFullscreen = async () => {
@@ -546,7 +558,9 @@ export const LyricsView: React.FC = () => {
   const lastScrolledInterludeRef = useRef<string | null>(null);
   const lastScrollTargetRef = useRef<number>(0);
   const getSmartScrollTargetRef = useRef<(force?: boolean, readOnly?: boolean) => number | null>(() => null);
-  const scrollToActiveRef = useRef<(force?: boolean) => void>(() => {});
+  const scrollToActiveRef = useRef<(force?: boolean, instant?: boolean) => void>(() => {});
+  const resyncLayoutRef = useRef<() => void>(() => {});
+  const hasInitialLineScrollRef = useRef(false);
 
   // Reset scroll lock when song is scrubbed backwards or changed
   useEffect(() => {
@@ -626,8 +640,8 @@ export const LyricsView: React.FC = () => {
     const target = Math.max(0, idealTop);
 
     if (!readOnly && !force) {
-      const isTinyJitter = Math.abs(containerEl.scrollTop - target) < 14;
-      const isAlreadyNear = Math.abs(lastScrollTargetRef.current - target) < 10;
+      const isTinyJitter = !shouldResyncLyricsScroll(containerEl.scrollTop, target);
+      const isAlreadyNear = !shouldResyncLyricsScroll(lastScrollTargetRef.current, target, 10);
       if (isTinyJitter || isAlreadyNear) {
         return null;
       }
@@ -637,7 +651,7 @@ export const LyricsView: React.FC = () => {
   }, [activeInterlude, activeLineIndices, activeIndex]);
   getSmartScrollTargetRef.current = getSmartScrollTarget;
 
-  const scrollToActive = useCallback((force: boolean = false) => {
+  const scrollToActive = useCallback((force: boolean = false, instant: boolean = false) => {
     const containerEl = containerRef.current;
     if (!containerEl) return;
 
@@ -648,7 +662,7 @@ export const LyricsView: React.FC = () => {
     isProgrammaticScrollRef.current = true;
     if (programmaticScrollTimerRef.current) clearTimeout(programmaticScrollTimerRef.current);
 
-    const isFarJump = Math.abs(containerEl.scrollTop - targetTop) > 650;
+    const isFarJump = instant || Math.abs(containerEl.scrollTop - targetTop) > 650;
     cancelSmoothScrollRef.current?.();
     if (isFarJump) {
       containerEl.scrollTop = targetTop;
@@ -662,6 +676,14 @@ export const LyricsView: React.FC = () => {
     }, isFarJump ? 80 : 300);
   }, [getSmartScrollTarget]);
   scrollToActiveRef.current = scrollToActive;
+
+  resyncLayoutRef.current = () => {
+    if (isUserScrolled) return;
+    lastScrolledMaxLineRef.current = -1;
+    lastScrollTargetRef.current = 0;
+    lastScrolledInterludeRef.current = null;
+    scrollToActiveRef.current(true, true);
+  };
 
   const handleSeek = useCallback(
     (secs: number, targetIdx?: number) => {
@@ -783,35 +805,95 @@ export const LyricsView: React.FC = () => {
     }
   }, [maxActiveLine, activeInterlude?.key, isUserScrolled, scrollToActive]);
 
-  // Swap layout effect
+  // Event-driven container resize observer (fullscreen, window resize, layout shifts)
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+
+    const scheduler = createCoalescedRafScheduler(() => {
+      resyncLayoutRef.current();
+    });
+
+    const ro = new ResizeObserver(() => {
+      scheduler.schedule();
+    });
+    ro.observe(el);
+
+    return () => {
+      ro.disconnect();
+      scheduler.cancel();
+    };
+  }, [lyricsLayoutMode === 'split' && !isCompact]);
+
+  // One-shot resync after webfonts finish loading so late glyph metrics don't drift lyrics
+  useEffect(() => {
+    if (typeof document === 'undefined' || !('fonts' in document)) return;
+    let cancelled = false;
+    const scheduler = createCoalescedRafScheduler(() => {
+      if (!cancelled) resyncLayoutRef.current();
+    });
+    document.fonts.ready.then(() => {
+      if (!cancelled) scheduler.schedule();
+    }).catch(() => {});
+    return () => {
+      cancelled = true;
+      scheduler.cancel();
+    };
+  }, []);
+
+  // Re-sync immediately (coalesced to one rAF) when layout, font, mode, or window metrics change
   const prevLayoutModeRef = useRef(lyricsLayoutMode);
   const prevCompactRef = useRef(isCompact);
   useEffect(() => {
     if (prevLayoutModeRef.current !== lyricsLayoutMode || prevCompactRef.current !== isCompact) {
       prevLayoutModeRef.current = lyricsLayoutMode;
       prevCompactRef.current = isCompact;
-      lastScrolledMaxLineRef.current = -1;
-      lastScrollTargetRef.current = 0;
-      lastScrolledInterludeRef.current = null;
-      if (!isUserScrolled) {
-        const timer = setTimeout(() => {
-          scrollToActive(true);
-        }, 50);
-        return () => clearTimeout(timer);
-      } else {
-        setIsUserScrolled(true);
-      }
     }
-  }, [lyricsLayoutMode, isCompact, isUserScrolled, scrollToActive]);
+    if (isUserScrolled) return;
+    const scheduler = createCoalescedRafScheduler(() => {
+      resyncLayoutRef.current();
+    });
+    scheduler.schedule();
+    return () => scheduler.cancel();
+  }, [
+    lyricsLayoutMode,
+    isCompact,
+    isFullscreen,
+    windowWidth,
+    windowHeight,
+    lyricsFontSizePreset,
+    lyricsFontSize,
+    lyricsFontFamily,
+    activeFontSize,
+    inactiveFontSize,
+    splitActiveFontSize,
+    splitInactiveFontSize,
+    isTranslationEnabled,
+    translationMode,
+    isRomanizationEnabled,
+    romanizationMode,
+    isUserScrolled,
+  ]);
+
+  // Reset initial-scroll flag when the track changes
+  useEffect(() => {
+    hasInitialLineScrollRef.current = false;
+  }, [currentTrack?.id]);
 
   useEffect(() => {
     if (lines.length > 0 && !isUserScrolled) {
-      const timer = setTimeout(() => {
-        scrollToActive(true);
-      }, 60);
-      return () => clearTimeout(timer);
+      const scheduler = createCoalescedRafScheduler(() => {
+        const instant = !hasInitialLineScrollRef.current;
+        hasInitialLineScrollRef.current = true;
+        lastScrolledMaxLineRef.current = -1;
+        lastScrollTargetRef.current = 0;
+        lastScrolledInterludeRef.current = null;
+        scrollToActiveRef.current(true, instant);
+      });
+      scheduler.schedule();
+      return () => scheduler.cancel();
     }
-  }, [lines, isUserScrolled, scrollToActive]);
+  }, [lines, isUserScrolled]);
 
   const handleClose = async () => {
     setShowLyricsFullscreen(false);

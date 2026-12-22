@@ -121,10 +121,10 @@ pub fn set_audio_output_device(
 }
 
 #[tauri::command]
-pub fn open_lyrics_popout(app: AppHandle) -> Result<(), String> {
+pub async fn open_lyrics_popout(app: AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("lyrics-popout") {
-        let _ = window.show();
         let _ = window.unminimize();
+        let _ = window.show();
         let _ = window.set_focus();
         return Ok(());
     }
@@ -132,7 +132,7 @@ pub fn open_lyrics_popout(app: AppHandle) -> Result<(), String> {
     #[cfg(desktop)]
     {
         use tauri::WebviewUrl;
-        let _ = tauri::WebviewWindowBuilder::new(
+        let window = tauri::WebviewWindowBuilder::new(
             &app,
             "lyrics-popout",
             WebviewUrl::App("index.html?window=lyrics-popout".into()),
@@ -147,6 +147,8 @@ pub fn open_lyrics_popout(app: AppHandle) -> Result<(), String> {
         .shadow(false)
         .build()
         .map_err(|e| e.to_string())?;
+        let _ = window.show();
+        let _ = window.set_focus();
     }
     Ok(())
 }
@@ -160,16 +162,16 @@ pub fn close_lyrics_popout(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn toggle_lyrics_popout(app: AppHandle) -> Result<(), String> {
+pub async fn toggle_lyrics_popout(app: AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("lyrics-popout") {
         if window.is_visible().unwrap_or(false) {
             let _ = window.close();
         } else {
-            let _ = window.show();
             let _ = window.unminimize();
+            let _ = window.show();
             let _ = window.set_focus();
         }
         return Ok(());
     }
-    open_lyrics_popout(app)
+    open_lyrics_popout(app).await
 }

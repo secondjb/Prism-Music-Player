@@ -203,7 +203,7 @@ export const LyricsHeader: React.FC<LyricsHeaderProps> = ({
           <IconButton
             onClick={() => {
               if (typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__) {
-                invoke('open_lyrics_popout').catch(() => {});
+                invoke('open_lyrics_popout').catch((e) => console.warn('Failed to open lyrics popout:', e));
               }
             }}
             sx={{

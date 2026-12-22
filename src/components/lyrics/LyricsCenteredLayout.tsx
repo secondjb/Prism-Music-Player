@@ -158,7 +158,7 @@ export const LyricsCenteredLayout: React.FC<LyricsCenteredLayoutProps> = ({
 
   const handlePopout = () => {
     if (typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__) {
-      invoke('open_lyrics_popout').catch(() => {});
+      invoke('open_lyrics_popout').catch((e) => console.warn('Failed to open lyrics popout:', e));
     }
   };
 

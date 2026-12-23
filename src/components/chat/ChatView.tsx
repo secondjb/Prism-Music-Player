@@ -28,6 +28,9 @@ import {
   AlertTriangle,
   Info,
   Bookmark,
+  BookmarkCheck,
+  Check,
+  CheckCircle2,
   History,
   X,
 } from 'lucide-react';
@@ -217,6 +220,37 @@ export const ChatView: React.FC = () => {
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
   const [savePlaylistName, setSavePlaylistName] = useState('');
   const [pendingPlaylistTracks, setPendingPlaylistTracks] = useState<Track[]>([]);
+  const [pendingPlaylistTurnId, setPendingPlaylistTurnId] = useState<string | null>(null);
+
+  // Per-turn tactile button feedback states
+  const [playingTurnIds, setPlayingTurnIds] = useState<Record<string, boolean>>({});
+  const [queuedTurnIds, setQueuedTurnIds] = useState<Record<string, boolean>>({});
+  const [savedTurnIds, setSavedTurnIds] = useState<Record<string, boolean>>({});
+  const [isCurrentPinned, setIsCurrentPinned] = useState(false);
+  const feedbackTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+
+  useEffect(() => {
+    const timers = feedbackTimersRef.current;
+    return () => {
+      timers.forEach((t) => clearTimeout(t));
+    };
+  }, []);
+
+  const flashTurnState = useCallback(
+    (setter: React.Dispatch<React.SetStateAction<Record<string, boolean>>>, id: string) => {
+      setter((prev) => ({ ...prev, [id]: true }));
+      const timer = setTimeout(() => {
+        setter((prev) => {
+          if (!prev[id]) return prev;
+          const next = { ...prev };
+          delete next[id];
+          return next;
+        });
+      }, 1800);
+      feedbackTimersRef.current.push(timer);
+    },
+    []
+  );
 
   // Saved/pinned conversations & auto-delete retention
   const [retention, setRetention] = useState<ChatRetention>(() => loadRetention());
@@ -270,6 +304,7 @@ export const ChatView: React.FC = () => {
       persistSavedConversations(next);
       return next;
     });
+    setIsCurrentPinned(true);
     showToast(`Pinned "${title}"`);
   }, [messages]);
 
@@ -295,7 +330,7 @@ export const ChatView: React.FC = () => {
   }, []);
 
   const handlePlayMatches = useCallback(
-    (matches: DjTrackMatch[], startTrack?: Track) => {
+    (matches: DjTrackMatch[], startTrack?: Track, turnId?: string) => {
       const resolved = mapMatchesToTracks(matches, tracks);
       if (resolved.length === 0) {
         showToast('No matching tracks are currently loaded in the library.');
@@ -304,25 +339,27 @@ export const ChatView: React.FC = () => {
       saveQueueSnapshot();
       const first = startTrack ?? resolved[0];
       playTrack(first, resolved);
+      if (turnId) flashTurnState(setPlayingTurnIds, turnId);
       showToast(
         `Playing ${resolved.length} ${resolved.length === 1 ? 'track' : 'tracks'} from Chat DJ`,
         true
       );
     },
-    [tracks, saveQueueSnapshot, playTrack, showToast]
+    [tracks, saveQueueSnapshot, playTrack, showToast, flashTurnState]
   );
 
   const handleQueueMatches = useCallback(
-    (matches: DjTrackMatch[]) => {
+    (matches: DjTrackMatch[], turnId?: string) => {
       const resolved = mapMatchesToTracks(matches, tracks);
       if (resolved.length === 0) {
         showToast('No matching tracks are currently loaded in the library.');
         return;
       }
       addTracksToQueue(resolved);
+      if (turnId) flashTurnState(setQueuedTurnIds, turnId);
       showToast(`Added ${resolved.length} ${resolved.length === 1 ? 'track' : 'tracks'} to queue`);
     },
-    [tracks, addTracksToQueue, showToast]
+    [tracks, addTracksToQueue, showToast, flashTurnState]
   );
 
   const createAndPopulatePlaylist = useCallback(
@@ -346,7 +383,7 @@ export const ChatView: React.FC = () => {
   );
 
   const openSavePlaylistDialog = useCallback(
-    async (matches: DjTrackMatch[], query?: DjQuery, totalMatched?: number) => {
+    async (matches: DjTrackMatch[], query?: DjQuery, totalMatched?: number, turnId?: string) => {
       let sourceMatches = matches;
       if (query && totalMatched != null && totalMatched > matches.length) {
         try {
@@ -366,6 +403,7 @@ export const ChatView: React.FC = () => {
         return;
       }
       setPendingPlaylistTracks(resolved);
+      setPendingPlaylistTurnId(turnId ?? null);
       setSavePlaylistName(`DJ Mix · ${new Date().toLocaleDateString()}`);
       setSaveDialogOpen(true);
     },
@@ -639,16 +677,24 @@ export const ChatView: React.FC = () => {
           </Tooltip>
           {messages.length > 0 && (
             <>
-              <Tooltip title="Pin / save conversation">
+              <Tooltip title={isCurrentPinned ? 'Conversation pinned' : 'Pin / save conversation'}>
                 <IconButton
                   size="small"
                   onClick={handleSaveCurrentConversation}
                   sx={{
-                    color: '#a1a1aa',
-                    '&:hover': { color: '#ffffff', bgcolor: 'rgba(255,255,255,0.08)' },
+                    color: isCurrentPinned ? 'var(--color-stop-1, #818cf8)' : '#a1a1aa',
+                    bgcolor: isCurrentPinned
+                      ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 18%, transparent)'
+                      : 'transparent',
+                    '&:hover': {
+                      color: '#ffffff',
+                      bgcolor: isCurrentPinned
+                        ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 28%, transparent)'
+                        : 'rgba(255,255,255,0.08)',
+                    },
                   }}
                 >
-                  <Bookmark size={16} />
+                  {isCurrentPinned ? <BookmarkCheck size={16} /> : <Bookmark size={16} />}
                 </IconButton>
               </Tooltip>
               <Tooltip title="Clear conversation">
@@ -657,11 +703,16 @@ export const ChatView: React.FC = () => {
                   onClick={() => {
                     setMessages([]);
                     setLastFallbackReason(null);
+                    setIsCurrentPinned(false);
+                    setSavedTurnIds({});
+                    setQueuedTurnIds({});
+                    setPlayingTurnIds({});
+                    showToast('Cleared conversation');
                     setTimeout(() => inputRef.current?.focus(), 0);
                   }}
                   sx={{
                     color: '#a1a1aa',
-                    '&:hover': { color: '#ffffff', bgcolor: 'rgba(255,255,255,0.08)' },
+                    '&:hover': { color: '#f87171', bgcolor: 'rgba(239,68,68,0.12)' },
                   }}
                 >
                   <Trash2 size={16} />
@@ -802,6 +853,7 @@ export const ChatView: React.FC = () => {
             {/* Centered Landing Input Box */}
             <Box
               component="form"
+              autoComplete="off"
               onSubmit={(e: React.FormEvent) => {
                 e.preventDefault();
                 sendMessage(inputValue);
@@ -827,11 +879,18 @@ export const ChatView: React.FC = () => {
                 fullWidth
                 size="small"
                 variant="standard"
+                autoComplete="off"
                 placeholder="Ask for a vibe, playlist, or queue…"
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
                 disabled={isLoading}
                 slotProps={{
+                  htmlInput: {
+                    autoComplete: 'off',
+                    'data-lpignore': 'true',
+                    'data-form-type': 'other',
+                    spellCheck: false,
+                  },
                   input: {
                     disableUnderline: true,
                     sx: {
@@ -839,6 +898,10 @@ export const ChatView: React.FC = () => {
                       color: '#ffffff',
                       px: 0.75,
                       py: 0.5,
+                      '& input:-webkit-autofill': {
+                        WebkitBoxShadow: '0 0 0 100px #18181b inset',
+                        WebkitTextFillColor: '#ffffff',
+                      },
                     },
                   },
                 }}
@@ -1204,85 +1267,121 @@ export const ChatView: React.FC = () => {
                 )}
 
                 {/* Action Buttons */}
-                {matches.length > 0 && (
-                  <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
-                    <Button
-                      size="small"
-                      variant="contained"
-                      startIcon={<Play size={14} />}
-                      onClick={() => handlePlayMatches(matches)}
-                      sx={{
-                        textTransform: 'none',
-                        borderRadius: '10px',
-                        fontSize: '12px',
-                        fontWeight: 600,
-                        bgcolor: 'var(--color-stop-1, #6366f1)',
-                        '&:hover': {
-                          bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 85%, #ffffff)',
-                        },
-                      }}
-                    >
-                      Play
-                    </Button>
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      startIcon={<ListPlus size={14} />}
-                      onClick={() => handleQueueMatches(matches)}
-                      sx={{
-                        textTransform: 'none',
-                        borderRadius: '10px',
-                        fontSize: '12px',
-                        fontWeight: 600,
-                        color: '#e4e4e7',
-                        borderColor: 'rgba(255,255,255,0.16)',
-                        '&:hover': {
-                          borderColor: 'rgba(255,255,255,0.32)',
-                          bgcolor: 'rgba(255,255,255,0.06)',
-                        },
-                      }}
-                    >
-                      Queue
-                    </Button>
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      startIcon={<FolderPlus size={14} />}
-                      onClick={() =>
-                        void openSavePlaylistDialog(matches, msg.query, msg.result?.total_matched)
-                      }
-                      sx={{
-                        textTransform: 'none',
-                        borderRadius: '10px',
-                        fontSize: '12px',
-                        fontWeight: 600,
-                        color: '#e4e4e7',
-                        borderColor: 'rgba(255,255,255,0.16)',
-                        '&:hover': {
-                          borderColor: 'rgba(255,255,255,0.32)',
-                          bgcolor: 'rgba(255,255,255,0.06)',
-                        },
-                      }}
-                    >
-                      {(msg.result?.total_matched ?? 0) > matches.length
-                        ? `Save all (${msg.result!.total_matched})`
-                        : 'Save as playlist'}
-                    </Button>
-                    <Tooltip title="Delete this turn">
-                      <IconButton
+                {matches.length > 0 && (() => {
+                  const isTurnPlaying = Boolean(playingTurnIds[msg.id]);
+                  const isTurnQueued = Boolean(queuedTurnIds[msg.id]);
+                  const isTurnSaved = Boolean(savedTurnIds[msg.id]);
+                  return (
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
+                      <Button
                         size="small"
-                        onClick={() => handleDeleteTurn(msg.id)}
+                        variant="contained"
+                        startIcon={isTurnPlaying ? <Check size={14} /> : <Play size={14} />}
+                        onClick={() => handlePlayMatches(matches, undefined, msg.id)}
                         sx={{
-                          ml: 'auto',
-                          color: '#71717a',
-                          '&:hover': { color: '#f87171', bgcolor: 'rgba(239,68,68,0.1)' },
+                          textTransform: 'none',
+                          borderRadius: '10px',
+                          fontSize: '12px',
+                          fontWeight: 600,
+                          bgcolor: isTurnPlaying ? '#10b981' : 'var(--color-stop-1, #6366f1)',
+                          transition: 'background-color 150ms ease, transform 120ms ease',
+                          '&:active': { transform: 'scale(0.97)' },
+                          '&:hover': {
+                            bgcolor: isTurnPlaying
+                              ? '#059669'
+                              : 'color-mix(in srgb, var(--color-stop-1, #6366f1) 85%, #ffffff)',
+                          },
                         }}
                       >
-                        <Trash2 size={14} />
-                      </IconButton>
-                    </Tooltip>
-                  </Box>
-                )}
+                        {isTurnPlaying ? 'Playing' : 'Play'}
+                      </Button>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        startIcon={isTurnQueued ? <Check size={14} /> : <ListPlus size={14} />}
+                        onClick={() => handleQueueMatches(matches, msg.id)}
+                        sx={{
+                          textTransform: 'none',
+                          borderRadius: '10px',
+                          fontSize: '12px',
+                          fontWeight: 600,
+                          color: isTurnQueued ? '#6ee7b7' : '#e4e4e7',
+                          borderColor: isTurnQueued
+                            ? 'rgba(16,185,129,0.55)'
+                            : 'rgba(255,255,255,0.16)',
+                          bgcolor: isTurnQueued ? 'rgba(16,185,129,0.14)' : 'transparent',
+                          transition: 'background-color 150ms ease, border-color 150ms ease, transform 120ms ease',
+                          '&:active': { transform: 'scale(0.97)' },
+                          '&:hover': {
+                            borderColor: isTurnQueued
+                              ? 'rgba(16,185,129,0.75)'
+                              : 'rgba(255,255,255,0.32)',
+                            bgcolor: isTurnQueued
+                              ? 'rgba(16,185,129,0.2)'
+                              : 'rgba(255,255,255,0.06)',
+                          },
+                        }}
+                      >
+                        {isTurnQueued ? 'Queued' : 'Queue'}
+                      </Button>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        startIcon={
+                          isTurnSaved ? <CheckCircle2 size={14} /> : <FolderPlus size={14} />
+                        }
+                        onClick={() =>
+                          void openSavePlaylistDialog(
+                            matches,
+                            msg.query,
+                            msg.result?.total_matched,
+                            msg.id
+                          )
+                        }
+                        sx={{
+                          textTransform: 'none',
+                          borderRadius: '10px',
+                          fontSize: '12px',
+                          fontWeight: 600,
+                          color: isTurnSaved ? '#6ee7b7' : '#e4e4e7',
+                          borderColor: isTurnSaved
+                            ? 'rgba(16,185,129,0.55)'
+                            : 'rgba(255,255,255,0.16)',
+                          bgcolor: isTurnSaved ? 'rgba(16,185,129,0.16)' : 'transparent',
+                          transition: 'background-color 150ms ease, border-color 150ms ease, transform 120ms ease',
+                          '&:active': { transform: 'scale(0.97)' },
+                          '&:hover': {
+                            borderColor: isTurnSaved
+                              ? 'rgba(16,185,129,0.75)'
+                              : 'rgba(255,255,255,0.32)',
+                            bgcolor: isTurnSaved
+                              ? 'rgba(16,185,129,0.22)'
+                              : 'rgba(255,255,255,0.06)',
+                          },
+                        }}
+                      >
+                        {isTurnSaved
+                          ? 'Saved'
+                          : (msg.result?.total_matched ?? 0) > matches.length
+                          ? `Save all (${msg.result!.total_matched})`
+                          : 'Save as playlist'}
+                      </Button>
+                      <Tooltip title="Delete this turn">
+                        <IconButton
+                          size="small"
+                          onClick={() => handleDeleteTurn(msg.id)}
+                          sx={{
+                            ml: 'auto',
+                            color: '#71717a',
+                            '&:hover': { color: '#f87171', bgcolor: 'rgba(239,68,68,0.1)' },
+                          }}
+                        >
+                          <Trash2 size={14} />
+                        </IconButton>
+                      </Tooltip>
+                    </Box>
+                  );
+                })()}
 
                 {/* Quick Follow-Up Suggestions */}
                 {suggestions.length > 0 && (
@@ -1343,6 +1442,7 @@ export const ChatView: React.FC = () => {
       {messages.length > 0 && (
         <Box
           component="form"
+          autoComplete="off"
           onSubmit={(e: React.FormEvent) => {
             e.preventDefault();
             sendMessage(inputValue);
@@ -1364,11 +1464,18 @@ export const ChatView: React.FC = () => {
             fullWidth
             size="small"
             variant="standard"
+            autoComplete="off"
             placeholder="Ask for a vibe, playlist, or queue…"
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value)}
             disabled={isLoading}
             slotProps={{
+              htmlInput: {
+                autoComplete: 'off',
+                'data-lpignore': 'true',
+                'data-form-type': 'other',
+                spellCheck: false,
+              },
               input: {
                 disableUnderline: true,
                 sx: {
@@ -1376,6 +1483,10 @@ export const ChatView: React.FC = () => {
                   color: '#ffffff',
                   px: 0.75,
                   py: 0.5,
+                  '& input:-webkit-autofill': {
+                    WebkitBoxShadow: '0 0 0 100px #18181b inset',
+                    WebkitTextFillColor: '#ffffff',
+                  },
                 },
               },
             }}
@@ -1465,6 +1576,9 @@ export const ChatView: React.FC = () => {
             onKeyDown={(e) => {
               if (e.key === 'Enter' && savePlaylistName.trim()) {
                 createAndPopulatePlaylist(savePlaylistName, pendingPlaylistTracks);
+                if (pendingPlaylistTurnId) {
+                  setSavedTurnIds((prev) => ({ ...prev, [pendingPlaylistTurnId]: true }));
+                }
                 setSaveDialogOpen(false);
               }
             }}
@@ -1482,6 +1596,9 @@ export const ChatView: React.FC = () => {
             disabled={!savePlaylistName.trim()}
             onClick={() => {
               createAndPopulatePlaylist(savePlaylistName, pendingPlaylistTracks);
+              if (pendingPlaylistTurnId) {
+                setSavedTurnIds((prev) => ({ ...prev, [pendingPlaylistTurnId]: true }));
+              }
               setSaveDialogOpen(false);
             }}
             sx={{

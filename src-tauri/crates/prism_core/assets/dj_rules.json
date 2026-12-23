@@ -472,7 +472,8 @@
     "hr", "hrs", "half", "an", "as", "it", "up", "next", "only", "just",
     "actually", "instead", "switch", "change", "no", "not", "without", "exclude",
     "except", "remove", "drop", "avoid", "minus", "less", "save",
-    "shorter", "longer", "quieter", "louder", "faster", "slower"
+    "shorter", "longer", "quieter", "louder", "faster", "slower",
+    "session", "sessions", "mix", "mixes"
   ],
   "similar_to_active_phrases": [
     "like what's playing",

@@ -1,9 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   DEFAULT_LYRICS_RESYNC_THRESHOLD_PX,
+  computeCenteredScrollTopFromMetrics,
   computeScrollDelta,
   shouldResyncLyricsScroll,
   createCoalescedRafScheduler,
+  resolveLyricsScrollElementId,
 } from '../utils/lyricsScrollSync';
 
 describe('lyricsScrollSync', () => {
@@ -66,5 +68,56 @@ describe('lyricsScrollSync', () => {
     // Calling cancel again is a no-op
     scheduler.cancel();
     expect(cancelRaf).toHaveBeenCalledTimes(1);
+  });
+
+  it('resolves instrumental interludes with priority over lyric lines', () => {
+    expect(
+      resolveLyricsScrollElementId({
+        activeInterludeKey: 'lyric-interlude-4',
+        activeIndex: 4,
+        activeLineIndices: [4, 5],
+      })
+    ).toBe('lyric-interlude-4');
+
+    expect(
+      resolveLyricsScrollElementId({
+        activeInterludeKey: 'interlude-intro',
+        activeIndex: -1,
+      })
+    ).toBe('interlude-intro');
+  });
+
+  it('resolves the lowest active lyric line index when no interlude is active', () => {
+    expect(
+      resolveLyricsScrollElementId({
+        activeInterludeKey: null,
+        activeIndex: 7,
+        activeLineIndices: new Set([6, 5]),
+      })
+    ).toBe('lyric-line-5');
+
+    expect(
+      resolveLyricsScrollElementId({
+        activeInterludeKey: null,
+        activeIndex: 3,
+        activeLineIndices: [],
+      })
+    ).toBe('lyric-line-3');
+
+    expect(
+      resolveLyricsScrollElementId({
+        activeInterludeKey: null,
+        activeIndex: -1,
+        activeLineIndices: [],
+      })
+    ).toBeNull();
+  });
+
+  it('computes centered scrollTop using container and target metrics and clamps at 0', () => {
+    // Container top=100, height=500, scrollTop=200; target top=650, height=60
+    // targetTopInContent = 650 - 100 + 200 = 750; centered = 750 - 250 + 30 = 530
+    expect(computeCenteredScrollTopFromMetrics(200, 100, 500, 650, 60)).toBe(530);
+    // Clamps to 0 when target is near the top
+    expect(computeCenteredScrollTopFromMetrics(0, 0, 600, 20, 40)).toBe(0);
   });
 });

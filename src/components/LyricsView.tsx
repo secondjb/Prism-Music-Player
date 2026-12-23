@@ -17,7 +17,12 @@ import { InterludeGap, buildLyricTimingIndex, computeActiveLyricState, getLineEn
 import { calculateBalancedFontSize } from '../utils/lyricsTypography';
 import { usePrebakedBlur } from '../utils/usePrebakedBlur';
 import { smoothScrollTo30Fps } from '../utils/smoothScroll';
-import { createCoalescedRafScheduler, shouldResyncLyricsScroll } from '../utils/lyricsScrollSync';
+import {
+  computeElementCenteredScrollTop,
+  createCoalescedRafScheduler,
+  resolveLyricsScrollElementId,
+  shouldResyncLyricsScroll,
+} from '../utils/lyricsScrollSync';
 
 const hasMusicNoteOrInstrumental = (text: string): boolean => {
   if (!text) return false;
@@ -561,8 +566,26 @@ export const LyricsView: React.FC = () => {
   const scrollToActiveRef = useRef<(force?: boolean, instant?: boolean) => void>(() => {});
   const resyncLayoutRef = useRef<() => void>(() => {});
   const hasInitialLineScrollRef = useRef(false);
+  const seekResyncSchedulerRef = useRef<ReturnType<typeof createCoalescedRafScheduler> | null>(null);
+  const isUserScrolledRef = useRef(isUserScrolled);
+  isUserScrolledRef.current = isUserScrolled;
 
-  // Reset scroll lock when song is scrubbed backwards or changed
+  useEffect(() => {
+    const scheduler = createCoalescedRafScheduler(() => {
+      if (!isUserScrolledRef.current) {
+        scrollToActiveRef.current(true);
+      }
+    });
+    seekResyncSchedulerRef.current = scheduler;
+    return () => {
+      scheduler.cancel();
+      seekResyncSchedulerRef.current = null;
+    };
+  }, []);
+
+  // Reset scroll lock when song is scrubbed backwards or jumped forward.
+  // Defer scrollToActive until the next animation frame so React commits
+  // the post-seek activeInterlude/activeIndex before resolving the DOM target.
   useEffect(() => {
     let lastTime = usePlayerStore.getState().currentTime;
     const unsub = usePlayerStore.subscribe((state, prev) => {
@@ -573,15 +596,15 @@ export const LyricsView: React.FC = () => {
         lastScrolledMaxLineRef.current = -1;
         lastScrollTargetRef.current = 0;
         lastScrolledInterludeRef.current = null;
-        if (!isUserScrolled) {
-          scrollToActiveRef.current(true);
+        if (!isUserScrolledRef.current) {
+          seekResyncSchedulerRef.current?.schedule();
         }
       }
       lastTime = curTime;
     });
 
     return () => unsub();
-  }, [isUserScrolled]);
+  }, []);
 
   const maxActiveLine = activeLineIndices.size > 0
     ? Math.max(...Array.from(activeLineIndices))
@@ -591,30 +614,24 @@ export const LyricsView: React.FC = () => {
     const containerEl = containerRef.current;
     if (!containerEl) return null;
 
-    if (activeInterlude) {
-      const targetEl = document.getElementById(activeInterlude.key);
-      if (targetEl) {
-        const target = Math.max(0, targetEl.offsetTop - containerEl.clientHeight / 2 + targetEl.clientHeight / 2);
-        if (!readOnly && !force && Math.abs(containerEl.scrollTop - target) < 14) {
-          return null;
-        }
-        return target;
-      }
-      return null;
-    }
+    const targetId = resolveLyricsScrollElementId({
+      activeInterludeKey: activeInterlude?.key ?? null,
+      activeIndex,
+      activeLineIndices,
+    });
+    if (!targetId) return null;
 
-    if (activeLineIndices.size === 0 && activeIndex === -1) return null;
-
-    const currentPrimaryIdx = activeLineIndices.size > 0
-      ? Math.min(...Array.from(activeLineIndices))
-      : activeIndex;
-
-    if (currentPrimaryIdx < 0) return null;
-
-    const primaryEl = document.getElementById(`lyric-line-${currentPrimaryIdx}`);
+    const primaryEl = document.getElementById(targetId);
     if (!primaryEl) return null;
 
-    const primaryIdealScrollTop = primaryEl.offsetTop - containerEl.clientHeight / 2 + primaryEl.clientHeight / 2;
+    const primaryIdealScrollTop = computeElementCenteredScrollTop(containerEl, primaryEl);
+
+    if (activeInterlude) {
+      if (!readOnly && !force && !shouldResyncLyricsScroll(containerEl.scrollTop, primaryIdealScrollTop)) {
+        return null;
+      }
+      return primaryIdealScrollTop;
+    }
 
     const activeIndices = Array.from(activeLineIndices);
     const activeEls = activeIndices
@@ -624,13 +641,27 @@ export const LyricsView: React.FC = () => {
     let idealTop = primaryIdealScrollTop;
 
     if (activeEls.length > 1) {
-      const groupTop = Math.min(...activeEls.map((el) => el.offsetTop));
-      const groupBottom = Math.max(...activeEls.map((el) => el.offsetTop + el.clientHeight));
+      const containerRect = containerEl.getBoundingClientRect();
+      const useRects = containerRect.height > 0;
+      const groupTop = Math.min(
+        ...activeEls.map((el) =>
+          useRects ? el.getBoundingClientRect().top - containerRect.top + containerEl.scrollTop : el.offsetTop
+        )
+      );
+      const groupBottom = Math.max(
+        ...activeEls.map((el) => {
+          if (useRects) {
+            const rect = el.getBoundingClientRect();
+            return rect.top - containerRect.top + containerEl.scrollTop + rect.height;
+          }
+          return el.offsetTop + el.clientHeight;
+        })
+      );
       const groupHeight = groupBottom - groupTop;
       const groupCenter = groupTop + groupHeight / 2;
-      const idealGroupScrollTop = groupCenter - containerEl.clientHeight / 2;
+      const idealGroupScrollTop = groupCenter - (useRects ? containerRect.height : containerEl.clientHeight) / 2;
 
-      const maxDisplacement = Math.min(containerEl.clientHeight * 0.18, 120);
+      const maxDisplacement = Math.min((useRects ? containerRect.height : containerEl.clientHeight) * 0.18, 120);
       const delta = idealGroupScrollTop - primaryIdealScrollTop;
       const clampedDelta = Math.max(-maxDisplacement, Math.min(maxDisplacement, delta));
 
@@ -696,10 +727,7 @@ export const LyricsView: React.FC = () => {
       if (containerEl && typeof targetIdx === 'number') {
         const targetEl = document.getElementById(`lyric-line-${targetIdx}`);
         if (targetEl) {
-          const targetTop = Math.max(
-            0,
-            targetEl.offsetTop - containerEl.clientHeight / 2 + targetEl.clientHeight / 2
-          );
+          const targetTop = computeElementCenteredScrollTop(containerEl, targetEl);
           lastScrollTargetRef.current = targetTop;
           lastScrolledMaxLineRef.current = targetIdx;
 
@@ -721,12 +749,11 @@ export const LyricsView: React.FC = () => {
         lastScrolledMaxLineRef.current = -1;
         lastScrollTargetRef.current = 0;
         lastScrolledInterludeRef.current = null;
-        setTimeout(() => {
-          scrollToActive(true);
-        }, 50);
+        isUserScrolledRef.current = false;
+        seekResyncSchedulerRef.current?.schedule();
       }
     },
-    [seek, scrollToActive]
+    [seek]
   );
 
   // User scroll interaction tracking

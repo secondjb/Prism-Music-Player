@@ -39,16 +39,16 @@ pub struct ModelManifest {
     pub max_seq_len: usize,
 }
 
-/// Pinned manifest for opt-in Smart Match (all-MiniLM-L6-v2).
-/// Update these SHA-256 constants together with the release artifact URLs when publishing a model pack.
+/// Pinned manifest for opt-in Smart Match (all-MiniLM-L6-v2 INT8 quantized ONNX, Apache-2.0)
+/// paired with Microsoft ONNX Runtime v1.20.1 (win-x64 CPU, MIT).
 pub const DEFAULT_MANIFEST: ModelManifest = ModelManifest {
     model_id: DEFAULT_MODEL_ID,
     model_file: MODEL_FILE_NAME,
-    model_sha256: "e7d06b5c4d6658c8a0f0e1b5c1c9f6e8b9a3d5f7c2e4a6b8d0f1e3a5c7b9d1f3",
+    model_sha256: "afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1",
     tokenizer_file: TOKENIZER_FILE_NAME,
-    tokenizer_sha256: "b2c4d6e8f0a2b4c6d8e0f2a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4",
+    tokenizer_sha256: "be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037",
     ort_dylib_file: ORT_DLL_FILE_NAME,
-    ort_dylib_sha256: "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2",
+    ort_dylib_sha256: "4cb41e89b8bf30578e1dd95e9c40292d61974a4bfcd666409302c4f0c5aa8ce0",
     embedding_dim: 384,
     max_seq_len: 128,
 };
@@ -991,5 +991,37 @@ mod tests {
         assert_eq!(enc.input_ids, vec![101, 200, 201, 202, 102]);
         assert_eq!(enc.attention_mask, vec![1, 1, 1, 1, 1]);
         assert_eq!(enc.token_type_ids, vec![0, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    #[ignore = "Requires installed Smart Match model pack in %APPDATA%\\com.prism.musicplayer\\models"]
+    fn live_onnx_model_loads_and_ranks_vibes_semantically() {
+        let app_data = std::path::PathBuf::from(std::env::var("APPDATA").unwrap())
+            .join("com.prism.musicplayer");
+        let status = get_smart_match_status(&app_data);
+        assert!(
+            status.available && status.checksum_verified,
+            "Smart Match not ready: {:?}",
+            status
+        );
+
+        let session = SmartMatchSession::load(&app_data, &DEFAULT_MANIFEST).unwrap();
+        let q = session.embed_text("upbeat energetic k-pop dance anthem").unwrap();
+        let pop = session
+            .embed_text("Fierce, high-voltage electropop anthem propelled by heavy synth stabs and pounding club percussion")
+            .unwrap();
+        let ballad = session
+            .embed_text("Sparse, deeply expressive piano ballad centered on resonant chords and aching vocals")
+            .unwrap();
+
+        assert_eq!(q.len(), 384);
+        let sim_pop = cosine_similarity(&q, &pop);
+        let sim_ballad = cosine_similarity(&q, &ballad);
+        println!("sim_pop={:.4} sim_ballad={:.4}", sim_pop, sim_ballad);
+        assert!(sim_pop > sim_ballad, "expected pop ({}) > ballad ({})", sim_pop, sim_ballad);
+
+        let indexed = rebuild_smart_match_index(&app_data).unwrap();
+        println!("indexed_tracks={}", indexed);
+        assert!(indexed > 0);
     }
 }

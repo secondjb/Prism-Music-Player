@@ -1,0 +1,896 @@
+import React from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { useShallow } from 'zustand/react/shallow';
+import {
+  ChevronDown,
+  Copy,
+  Check,
+  Download,
+  Upload,
+  RefreshCw,
+  Trash2,
+  Cpu,
+  Sparkles,
+  Server,
+  ShieldCheck,
+  MessageSquareText,
+  AlertCircle,
+} from 'lucide-react';
+import TextField from '@mui/material/TextField';
+import Button from '@mui/material/Button';
+import Chip from '@mui/material/Chip';
+import Alert from '@mui/material/Alert';
+import { usePlayerStore } from '../../store/usePlayerStore';
+import type { ChatBrainMode } from '../../types/player';
+import {
+  BRAIN_OPTIONS,
+  buildExternalAiTaggingPrompt,
+  formatCurationStats,
+  isLoopbackHttpUrl,
+  parseCuratedTagsImportJson,
+  type CurationStats,
+  type LocalAiServerInfo,
+  type SmartMatchStatus,
+} from './chatSettingsHelpers';
+
+interface ChatSettingsSectionProps {
+  isCollapsed: boolean;
+  onToggleCollapse: () => void;
+  shouldShow: boolean;
+}
+
+const COMPACT_FIELD_SX = {
+  '& .MuiOutlinedInput-root': {
+    color: '#f4f4f5',
+    fontSize: '0.75rem',
+    borderRadius: '0.75rem',
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    '& fieldset': { borderColor: 'rgba(255,255,255,0.1)' },
+    '&:hover fieldset': { borderColor: 'rgba(255,255,255,0.2)' },
+    '&.Mui-focused fieldset': { borderColor: 'var(--color-stop-1, #6366f1)' },
+  },
+  '& .MuiInputLabel-root': {
+    color: '#a1a1aa',
+    fontSize: '0.75rem',
+  },
+  '& .MuiFormHelperText-root': {
+    fontSize: '0.6875rem',
+    color: '#a1a1aa',
+  },
+};
+
+export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
+  isCollapsed,
+  onToggleCollapse,
+  shouldShow,
+}) => {
+  const { chatBrainMode, setChatBrainMode, localAiConfig, setLocalAiConfig } = usePlayerStore(
+    useShallow((s) => ({
+      chatBrainMode: s.chatBrainMode,
+      setChatBrainMode: s.setChatBrainMode,
+      localAiConfig: s.localAiConfig,
+      setLocalAiConfig: s.setLocalAiConfig,
+    }))
+  );
+
+  // Local AI detection state
+  const [customUrl, setCustomUrl] = React.useState(localAiConfig.baseUrl);
+  const [detectedServers, setDetectedServers] = React.useState<LocalAiServerInfo[]>([]);
+  const [isDetectingServers, setIsDetectingServers] = React.useState(false);
+  const [localAiStatusMsg, setLocalAiStatusMsg] = React.useState<string | null>(null);
+  const [localAiError, setLocalAiError] = React.useState<string | null>(null);
+
+  // Smart Match (ONNX) state
+  const [smartMatchStatus, setSmartMatchStatus] = React.useState<SmartMatchStatus | null>(null);
+  const [smartMatchUnavailable, setSmartMatchUnavailable] = React.useState(false);
+  const [isSmartMatchBusy, setIsSmartMatchBusy] = React.useState(false);
+  const [smartMatchNotice, setSmartMatchNotice] = React.useState<string | null>(null);
+
+  // Curation stats & backup/import state
+  const [curationStats, setCurationStats] = React.useState<CurationStats | null>(null);
+  const [isLoadingStats, setIsLoadingStats] = React.useState(false);
+  const [curationFeedback, setCurationFeedback] = React.useState<{
+    severity: 'success' | 'error' | 'info';
+    text: string;
+  } | null>(null);
+  const [isExporting, setIsExporting] = React.useState(false);
+  const [isImporting, setIsImporting] = React.useState(false);
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  // Copyable External AI Tagging Prompt state
+  const [copiedPrompt, setCopiedPrompt] = React.useState(false);
+  const copyTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  React.useEffect(() => {
+    setCustomUrl(localAiConfig.baseUrl);
+  }, [localAiConfig.baseUrl]);
+
+  React.useEffect(() => {
+    return () => {
+      if (copyTimeoutRef.current) clearTimeout(copyTimeoutRef.current);
+    };
+  }, []);
+
+  const loadCurationStats = React.useCallback(async () => {
+    setIsLoadingStats(true);
+    try {
+      const stats = await invoke<CurationStats>('get_curation_stats');
+      setCurationStats(stats);
+    } catch (err) {
+      setCurationStats(null);
+      setCurationFeedback({
+        severity: 'error',
+        text: `Could not load curation stats: ${err instanceof Error ? err.message : String(err)}`,
+      });
+    } finally {
+      setIsLoadingStats(false);
+    }
+  }, []);
+
+  const loadSmartMatchStatus = React.useCallback(async () => {
+    try {
+      const status = await invoke<SmartMatchStatus>('get_smart_match_status');
+      setSmartMatchStatus(status);
+      setSmartMatchUnavailable(false);
+    } catch {
+      setSmartMatchStatus(null);
+      setSmartMatchUnavailable(true);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (!shouldShow || isCollapsed) return;
+    void loadCurationStats();
+    void loadSmartMatchStatus();
+  }, [shouldShow, isCollapsed, loadCurationStats, loadSmartMatchStatus]);
+
+  const handleDetectServers = async () => {
+    setIsDetectingServers(true);
+    setLocalAiError(null);
+    setLocalAiStatusMsg(null);
+    const trimmedCustom = customUrl.trim();
+    if (trimmedCustom && !isLoopbackHttpUrl(trimmedCustom)) {
+      setLocalAiError('Only plain http:// loopback URLs (127.0.0.1, localhost, or [::1]) are allowed.');
+      setIsDetectingServers(false);
+      return;
+    }
+
+    try {
+      const servers = await invoke<LocalAiServerInfo[]>('detect_local_ai_servers', {
+        customUrl: trimmedCustom || undefined,
+      });
+      setDetectedServers(Array.isArray(servers) ? servers : []);
+      const reachable = (servers ?? []).filter((s) => s.reachable);
+      if (reachable.length > 0) {
+        setLocalAiStatusMsg(`Detected ${reachable.length} reachable local server${reachable.length === 1 ? '' : 's'}.`);
+        if (!localAiConfig.model && reachable[0].models.length > 0) {
+          setLocalAiConfig({
+            enabled: true,
+            baseUrl: reachable[0].base_url,
+            model: reachable[0].models[0],
+          });
+        }
+      } else {
+        setLocalAiStatusMsg('No local AI servers responded on loopback ports (11434, 1234, 8080, 1337).');
+      }
+    } catch (err) {
+      setLocalAiError(
+        `Local AI detection unavailable: ${err instanceof Error ? err.message : String(err)}`
+      );
+    } finally {
+      setIsDetectingServers(false);
+    }
+  };
+
+  const handleSelectServer = (server: LocalAiServerInfo) => {
+    const nextModel = server.models.includes(localAiConfig.model)
+      ? localAiConfig.model
+      : server.models[0] ?? localAiConfig.model;
+    setLocalAiConfig({
+      enabled: true,
+      baseUrl: server.base_url,
+      model: nextModel,
+    });
+    setCustomUrl(server.base_url);
+  };
+
+  const handleRebuildSmartMatchIndex = async () => {
+    setIsSmartMatchBusy(true);
+    setSmartMatchNotice(null);
+    try {
+      await invoke('rebuild_smart_match_index');
+      setSmartMatchNotice('Smart Match index rebuild completed.');
+      await loadSmartMatchStatus();
+    } catch (err) {
+      setSmartMatchNotice(
+        `Could not rebuild index: ${err instanceof Error ? err.message : String(err)}`
+      );
+    } finally {
+      setIsSmartMatchBusy(false);
+    }
+  };
+
+  const handleDeleteSmartMatchModel = async () => {
+    if (!window.confirm('Delete the downloaded Smart Match ONNX model files from app data?')) {
+      return;
+    }
+    setIsSmartMatchBusy(true);
+    setSmartMatchNotice(null);
+    try {
+      await invoke('delete_smart_match_model');
+      setSmartMatchNotice('Smart Match model files removed.');
+      await loadSmartMatchStatus();
+    } catch (err) {
+      setSmartMatchNotice(
+        `Could not delete model: ${err instanceof Error ? err.message : String(err)}`
+      );
+    } finally {
+      setIsSmartMatchBusy(false);
+    }
+  };
+
+  const handleExportBackupJson = async () => {
+    setIsExporting(true);
+    setCurationFeedback(null);
+    try {
+      const collected: unknown[] = [];
+      let afterTrackKey: string | undefined;
+      for (let pageIndex = 0; pageIndex < 500; pageIndex++) {
+        const page = await invoke<{
+          tracks?: unknown[];
+          next_after_track_key?: string | null;
+        }>('export_tracks_for_curation', {
+          onlyUncurated: false,
+          afterTrackKey: afterTrackKey ?? null,
+          limit: 40,
+        });
+        const tracks = Array.isArray(page?.tracks) ? page.tracks : [];
+        collected.push(...tracks);
+        if (!page?.next_after_track_key || tracks.length === 0) break;
+        afterTrackKey = page.next_after_track_key;
+      }
+
+      const payload = JSON.stringify(
+        {
+          exported_at: new Date().toISOString(),
+          count: collected.length,
+          tracks: collected,
+        },
+        null,
+        2
+      );
+      const blob = new Blob([payload], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `prism-curation-export-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+
+      setCurationFeedback({
+        severity: 'success',
+        text: `Exported ${collected.length.toLocaleString()} track records to JSON.`,
+      });
+    } catch (err) {
+      setCurationFeedback({
+        severity: 'error',
+        text: `Export failed: ${err instanceof Error ? err.message : String(err)}`,
+      });
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleImportFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setIsImporting(true);
+    setCurationFeedback(null);
+    try {
+      const raw = await file.text();
+      const parsed = parseCuratedTagsImportJson(raw);
+      if (!parsed.ok) {
+        setCurationFeedback({ severity: 'error', text: parsed.error });
+        return;
+      }
+
+      const summary = await invoke<{
+        updated: number;
+        skipped_user_edited: number;
+        rejected_keys: string[];
+        remaining_uncurated: number;
+      }>('import_curated_tags', {
+        tags: parsed.tags,
+        force: false,
+      });
+
+      const rejectedNote =
+        summary.rejected_keys.length > 0
+          ? `, ${summary.rejected_keys.length} rejected`
+          : '';
+      setCurationFeedback({
+        severity: 'success',
+        text: `Imported tags: ${summary.updated} updated, ${summary.skipped_user_edited} user-edited protected${rejectedNote} (${summary.remaining_uncurated} uncurated remaining).`,
+      });
+      await loadCurationStats();
+    } catch (err) {
+      setCurationFeedback({
+        severity: 'error',
+        text: `Import failed: ${err instanceof Error ? err.message : String(err)}`,
+      });
+    } finally {
+      setIsImporting(false);
+    }
+  };
+
+  const handleCopyExternalPrompt = async () => {
+    const prompt = buildExternalAiTaggingPrompt({ batchSize: 30 });
+    try {
+      await navigator.clipboard.writeText(prompt);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = prompt;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      document.execCommand('copy');
+      textarea.remove();
+    }
+    setCopiedPrompt(true);
+    if (copyTimeoutRef.current) clearTimeout(copyTimeoutRef.current);
+    copyTimeoutRef.current = setTimeout(() => setCopiedPrompt(false), 2500);
+  };
+
+  if (!shouldShow) return null;
+
+  const formattedStats = formatCurationStats(curationStats);
+  const activeBrainOption = BRAIN_OPTIONS.find((b) => b.id === chatBrainMode) ?? BRAIN_OPTIONS[0];
+  const isModelInstalled = Boolean(smartMatchStatus?.model_installed ?? smartMatchStatus?.installed);
+  const availableModels = Array.from(
+    new Set([
+      ...detectedServers.flatMap((s) => s.models),
+      ...(localAiConfig.model ? [localAiConfig.model] : []),
+    ])
+  );
+  const customUrlValid = !customUrl.trim() || isLoopbackHttpUrl(customUrl);
+
+  return (
+    <div className="glass-card rounded-2xl border border-white/10 shadow-xl transition-all shrink-0">
+      {/* Accordion Header */}
+      <div
+        onClick={onToggleCollapse}
+        className={`flex items-center justify-between p-5 cursor-pointer hover:bg-white/[0.02] transition-colors select-none ${
+          isCollapsed ? 'rounded-2xl' : 'rounded-t-2xl'
+        }`}
+      >
+        <div className="flex items-center gap-3 min-w-0 pr-2">
+          <div
+            className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border"
+            style={{
+              backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
+              borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, transparent)',
+              color: 'var(--color-stop-1, #6366f1)',
+            }}
+          >
+            <MessageSquareText className="w-4.5 h-4.5" />
+          </div>
+          <div className="flex flex-col min-w-0">
+            <h3 className="text-sm font-bold text-white">Chat DJ & Tag Curation</h3>
+            <p className="text-xs text-zinc-400 truncate">
+              Natural-language brain selection, local AI loopback probe, Smart Match ONNX & safe MCP tagging
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 shrink-0">
+          <span className="hidden sm:inline-flex px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-white/5 border border-white/10 text-zinc-300">
+            {activeBrainOption.label.replace(' (Recommended)', '')}
+          </span>
+          <ChevronDown
+            className={`w-4 h-4 text-zinc-400 transition-transform duration-200 ${
+              !isCollapsed ? 'rotate-180' : ''
+            }`}
+          />
+        </div>
+      </div>
+
+      {/* Accordion Content */}
+      {!isCollapsed && (
+        <div className="p-5 pt-0 border-t border-white/5 flex flex-col gap-5 mt-1">
+          {/* 1. Brain Selector */}
+          <div className="flex flex-col gap-2.5 pt-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Cpu className="w-4 h-4" style={{ color: 'var(--color-stop-1, #6366f1)' }} />
+                <span className="text-xs font-semibold text-white">Chat DJ Brain</span>
+              </div>
+              <span className="text-[11px] text-zinc-400">Zero cloud API keys · Offline-first</span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {BRAIN_OPTIONS.map((option) => {
+                const isSelected = chatBrainMode === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => setChatBrainMode(option.id as ChatBrainMode)}
+                    className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer flex flex-col gap-1 ${
+                      isSelected
+                        ? 'shadow-md'
+                        : 'bg-white/5 border-white/5 hover:bg-white/[0.08] hover:border-white/10'
+                    }`}
+                    style={
+                      isSelected
+                        ? {
+                            backgroundColor:
+                              'color-mix(in srgb, var(--color-stop-1, #6366f1) 16%, rgba(24,24,27,0.75))',
+                            borderColor:
+                              'color-mix(in srgb, var(--color-stop-1, #6366f1) 55%, transparent)',
+                          }
+                        : undefined
+                    }
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-white">{option.label}</span>
+                      <Chip
+                        label={option.badge}
+                        size="small"
+                        sx={{
+                          height: 20,
+                          fontSize: '0.625rem',
+                          fontWeight: 700,
+                          color: isSelected ? '#ffffff' : '#d4d4d8',
+                          backgroundColor: isSelected
+                            ? 'var(--color-stop-1, #6366f1)'
+                            : 'rgba(255,255,255,0.08)',
+                        }}
+                      />
+                    </div>
+                    <p className="text-[11px] text-zinc-400 leading-snug">{option.description}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 2. Local AI (Loopback Only) */}
+          <div className="p-4 rounded-xl bg-white/5 border border-white/5 flex flex-col gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <Server
+                  className="w-4 h-4 shrink-0 mt-0.5"
+                  style={{ color: 'var(--color-stop-1, #6366f1)' }}
+                />
+                <div className="flex flex-col min-w-0">
+                  <span className="text-xs font-semibold text-white">Local AI Server (Loopback Only)</span>
+                  <span className="text-[11px] text-zinc-400">
+                    Auto-probes Ollama (:11434), LM Studio (:1234), llama.cpp (:8080), and Jan (:1337).
+                    Restricted to <code>127.0.0.1</code>, <code>localhost</code>, or <code>[::1]</code>.
+                  </span>
+                </div>
+              </div>
+              <Button
+                variant="outlined"
+                size="small"
+                onClick={handleDetectServers}
+                disabled={isDetectingServers}
+                startIcon={
+                  <RefreshCw className={`w-3.5 h-3.5 ${isDetectingServers ? 'animate-spin' : ''}`} />
+                }
+                sx={{
+                  textTransform: 'none',
+                  fontSize: '0.75rem',
+                  borderRadius: '0.65rem',
+                  borderColor: 'rgba(255,255,255,0.18)',
+                  color: '#ffffff',
+                  flexShrink: 0,
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {isDetectingServers ? 'Detecting…' : 'Auto-Detect Servers'}
+              </Button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <TextField
+                label="Custom loopback URL (optional)"
+                placeholder="http://127.0.0.1:11434/v1"
+                value={customUrl}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setCustomUrl(val);
+                  if (!val.trim() || isLoopbackHttpUrl(val)) {
+                    setLocalAiConfig({ baseUrl: val.trim() || 'http://127.0.0.1:11434/v1' });
+                  }
+                }}
+                error={!customUrlValid}
+                helperText={
+                  !customUrlValid
+                    ? 'Use plain http:// with 127.0.0.1, localhost, or [::1].'
+                    : 'Plain http:// loopback addresses only.'
+                }
+                size="small"
+                fullWidth
+                slotProps={{
+                  htmlInput: { spellCheck: false },
+                }}
+                sx={COMPACT_FIELD_SX}
+              />
+
+              <TextField
+                label="Model name"
+                placeholder="e.g. qwen2.5:1.5b"
+                value={localAiConfig.model}
+                onChange={(e) => setLocalAiConfig({ model: e.target.value })}
+                helperText={
+                  availableModels.length > 0
+                    ? `${availableModels.length} detected model${availableModels.length === 1 ? '' : 's'} — click a chip below or type manually.`
+                    : 'Type a model ID or click Auto-Detect Servers.'
+                }
+                size="small"
+                fullWidth
+                slotProps={{
+                  htmlInput: {
+                    list: 'prism-local-ai-models',
+                    spellCheck: false,
+                  },
+                }}
+                sx={COMPACT_FIELD_SX}
+              />
+              <datalist id="prism-local-ai-models">
+                {availableModels.map((model) => (
+                  <option key={model} value={model} />
+                ))}
+              </datalist>
+            </div>
+
+            {detectedServers.length > 0 && (
+              <div className="flex flex-col gap-2">
+                <span className="text-[11px] font-semibold text-zinc-300">Detected Servers</span>
+                <div className="flex flex-wrap gap-2">
+                  {detectedServers.map((server) => (
+                    <button
+                      key={`${server.name}-${server.base_url}`}
+                      type="button"
+                      onClick={() => handleSelectServer(server)}
+                      className={`px-3 py-1.5 rounded-lg border text-[11px] flex items-center gap-2 transition-colors cursor-pointer ${
+                        localAiConfig.baseUrl === server.base_url
+                          ? 'border-indigo-400/60 bg-indigo-500/20 text-white'
+                          : 'border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10'
+                      }`}
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          server.reachable ? 'bg-emerald-400' : 'bg-zinc-500'
+                        }`}
+                      />
+                      <span className="font-semibold">{server.name}</span>
+                      <span className="font-mono text-[10px] text-zinc-400">{server.base_url}</span>
+                      {server.models.length > 0 && (
+                        <span className="text-[10px] text-zinc-400">
+                          ({server.models.length} model{server.models.length === 1 ? '' : 's'})
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {availableModels.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {availableModels.slice(0, 12).map((model) => (
+                  <Chip
+                    key={model}
+                    label={model}
+                    size="small"
+                    onClick={() => setLocalAiConfig({ model, enabled: true })}
+                    sx={{
+                      fontSize: '0.6875rem',
+                      fontFamily: 'monospace',
+                      color: localAiConfig.model === model ? '#ffffff' : '#d4d4d8',
+                      backgroundColor:
+                        localAiConfig.model === model
+                          ? 'var(--color-stop-1, #6366f1)'
+                          : 'rgba(255,255,255,0.08)',
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+
+            {localAiStatusMsg && (
+              <p className="text-[11px] text-emerald-300/90">{localAiStatusMsg}</p>
+            )}
+            {localAiError && (
+              <div className="flex items-start gap-2 text-[11px] text-amber-300">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                <span>{localAiError}</span>
+              </div>
+            )}
+          </div>
+
+          {/* 3. Smart Match (ONNX) */}
+          <div className="p-4 rounded-xl bg-white/5 border border-white/5 flex flex-col gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <Sparkles
+                  className="w-4 h-4 shrink-0 mt-0.5"
+                  style={{ color: 'var(--color-stop-2, #8b5cf6)' }}
+                />
+                <div className="flex flex-col min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-semibold text-white">Smart Match (Opt-in ONNX)</span>
+                    <Chip
+                      label={
+                        smartMatchUnavailable
+                          ? 'Not initialized'
+                          : isModelInstalled
+                          ? 'Model Ready'
+                          : 'Not Downloaded'
+                      }
+                      size="small"
+                      sx={{
+                        height: 20,
+                        fontSize: '0.625rem',
+                        fontWeight: 700,
+                        color: isModelInstalled ? '#6ee7b7' : '#d4d4d8',
+                        backgroundColor: isModelInstalled
+                          ? 'rgba(16,185,129,0.16)'
+                          : 'rgba(255,255,255,0.08)',
+                      }}
+                    />
+                  </div>
+                  <span className="text-[11px] text-zinc-400">
+                    Embeds semantic vibe summaries locally. All downloaded model files (<code>.onnx</code>,{' '}
+                    <code>tokenizer.json</code>, <code>onnxruntime.dll</code>) are verified with hardcoded{' '}
+                    <strong>SHA-256 checksums</strong> before loading.
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  variant="outlined"
+                  size="small"
+                  onClick={handleRebuildSmartMatchIndex}
+                  disabled={isSmartMatchBusy || smartMatchUnavailable}
+                  startIcon={
+                    <RefreshCw className={`w-3.5 h-3.5 ${isSmartMatchBusy ? 'animate-spin' : ''}`} />
+                  }
+                  sx={{
+                    textTransform: 'none',
+                    fontSize: '0.75rem',
+                    borderRadius: '0.65rem',
+                    borderColor: 'rgba(255,255,255,0.18)',
+                    color: '#ffffff',
+                  }}
+                >
+                  Rebuild Index
+                </Button>
+                <Button
+                  variant="outlined"
+                  size="small"
+                  color="error"
+                  onClick={handleDeleteSmartMatchModel}
+                  disabled={isSmartMatchBusy || smartMatchUnavailable || !isModelInstalled}
+                  startIcon={<Trash2 className="w-3.5 h-3.5" />}
+                  sx={{
+                    textTransform: 'none',
+                    fontSize: '0.75rem',
+                    borderRadius: '0.65rem',
+                  }}
+                >
+                  Delete Model
+                </Button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px]">
+              <div className="p-2.5 rounded-lg bg-black/20 border border-white/5">
+                <span className="text-zinc-500 block">Status</span>
+                <span className="text-zinc-200 font-semibold">
+                  {smartMatchStatus?.status_message ??
+                    (smartMatchUnavailable
+                      ? 'Backend command unavailable'
+                      : isModelInstalled
+                      ? 'Installed & ready'
+                      : 'Optional download pending')}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-lg bg-black/20 border border-white/5">
+                <span className="text-zinc-500 block">Indexed Tracks</span>
+                <span className="text-zinc-200 font-mono font-semibold">
+                  {smartMatchStatus?.indexed_tracks != null
+                    ? `${smartMatchStatus.indexed_tracks.toLocaleString()}${
+                        smartMatchStatus.total_tracks != null
+                          ? ` / ${smartMatchStatus.total_tracks.toLocaleString()}`
+                          : ''
+                      }`
+                    : '—'}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-lg bg-black/20 border border-white/5">
+                <span className="text-zinc-500 block">Integrity</span>
+                <span className="text-zinc-200 font-semibold inline-flex items-center gap-1">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                  SHA-256 verified
+                </span>
+              </div>
+            </div>
+
+            <p className="text-[11px] text-zinc-400">
+              Cold-start notice: Smart Match works best once tracks are curated with English{' '}
+              <code>vibe_summary</code> tags. Before curation, it falls back to genre/title/artist prose.
+            </p>
+
+            {smartMatchNotice && <p className="text-[11px] text-zinc-300">{smartMatchNotice}</p>}
+          </div>
+
+          {/* 4. Curated Tags Stats, Backup/Import & Safe MCP Prompt */}
+          <div className="p-4 rounded-xl bg-white/5 border border-white/5 flex flex-col gap-3.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex flex-col">
+                <span className="text-xs font-semibold text-white">Curated Tags & MCP Handoff</span>
+                <span className="text-[11px] text-zinc-400">
+                  Tags live strictly in SQLite + atomic JSON backup—never written to audio files.
+                </span>
+              </div>
+              <Button
+                variant="text"
+                size="small"
+                onClick={() => void loadCurationStats()}
+                disabled={isLoadingStats}
+                startIcon={
+                  <RefreshCw className={`w-3.5 h-3.5 ${isLoadingStats ? 'animate-spin' : ''}`} />
+                }
+                sx={{
+                  textTransform: 'none',
+                  fontSize: '0.72rem',
+                  color: '#d4d4d8',
+                  alignSelf: 'flex-start',
+                }}
+              >
+                Refresh Stats
+              </Button>
+            </div>
+
+            {/* Stats Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-[11px]">
+              <div className="p-3 rounded-lg bg-black/20 border border-white/5">
+                <span className="text-zinc-500 block">Coverage</span>
+                <span className="text-white font-mono font-bold text-xs">{formattedStats.summary}</span>
+                <div className="w-full h-1.5 rounded-full bg-white/10 mt-2 overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${formattedStats.percentage}%`,
+                      backgroundColor: 'var(--color-stop-1, #6366f1)',
+                    }}
+                  />
+                </div>
+              </div>
+              <div className="p-3 rounded-lg bg-black/20 border border-white/5">
+                <span className="text-zinc-500 block">Protected User Edits</span>
+                <span className="text-white font-mono font-bold text-xs">
+                  {formattedStats.userEditedLabel}
+                </span>
+                <span className="text-[10px] text-zinc-400 block mt-1">
+                  Skipped unless force=true
+                </span>
+              </div>
+              <div className="p-3 rounded-lg bg-black/20 border border-white/5">
+                <span className="text-zinc-500 block">Last Backup</span>
+                <span className="text-white font-semibold text-xs truncate block">
+                  {formattedStats.lastBackupLabel}
+                </span>
+                <span className="text-[10px] text-zinc-400 block mt-1">
+                  curated_tags_backup.json
+                </span>
+              </div>
+            </div>
+
+            {/* Actions */}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Button
+                variant="contained"
+                size="small"
+                onClick={handleCopyExternalPrompt}
+                startIcon={
+                  copiedPrompt ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />
+                }
+                sx={{
+                  textTransform: 'none',
+                  fontSize: '0.75rem',
+                  fontWeight: 700,
+                  borderRadius: '0.65rem',
+                  backgroundColor: 'var(--color-stop-1, #6366f1)',
+                  color: 'var(--color-stop-1-text, #ffffff)',
+                  '&:hover': {
+                    backgroundColor: 'var(--color-stop-1, #6366f1)',
+                    filter: 'brightness(1.1)',
+                  },
+                }}
+              >
+                {copiedPrompt
+                  ? 'Copied External AI Tagging Prompt!'
+                  : 'Copy External AI Tagging Prompt'}
+              </Button>
+
+              <Button
+                variant="outlined"
+                size="small"
+                onClick={handleExportBackupJson}
+                disabled={isExporting}
+                startIcon={<Download className="w-3.5 h-3.5" />}
+                sx={{
+                  textTransform: 'none',
+                  fontSize: '0.75rem',
+                  borderRadius: '0.65rem',
+                  borderColor: 'rgba(255,255,255,0.18)',
+                  color: '#ffffff',
+                }}
+              >
+                {isExporting ? 'Exporting…' : 'Export Backup JSON'}
+              </Button>
+
+              <Button
+                variant="outlined"
+                size="small"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isImporting}
+                startIcon={<Upload className="w-3.5 h-3.5" />}
+                sx={{
+                  textTransform: 'none',
+                  fontSize: '0.75rem',
+                  borderRadius: '0.65rem',
+                  borderColor: 'rgba(255,255,255,0.18)',
+                  color: '#ffffff',
+                }}
+              >
+                {isImporting ? 'Importing…' : 'Import JSON'}
+              </Button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                className="hidden"
+                onChange={handleImportFileChange}
+              />
+            </div>
+
+            <p className="text-[11px] text-zinc-400 leading-snug">
+              The copied prompt enforces MCP-only curation (<code>prism_get_library_taxonomy</code> once,
+              keyset <code>after_track_key</code>, <code>25–40</code> tracks/batch, <code>force: false</code>,
+              verbatim <code>track_key</code>, English <code>vibe_summary</code>) and forbids touching audio
+              files, shell commands, Python, or <code>sqlite3</code> against{' '}
+              <code>%APPDATA%\com.prism.musicplayer\</code>. Optional minimal server:{' '}
+              <code>prism_mcp --mode curate</code>.
+            </p>
+
+            {curationFeedback && (
+              <Alert
+                severity={curationFeedback.severity}
+                onClose={() => setCurationFeedback(null)}
+                sx={{
+                  borderRadius: '0.75rem',
+                  fontSize: '0.75rem',
+                  py: 0.25,
+                }}
+              >
+                {curationFeedback.text}
+              </Alert>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

@@ -32,7 +32,7 @@ const CATEGORIES: { id: SettingsCategory; label: string; icon: React.ReactNode }
   { id: 'library', label: 'Library & Folders', icon: <Folder className="w-3.5 h-3.5" /> },
   { id: 'audio', label: 'Audio & Playback', icon: <Volume2 className="w-3.5 h-3.5" /> },
   { id: 'sync', label: 'Companion & Sync', icon: <Smartphone className="w-3.5 h-3.5" /> },
-  { id: 'chat', label: 'Chat & AI DJ', icon: <MessageSquareText className="w-3.5 h-3.5" /> },
+  { id: 'chat', label: 'Ray (Curator)', icon: <MessageSquareText className="w-3.5 h-3.5" /> },
   { id: 'lyrics', label: 'Lyrics & Visuals', icon: <Mic2 className="w-3.5 h-3.5" /> },
   { id: 'stats', label: 'Stats & Analytics', icon: <BarChart2 className="w-3.5 h-3.5" /> },
   { id: 'system', label: 'System & Danger', icon: <ShieldAlert className="w-3.5 h-3.5" /> },
@@ -66,7 +66,20 @@ export const SettingsView: React.FC = () => {
   const isRefreshing = isRefreshingLocal || isRefreshingLibrary;
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<SettingsCategory>('all');
+  const [selectedCategory, setSelectedCategory] = useState<SettingsCategory>(() => {
+    try {
+      const initial = sessionStorage.getItem('prism_settings_initial_category');
+      if (initial) {
+        sessionStorage.removeItem('prism_settings_initial_category');
+        if (['all', 'library', 'audio', 'sync', 'chat', 'lyrics', 'stats', 'system'].includes(initial)) {
+          return initial as SettingsCategory;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return 'all';
+  });
 
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(() => {
     try {

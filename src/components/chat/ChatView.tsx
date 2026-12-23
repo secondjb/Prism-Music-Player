@@ -32,6 +32,7 @@ import {
   Check,
   CheckCircle2,
   History,
+  Settings,
   X,
 } from 'lucide-react';
 import { usePlayerStore } from '../../store/usePlayerStore';
@@ -97,6 +98,27 @@ interface SavedConversation {
 
 const SAVED_CHATS_KEY = 'prism-chat-dj-saved';
 const RETENTION_KEY = 'prism-chat-dj-retention';
+const LOG_MISSED_ENABLED_KEY = 'prism-ray-log-missed-enabled';
+const LOG_MISSED_ENTRIES_KEY = 'prism-ray-missed-terms-log';
+
+function recordMissedTermsIfEnabled(prompt: string, unrecognized: string[], brainUsed: string) {
+  if (unrecognized.length === 0) return;
+  try {
+    if (localStorage.getItem(LOG_MISSED_ENABLED_KEY) !== '1') return;
+    const raw = localStorage.getItem(LOG_MISSED_ENTRIES_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    const entries = Array.isArray(list) ? list : [];
+    entries.push({
+      ts: new Date().toISOString(),
+      prompt,
+      unrecognized,
+      brain_used: brainUsed,
+    });
+    localStorage.setItem(LOG_MISSED_ENTRIES_KEY, JSON.stringify(entries.slice(-500)));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 const RETENTION_LABELS: Record<ChatRetention, string> = {
   off: 'Keep forever',
@@ -169,6 +191,7 @@ export const ChatView: React.FC = () => {
     currentTrack,
     chatBrainMode,
     localAiConfig,
+    setActiveTab,
     playTrack,
     addTracksToQueue,
     playNextTracks,
@@ -188,6 +211,7 @@ export const ChatView: React.FC = () => {
       currentTrack: s.currentTrack,
       chatBrainMode: s.chatBrainMode,
       localAiConfig: s.localAiConfig,
+      setActiveTab: s.setActiveTab,
       playTrack: s.playTrack,
       addTracksToQueue: s.addTracksToQueue,
       playNextTracks: s.playNextTracks,
@@ -507,6 +531,7 @@ export const ChatView: React.FC = () => {
 
         setLastBrainUsed(res.brain_used);
         setLastFallbackReason(res.fallback_reason ?? null);
+        recordMissedTermsIfEnabled(text, res.unrecognized_terms ?? [], res.brain_used);
 
         const assistantMsg: ChatMessage = {
           id: createMessageId(),
@@ -633,7 +658,7 @@ export const ChatView: React.FC = () => {
             <Sparkles size={18} />
           </Box>
           <Typography variant="subtitle1" sx={{ fontWeight: 700, fontSize: '15px', lineHeight: 1.2 }}>
-            Chat DJ
+            Ray
           </Typography>
         </Box>
 
@@ -662,6 +687,25 @@ export const ChatView: React.FC = () => {
                   : 'rgba(255, 255, 255, 0.12)',
               }}
             />
+          </Tooltip>
+          <Tooltip title="Ray settings">
+            <IconButton
+              size="small"
+              onClick={() => {
+                try {
+                  sessionStorage.setItem('prism_settings_initial_category', 'chat');
+                } catch {
+                  // ignore
+                }
+                setActiveTab('settings');
+              }}
+              sx={{
+                color: '#a1a1aa',
+                '&:hover': { color: '#ffffff', bgcolor: 'rgba(255,255,255,0.08)' },
+              }}
+            >
+              <Settings size={16} />
+            </IconButton>
           </Tooltip>
           <Tooltip title="Saved chats & auto-delete">
             <IconButton
@@ -847,7 +891,7 @@ export const ChatView: React.FC = () => {
               <Sparkles size={24} />
             </Box>
             <Typography variant="h6" sx={{ fontWeight: 700, fontSize: '20px' }}>
-              What do you want to hear?
+              Ask Ray, your Prism Music curator
             </Typography>
 
             {/* Centered Landing Input Box */}
@@ -880,7 +924,7 @@ export const ChatView: React.FC = () => {
                 size="small"
                 variant="standard"
                 autoComplete="off"
-                placeholder="Ask for a vibe, playlist, or queue…"
+                placeholder="Ask Ray for a vibe, playlist, or queue…"
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
                 disabled={isLoading}
@@ -1465,7 +1509,7 @@ export const ChatView: React.FC = () => {
             size="small"
             variant="standard"
             autoComplete="off"
-            placeholder="Ask for a vibe, playlist, or queue…"
+            placeholder="Ask Ray for a vibe, playlist, or queue…"
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value)}
             disabled={isLoading}

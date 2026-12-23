@@ -130,6 +130,60 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
   const [isImporting, setIsImporting] = React.useState(false);
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
+  // Opt-in developer logging of unrecognized terms
+  const [logMissedEnabled, setLogMissedEnabled] = React.useState<boolean>(() => {
+    try {
+      return localStorage.getItem('prism-ray-log-missed-enabled') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [missedLogCount, setMissedLogCount] = React.useState<number>(() => {
+    try {
+      const raw = localStorage.getItem('prism-ray-missed-terms-log');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.length : 0;
+    } catch {
+      return 0;
+    }
+  });
+
+  const handleToggleLogMissed = () => {
+    const next = !logMissedEnabled;
+    setLogMissedEnabled(next);
+    try {
+      localStorage.setItem('prism-ray-log-missed-enabled', next ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleExportMissedLog = () => {
+    try {
+      const raw = localStorage.getItem('prism-ray-missed-terms-log') ?? '[]';
+      const blob = new Blob([raw], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `prism-ray-missed-terms-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleClearMissedLog = () => {
+    try {
+      localStorage.removeItem('prism-ray-missed-terms-log');
+    } catch {
+      // ignore
+    }
+    setMissedLogCount(0);
+  };
+
   // Copyable External AI Tagging Prompt state
   const [copiedPrompt, setCopiedPrompt] = React.useState(false);
   const copyTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -506,7 +560,7 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
             <MessageSquareText className="w-4.5 h-4.5" />
           </div>
           <div className="flex flex-col min-w-0">
-            <h3 className="text-sm font-bold text-white">Chat DJ & Tag Curation</h3>
+            <h3 className="text-sm font-bold text-white">Ray (Curator)</h3>
             <p className="text-xs text-zinc-400 truncate">
               Brain selection, Smart Match ONNX & MCP tagging
             </p>
@@ -1124,6 +1178,63 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
                 {curationFeedback.text}
               </Alert>
             )}
+          </div>
+
+          {/* 5. Developer: Log Unrecognized Terms (Opt-in) */}
+          <div className="p-4 rounded-xl bg-white/5 border border-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-col min-w-0">
+              <span className="text-xs font-semibold text-white">
+                Log unrecognized terms (Developer)
+              </span>
+              <span className="text-[11px] text-zinc-400">
+                Locally stores prompts with missed keywords ({missedLogCount} logged, opt-in).
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+              <Button
+                variant={logMissedEnabled ? 'contained' : 'outlined'}
+                size="small"
+                onClick={handleToggleLogMissed}
+                sx={
+                  logMissedEnabled
+                    ? {
+                        textTransform: 'none',
+                        fontSize: '0.75rem',
+                        fontWeight: 700,
+                        borderRadius: '0.65rem',
+                        backgroundColor: 'var(--color-stop-1, #6366f1)',
+                        color: '#ffffff',
+                      }
+                    : OUTLINED_ACTION_BTN_SX
+                }
+              >
+                {logMissedEnabled ? 'Logging On' : 'Enable'}
+              </Button>
+              <Button
+                variant="outlined"
+                size="small"
+                onClick={handleExportMissedLog}
+                disabled={missedLogCount === 0}
+                startIcon={<Download className="w-3.5 h-3.5" />}
+                sx={OUTLINED_ACTION_BTN_SX}
+              >
+                Export
+              </Button>
+              <Button
+                variant="outlined"
+                size="small"
+                color="error"
+                onClick={handleClearMissedLog}
+                disabled={missedLogCount === 0}
+                sx={{
+                  textTransform: 'none',
+                  fontSize: '0.75rem',
+                  borderRadius: '0.65rem',
+                }}
+              >
+                Clear
+              </Button>
+            </div>
           </div>
         </div>
       )}

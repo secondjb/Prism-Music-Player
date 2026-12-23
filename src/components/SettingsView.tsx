@@ -12,30 +12,33 @@ import {
   Search,
   ShieldAlert,
   Smartphone,
+  MessageSquareText,
 } from 'lucide-react';
 import { WordSyncedLyricsFinder } from './WordSyncedLyricsFinder';
 import { LibrarySettingsSection } from './settings/LibrarySettingsSection';
 import { AudioSettingsSection } from './settings/AudioSettingsSection';
 import { CompanionSyncSection } from './settings/CompanionSyncSection';
+import { ChatSettingsSection } from './settings/ChatSettingsSection';
 import { LyricsBackgroundSection } from './settings/LyricsBackgroundSection';
 import { LyricsTypographySection } from './settings/LyricsTypographySection';
 import { StatsSettingsSection } from './settings/StatsSettingsSection';
 import { SystemSettingsSection } from './settings/SystemSettingsSection';
 import { prismDarkTheme } from '../theme/prismTheme';
 
-type SettingsCategory = 'all' | 'library' | 'audio' | 'sync' | 'lyrics' | 'stats' | 'system';
+type SettingsCategory = 'all' | 'library' | 'audio' | 'sync' | 'chat' | 'lyrics' | 'stats' | 'system';
 
 const CATEGORIES: { id: SettingsCategory; label: string; icon: React.ReactNode }[] = [
   { id: 'all', label: 'All Settings', icon: <Settings2 className="w-3.5 h-3.5" /> },
   { id: 'library', label: 'Library & Folders', icon: <Folder className="w-3.5 h-3.5" /> },
   { id: 'audio', label: 'Audio & Playback', icon: <Volume2 className="w-3.5 h-3.5" /> },
   { id: 'sync', label: 'Companion & Sync', icon: <Smartphone className="w-3.5 h-3.5" /> },
+  { id: 'chat', label: 'Chat & AI DJ', icon: <MessageSquareText className="w-3.5 h-3.5" /> },
   { id: 'lyrics', label: 'Lyrics & Visuals', icon: <Mic2 className="w-3.5 h-3.5" /> },
   { id: 'stats', label: 'Stats & Analytics', icon: <BarChart2 className="w-3.5 h-3.5" /> },
   { id: 'system', label: 'System & Danger', icon: <ShieldAlert className="w-3.5 h-3.5" /> },
 ];
 
-const ALL_SECTION_IDS = ['library', 'audio', 'sync', 'lyrics_bg', 'lyrics_typo', 'lyrics_finder', 'stats', 'system'];
+const ALL_SECTION_IDS = ['library', 'audio', 'sync', 'chat', 'lyrics_bg', 'lyrics_typo', 'lyrics_finder', 'stats', 'system'];
 const SETTINGS_COLLAPSE_STORAGE_KEY = 'prism_settings_collapsed_sections';
 
 let savedSettingsScrollTop = 0;
@@ -120,6 +123,7 @@ export const SettingsView: React.FC = () => {
       if (selectedCategory === 'library' && id !== 'library') return false;
       if (selectedCategory === 'audio' && id !== 'audio') return false;
       if (selectedCategory === 'sync' && id !== 'sync') return false;
+      if (selectedCategory === 'chat' && id !== 'chat') return false;
       if (
         selectedCategory === 'lyrics' &&
         id !== 'lyrics_bg' &&
@@ -347,6 +351,13 @@ export const SettingsView: React.FC = () => {
           onToggleCollapse={() => toggleSection('sync')}
           shouldShow={shouldShowSection('sync', 'companion sync android phone pairing remote control mdns udp discovery stats-only stats only qr wifi')}
           onOpenPairingModal={() => setIsPairingModalOpen(true)}
+        />
+
+        {/* SECTION 4: CHAT DJ & TAG CURATION */}
+        <ChatSettingsSection
+          isCollapsed={collapsedSections.has('chat')}
+          onToggleCollapse={() => toggleSection('chat')}
+          shouldShow={shouldShowSection('chat', 'chat ai dj brain auto rules smart match onnx local ollama lm studio llama jan curation tags backup import export prompt mcp')}
         />
 
         {/* SECTION 3: LYRICS BACKGROUND & ATMOSPHERE */}

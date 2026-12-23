@@ -1179,14 +1179,18 @@ export const ChatView: React.FC = () => {
                       />
                     ))}
                     {msg.query.genres.length > 1 && (
-                      <Tooltip title="Toggle between matching all genres (AND) or any genre (OR)">
+                      <Tooltip
+                        title={
+                          (msg.query.genre_match_all ?? true)
+                            ? 'Matching all genres — click to match any'
+                            : 'Matching any genre — click to match all'
+                        }
+                      >
                         <Chip
                           size="small"
                           clickable
                           disabled={isRequerying}
-                          label={
-                            (msg.query.genre_match_all ?? true) ? 'Genres: ALL (AND)' : 'Genres: ANY (OR)'
-                          }
+                          label={(msg.query.genre_match_all ?? true) ? 'Genres: All' : 'Genres: Any'}
                           onClick={() =>
                             void runRequeryForMessage(msg.id, {
                               ...msg.query!,
@@ -1209,14 +1213,18 @@ export const ChatView: React.FC = () => {
                       </Tooltip>
                     )}
                     {msg.query.languages.length > 1 && (
-                      <Tooltip title="Toggle between bilingual songs with all languages (AND) or any language (OR)">
+                      <Tooltip
+                        title={
+                          (msg.query.lang_match_all ?? false)
+                            ? 'Matching all languages — click to match any'
+                            : 'Matching any language — click to match all'
+                        }
+                      >
                         <Chip
                           size="small"
                           clickable
                           disabled={isRequerying}
-                          label={
-                            (msg.query.lang_match_all ?? false) ? 'Lang: ALL (AND)' : 'Lang: ANY (OR)'
-                          }
+                          label={(msg.query.lang_match_all ?? false) ? 'Lang: All' : 'Lang: Any'}
                           onClick={() =>
                             void runRequeryForMessage(msg.id, {
                               ...msg.query!,
@@ -1239,14 +1247,18 @@ export const ChatView: React.FC = () => {
                       </Tooltip>
                     )}
                     {msg.query.moods.length > 1 && (
-                      <Tooltip title="Toggle between matching all moods (AND) or any mood (OR)">
+                      <Tooltip
+                        title={
+                          (msg.query.mood_match_all ?? false)
+                            ? 'Matching all moods — click to match any'
+                            : 'Matching any mood — click to match all'
+                        }
+                      >
                         <Chip
                           size="small"
                           clickable
                           disabled={isRequerying}
-                          label={
-                            (msg.query.mood_match_all ?? false) ? 'Moods: ALL (AND)' : 'Moods: ANY (OR)'
-                          }
+                          label={(msg.query.mood_match_all ?? false) ? 'Moods: All' : 'Moods: Any'}
                           onClick={() =>
                             void runRequeryForMessage(msg.id, {
                               ...msg.query!,

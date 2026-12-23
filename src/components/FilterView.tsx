@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { useTrackArt } from '../utils/useTrackArt';
-import { Track } from '../types/player';
+import { Track, DjQuery, DjQueryResult } from '../types/player';
 import { ArtistLinks } from './common/ArtistLinks';
 import { filterAndSortTracksByRelevance } from '../utils/searchRelevance';
 import { invoke } from '@tauri-apps/api/core';
@@ -321,6 +321,42 @@ export const FilterView: React.FC = () => {
   const [filteredTrackIds, setFilteredTrackIds] = useState<string[]>([]);
   const [isFiltering, setIsFiltering] = useState(false);
 
+  // Ray Curator & Lyric Metrics manual filters (intersected via dj_requery)
+  const [showRayFilters, setShowRayFilters] = useState(false);
+  const [rayGenres, setRayGenres] = useState<string[]>([]);
+  const [rayGenreAll, setRayGenreAll] = useState(true);
+  const [rayMoods, setRayMoods] = useState<string[]>([]);
+  const [rayMoodAll, setRayMoodAll] = useState(false);
+  const [rayActivities, setRayActivities] = useState<string[]>([]);
+  const [rayLanguages, setRayLanguages] = useState<string[]>([]);
+  const [rayLangAll, setRayLangAll] = useState(false);
+  const [rayCleanOnly, setRayCleanOnly] = useState(false);
+  const [rayBilingual, setRayBilingual] = useState(false);
+  const [rayMinimalVocals, setRayMinimalVocals] = useState(false);
+  const [rayFastFlow, setRayFastFlow] = useState(false);
+  const [rayNoLongIntro, setRayNoLongIntro] = useState(false);
+  const [raySoaringVocals, setRaySoaringVocals] = useState(false);
+  const [rayMatchedIds, setRayMatchedIds] = useState<Set<string> | null>(null);
+
+  const hasActiveRayFilters =
+    rayGenres.length > 0 ||
+    rayMoods.length > 0 ||
+    rayActivities.length > 0 ||
+    rayLanguages.length > 0 ||
+    rayCleanOnly ||
+    rayBilingual ||
+    rayMinimalVocals ||
+    rayFastFlow ||
+    rayNoLongIntro ||
+    raySoaringVocals;
+
+  const toggleInList = (
+    setter: React.Dispatch<React.SetStateAction<string[]>>,
+    value: string
+  ) => {
+    setter((prev) => (prev.includes(value) ? prev.filter((x) => x !== value) : [...prev, value]));
+  };
+
   // Extract unique Genres and Keys from current library for dropdowns
   const availableGenres = useMemo(() => {
     const set = new Set<string>();
@@ -400,6 +436,20 @@ export const FilterView: React.FC = () => {
     setKeyQuery('');
     setUseBpmFilter(false);
     setBpmRange([minLibraryBpm, maxLibraryBpm]);
+    setRayGenres([]);
+    setRayGenreAll(true);
+    setRayMoods([]);
+    setRayMoodAll(false);
+    setRayActivities([]);
+    setRayLanguages([]);
+    setRayLangAll(false);
+    setRayCleanOnly(false);
+    setRayBilingual(false);
+    setRayMinimalVocals(false);
+    setRayFastFlow(false);
+    setRayNoLongIntro(false);
+    setRaySoaringVocals(false);
+    setRayMatchedIds(null);
   };
 
   // Debounced execution of Rust filter command
@@ -493,12 +543,76 @@ export const FilterView: React.FC = () => {
     trackMap,
   ]);
 
+  // Intersect manual Ray Curator / Lyric Metric filters when any are selected
+  useEffect(() => {
+    if (!hasActiveRayFilters) {
+      setRayMatchedIds(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      const q: DjQuery = {
+        genres: rayGenres,
+        genre_match_all: rayGenres.length > 1 ? rayGenreAll : undefined,
+        exclude_genres: [],
+        moods: rayMoods,
+        mood_match_all: rayMoods.length > 1 ? rayMoodAll : undefined,
+        exclude_moods: [],
+        activities: rayActivities,
+        languages: rayLanguages,
+        lang_match_all: rayLanguages.length > 1 ? rayLangAll : undefined,
+        exclude_languages: [],
+        vocal_types: rayMinimalVocals ? ['minimal-vocals'] : [],
+        exclude_versions: [],
+        fts_terms: [],
+        limit: 5000,
+      };
+      if (rayCleanOnly) (q as unknown as Record<string, unknown>).clean_only = true;
+      if (rayBilingual) (q as unknown as Record<string, unknown>).bilingual_only = true;
+      if (rayMinimalVocals) (q as unknown as Record<string, unknown>).max_vocal_ratio = 0.35;
+      if (rayFastFlow) (q as unknown as Record<string, unknown>).min_vocal_speed = 4.5;
+      if (rayNoLongIntro) (q as unknown as Record<string, unknown>).max_intro_secs = 10.0;
+      if (raySoaringVocals) (q as unknown as Record<string, unknown>).soaring_vocals = true;
+      try {
+        const res = await invoke<DjQueryResult>('dj_requery', { query: q });
+        if (!cancelled) {
+          setRayMatchedIds(new Set(res.tracks.map((m) => m.id)));
+        }
+      } catch (e) {
+        console.warn('Ray filter requery error:', e);
+        if (!cancelled) setRayMatchedIds(null);
+      }
+    }, 150);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [
+    hasActiveRayFilters,
+    rayGenres,
+    rayGenreAll,
+    rayMoods,
+    rayMoodAll,
+    rayActivities,
+    rayLanguages,
+    rayLangAll,
+    rayCleanOnly,
+    rayBilingual,
+    rayMinimalVocals,
+    rayFastFlow,
+    rayNoLongIntro,
+    raySoaringVocals,
+  ]);
+
   // Array of resolved matching Track objects (relevance-sorted when keyword query is present)
   const filteredTracks = useMemo(() => {
-    const resolved = filteredTrackIds.map((id) => trackMap.get(id)).filter((t): t is Track => Boolean(t));
+    const baseIds = rayMatchedIds
+      ? filteredTrackIds.filter((id) => rayMatchedIds.has(id))
+      : filteredTrackIds;
+    const resolved = baseIds.map((id) => trackMap.get(id)).filter((t): t is Track => Boolean(t));
     if (!query.trim()) return resolved;
     return filterAndSortTracksByRelevance(resolved, query);
-  }, [filteredTrackIds, trackMap, query]);
+  }, [filteredTrackIds, rayMatchedIds, trackMap, query]);
 
   // Handle Save as New Playlist with custom inline popover
   const handleOpenSaveModal = () => {
@@ -1322,6 +1436,206 @@ let savedFilterScrollTop = 0;
                 />
               </div>
             </div>
+          </div>
+
+          {/* Row 4: Ray Curator & Lyric Metric Filters (Collapsible) */}
+          <div className="pt-3 border-t border-white/5 flex flex-col gap-3">
+            <button
+              type="button"
+              onClick={() => setShowRayFilters((v) => !v)}
+              className="flex items-center justify-between text-xs font-semibold text-zinc-200 hover:text-white transition-colors cursor-pointer"
+            >
+              <span className="flex items-center gap-2">
+                <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--color-stop-1, #818cf8)' }} />
+                Ray Curator & Lyric Filters
+                {hasActiveRayFilters && (
+                  <span
+                    className="px-2 py-0.5 rounded-full text-[10px] font-bold text-white"
+                    style={{ backgroundColor: 'var(--color-stop-1, #6366f1)' }}
+                  >
+                    Active
+                  </span>
+                )}
+              </span>
+              <ChevronDown
+                className={`w-4 h-4 text-zinc-400 transition-transform ${showRayFilters ? 'rotate-180' : ''}`}
+              />
+            </button>
+
+            {showRayFilters && (
+              <div className="flex flex-col gap-3 p-3.5 rounded-2xl bg-white/5 border border-white/5 text-xs">
+                {/* Curated Genres */}
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold text-zinc-400">Genres</span>
+                    {rayGenres.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setRayGenreAll((v) => !v)}
+                        className="px-2 py-0.5 rounded-md bg-white/10 hover:bg-white/20 text-[10px] font-semibold text-white cursor-pointer"
+                      >
+                        {rayGenreAll ? 'All' : 'Any'}
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {['pop', 'k-pop', 'j-pop', 'rock', 'classic-rock', 'pop-rock', 'alternative-rock', 'ballad', 'hip-hop', 'r&b', 'indie', 'electronic', 'jazz', 'anime'].map((g) => (
+                      <button
+                        key={g}
+                        type="button"
+                        onClick={() => toggleInList(setRayGenres, g)}
+                        className={`px-2.5 py-1 rounded-lg border text-[11px] transition-colors cursor-pointer ${
+                          rayGenres.includes(g)
+                            ? 'text-white border-white/25'
+                            : 'bg-white/5 text-zinc-300 border-white/10 hover:bg-white/10'
+                        }`}
+                        style={
+                          rayGenres.includes(g)
+                            ? { backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, transparent)' }
+                            : undefined
+                        }
+                      >
+                        {g}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Curated Moods */}
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold text-zinc-400">Moods</span>
+                    {rayMoods.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setRayMoodAll((v) => !v)}
+                        className="px-2 py-0.5 rounded-md bg-white/10 hover:bg-white/20 text-[10px] font-semibold text-white cursor-pointer"
+                      >
+                        {rayMoodAll ? 'All' : 'Any'}
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {['calm', 'chill', 'upbeat', 'energetic', 'happy', 'sad', 'melancholic', 'nostalgic', 'dark', 'dreamy', 'romantic', 'cozy'].map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => toggleInList(setRayMoods, m)}
+                        className={`px-2.5 py-1 rounded-lg border text-[11px] transition-colors cursor-pointer ${
+                          rayMoods.includes(m)
+                            ? 'text-white border-white/25'
+                            : 'bg-white/5 text-zinc-300 border-white/10 hover:bg-white/10'
+                        }`}
+                        style={
+                          rayMoods.includes(m)
+                            ? { backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, transparent)' }
+                            : undefined
+                        }
+                      >
+                        {m}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Activities & Languages */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-[11px] font-semibold text-zinc-400">Activities</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {['workout', 'gaming', 'study', 'focus', 'sleep', 'relax', 'driving', 'party', 'coding'].map((a) => (
+                        <button
+                          key={a}
+                          type="button"
+                          onClick={() => toggleInList(setRayActivities, a)}
+                          className={`px-2.5 py-1 rounded-lg border text-[11px] transition-colors cursor-pointer ${
+                            rayActivities.includes(a)
+                              ? 'text-white border-white/25'
+                              : 'bg-white/5 text-zinc-300 border-white/10 hover:bg-white/10'
+                          }`}
+                          style={
+                            rayActivities.includes(a)
+                              ? { backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, transparent)' }
+                              : undefined
+                          }
+                        >
+                          {a}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-zinc-400">Languages</span>
+                      {rayLanguages.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setRayLangAll((v) => !v)}
+                          className="px-2 py-0.5 rounded-md bg-white/10 hover:bg-white/20 text-[10px] font-semibold text-white cursor-pointer"
+                        >
+                          {rayLangAll ? 'All' : 'Any'}
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {['en', 'ko', 'ja', 'zh', 'es', 'fr'].map((l) => (
+                        <button
+                          key={l}
+                          type="button"
+                          onClick={() => toggleInList(setRayLanguages, l)}
+                          className={`px-2.5 py-1 rounded-lg border text-[11px] transition-colors cursor-pointer ${
+                            rayLanguages.includes(l)
+                              ? 'text-white border-white/25'
+                              : 'bg-white/5 text-zinc-300 border-white/10 hover:bg-white/10'
+                          }`}
+                          style={
+                            rayLanguages.includes(l)
+                              ? { backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, transparent)' }
+                              : undefined
+                          }
+                        >
+                          {l}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Lyric Metrics Quick Toggles */}
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-[11px] font-semibold text-zinc-400">Lyric traits</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { label: 'Clean only', active: rayCleanOnly, toggle: () => setRayCleanOnly((v) => !v) },
+                      { label: 'Bilingual', active: rayBilingual, toggle: () => setRayBilingual((v) => !v) },
+                      { label: 'Minimal vocals', active: rayMinimalVocals, toggle: () => setRayMinimalVocals((v) => !v) },
+                      { label: 'Fast flow', active: rayFastFlow, toggle: () => setRayFastFlow((v) => !v) },
+                      { label: 'No long intro', active: rayNoLongIntro, toggle: () => setRayNoLongIntro((v) => !v) },
+                      { label: 'Soaring vocals', active: raySoaringVocals, toggle: () => setRaySoaringVocals((v) => !v) },
+                    ].map((item) => (
+                      <button
+                        key={item.label}
+                        type="button"
+                        onClick={item.toggle}
+                        className={`px-2.5 py-1 rounded-lg border text-[11px] transition-colors cursor-pointer ${
+                          item.active
+                            ? 'text-white border-white/25'
+                            : 'bg-white/5 text-zinc-300 border-white/10 hover:bg-white/10'
+                        }`}
+                        style={
+                          item.active
+                            ? { backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, transparent)' }
+                            : undefined
+                        }
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
         </div>

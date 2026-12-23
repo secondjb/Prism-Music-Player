@@ -71,7 +71,17 @@ export const PlaylistView: React.FC = () => {
         .filter((t): t is Track => Boolean(t));
     }
     if (plTracks.length > 0) {
-      playTrack(plTracks[0], plTracks);
+      const isShuffle = usePlayerStore.getState().shuffleEnabled;
+      if (isShuffle && plTracks.length > 1) {
+        const shuffled = [...plTracks];
+        for (let i = shuffled.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+        }
+        playTrack(shuffled[0], shuffled);
+      } else {
+        playTrack(plTracks[0], plTracks);
+      }
     }
   };
 

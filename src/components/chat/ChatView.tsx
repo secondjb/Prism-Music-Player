@@ -35,6 +35,7 @@ import {
   History,
   Plus,
   Settings,
+  Shuffle,
   X,
 } from 'lucide-react';
 import { usePlayerStore } from '../../store/usePlayerStore';
@@ -213,6 +214,15 @@ function createMessageId(): string {
   return `msg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function shuffleArray<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
 export const ChatView: React.FC = () => {
   const {
     tracks,
@@ -282,6 +292,7 @@ export const ChatView: React.FC = () => {
 
   // Per-turn tactile button feedback states
   const [playingTurnIds, setPlayingTurnIds] = useState<Record<string, boolean>>({});
+  const [shuffledTurnIds, setShuffledTurnIds] = useState<Record<string, boolean>>({});
   const [queuedTurnIds, setQueuedTurnIds] = useState<Record<string, boolean>>({});
   const [savedTurnIds, setSavedTurnIds] = useState<Record<string, boolean>>({});
   const [isCurrentPinned, setIsCurrentPinned] = useState(false);
@@ -395,13 +406,44 @@ export const ChatView: React.FC = () => {
         return;
       }
       saveQueueSnapshot();
-      const first = startTrack ?? resolved[0];
-      playTrack(first, resolved);
-      if (turnId) flashTurnState(setPlayingTurnIds, turnId);
+      const shouldShuffle = !startTrack && usePlayerStore.getState().shuffleEnabled && resolved.length > 1;
+      const list = shouldShuffle ? shuffleArray(resolved) : resolved;
+      const first = startTrack ?? list[0];
+      playTrack(first, list);
+      if (turnId) flashTurnState(shouldShuffle ? setShuffledTurnIds : setPlayingTurnIds, turnId);
       showToast(
-        `Playing ${resolved.length} ${resolved.length === 1 ? 'track' : 'tracks'} from Chat DJ`,
+        `${shouldShuffle ? 'Playing shuffled' : 'Playing'} ${list.length} ${list.length === 1 ? 'track' : 'tracks'} from Ray`,
         true
       );
+    },
+    [tracks, saveQueueSnapshot, playTrack, showToast, flashTurnState]
+  );
+
+  const handleShufflePlayMatches = useCallback(
+    async (matches: DjTrackMatch[], query?: DjQuery, totalMatched?: number, turnId?: string) => {
+      let sourceMatches = matches;
+      if (query && totalMatched != null && totalMatched > matches.length) {
+        try {
+          const fullResult = await invoke<DjQueryResult>('dj_requery', {
+            query: { ...query, limit: totalMatched },
+          });
+          if (Array.isArray(fullResult?.tracks) && fullResult.tracks.length > matches.length) {
+            sourceMatches = fullResult.tracks;
+          }
+        } catch {
+          // Fall back to visible matches
+        }
+      }
+      const resolved = mapMatchesToTracks(sourceMatches, tracks);
+      if (resolved.length === 0) {
+        showToast('No matching tracks are currently loaded in the library.');
+        return;
+      }
+      saveQueueSnapshot();
+      const shuffled = shuffleArray(resolved);
+      playTrack(shuffled[0], shuffled);
+      if (turnId) flashTurnState(setShuffledTurnIds, turnId);
+      showToast(`Playing ${shuffled.length} tracks shuffled`, true);
     },
     [tracks, saveQueueSnapshot, playTrack, showToast, flashTurnState]
   );
@@ -413,9 +455,13 @@ export const ChatView: React.FC = () => {
         showToast('No matching tracks are currently loaded in the library.');
         return;
       }
-      addTracksToQueue(resolved);
+      const shouldShuffle = usePlayerStore.getState().shuffleEnabled && resolved.length > 1;
+      const list = shouldShuffle ? shuffleArray(resolved) : resolved;
+      addTracksToQueue(list);
       if (turnId) flashTurnState(setQueuedTurnIds, turnId);
-      showToast(`Added ${resolved.length} ${resolved.length === 1 ? 'track' : 'tracks'} to queue`);
+      showToast(
+        `Added ${list.length} ${shouldShuffle ? 'shuffled ' : ''}${list.length === 1 ? 'track' : 'tracks'} to queue`
+      );
     },
     [tracks, addTracksToQueue, showToast, flashTurnState]
   );
@@ -1582,6 +1628,7 @@ export const ChatView: React.FC = () => {
                 {/* Action Buttons */}
                 {matches.length > 0 && (() => {
                   const isTurnPlaying = Boolean(playingTurnIds[msg.id]);
+                  const isTurnShuffled = Boolean(shuffledTurnIds[msg.id]);
                   const isTurnQueued = Boolean(queuedTurnIds[msg.id]);
                   const isTurnSaved = Boolean(savedTurnIds[msg.id]);
                   return (
@@ -1607,6 +1654,42 @@ export const ChatView: React.FC = () => {
                         }}
                       >
                         {isTurnPlaying ? 'Playing' : 'Play'}
+                      </Button>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        startIcon={isTurnShuffled ? <Check size={14} /> : <Shuffle size={14} />}
+                        onClick={() =>
+                          void handleShufflePlayMatches(
+                            matches,
+                            msg.query,
+                            msg.result?.total_matched,
+                            msg.id
+                          )
+                        }
+                        sx={{
+                          textTransform: 'none',
+                          borderRadius: '10px',
+                          fontSize: '12px',
+                          fontWeight: 600,
+                          color: isTurnShuffled ? '#6ee7b7' : '#e4e4e7',
+                          borderColor: isTurnShuffled
+                            ? 'rgba(16,185,129,0.55)'
+                            : 'rgba(255,255,255,0.16)',
+                          bgcolor: isTurnShuffled ? 'rgba(16,185,129,0.14)' : 'transparent',
+                          transition: 'background-color 150ms ease, border-color 150ms ease, transform 120ms ease',
+                          '&:active': { transform: 'scale(0.97)' },
+                          '&:hover': {
+                            borderColor: isTurnShuffled
+                              ? 'rgba(16,185,129,0.75)'
+                              : 'rgba(255,255,255,0.32)',
+                            bgcolor: isTurnShuffled
+                              ? 'rgba(16,185,129,0.2)'
+                              : 'rgba(255,255,255,0.06)',
+                          },
+                        }}
+                      >
+                        {isTurnShuffled ? 'Shuffled' : 'Shuffle'}
                       </Button>
                       <Button
                         size="small"

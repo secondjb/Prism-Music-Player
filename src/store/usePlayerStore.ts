@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist, PersistStorage, StorageValue } from 'zustand/middleware';
-import { Track, ActiveTab, SleepTimer, RepeatMode, Playlist, RefreshLibraryResult, BackgroundType, LyricsLayoutMode, LyricsArtSize, PopoutLyricsSettings } from '../types/player';
+import { Track, ActiveTab, SleepTimer, RepeatMode, Playlist, RefreshLibraryResult, BackgroundType, LyricsLayoutMode, LyricsArtSize, PopoutLyricsSettings, ChatBrainMode, LocalAiConfig } from '../types/player';
 import { P2pSyncInfo, SavedRemoteHost } from '../types/sync';
 import { invoke } from '@tauri-apps/api/core';
 import { fetchLatestRelease, UpdateCheckResult } from '../utils/updateChecker';
@@ -325,7 +325,34 @@ export const getStoredPopoutLyricsSettings = (): PopoutLyricsSettings => {
   return defaultPopoutLyricsSettings;
 };
 
+export interface QueueSnapshot {
+  queue: Track[];
+  originalQueue: Track[];
+  userQueue: Track[];
+  currentTrack: Track | null;
+  currentIndex: number;
+  isPlaying: boolean;
+  isPlayingFromUserQueue: boolean;
+  shuffleHistory: number[];
+  pendingNextCycleQueue: Track[] | null;
+}
+
+export const DEFAULT_LOCAL_AI_CONFIG: LocalAiConfig = {
+  enabled: true,
+  baseUrl: 'http://127.0.0.1:11434/v1',
+  model: '',
+  timeoutMs: 5000,
+};
+
 interface PlayerState {
+  // Chat DJ settings (persisted) & queue undo snapshot (in-memory only)
+  chatBrainMode: ChatBrainMode;
+  setChatBrainMode: (mode: ChatBrainMode) => void;
+  localAiConfig: LocalAiConfig;
+  setLocalAiConfig: (config: Partial<LocalAiConfig>) => void;
+  previousQueueSnapshot: QueueSnapshot | null;
+  saveQueueSnapshot: () => void;
+  undoQueueSnapshot: () => boolean;
   popoutLyricsSettings: PopoutLyricsSettings;
   setPopoutLyricsSettings: (settings: Partial<PopoutLyricsSettings>) => void;
   audioAnalysisProgress: { current: number; total: number } | null;
@@ -1179,6 +1206,60 @@ export const usePlayerStore = create<PlayerState>()(
       setLyricsLayoutMode: (mode) => set({ lyricsLayoutMode: mode }),
       lyricsArtSize: 'compact',
       setLyricsArtSize: (size) => set({ lyricsArtSize: size }),
+
+      chatBrainMode: 'auto',
+      setChatBrainMode: (mode) => set({ chatBrainMode: mode }),
+      localAiConfig: { ...DEFAULT_LOCAL_AI_CONFIG },
+      setLocalAiConfig: (config) =>
+        set((state) => ({
+          localAiConfig: { ...state.localAiConfig, ...config },
+        })),
+      previousQueueSnapshot: null,
+      saveQueueSnapshot: () => {
+        const s = get();
+        set({
+          previousQueueSnapshot: {
+            queue: [...s.queue],
+            originalQueue: [...s.originalQueue],
+            userQueue: [...s.userQueue],
+            currentTrack: s.currentTrack,
+            currentIndex: s.currentIndex,
+            isPlaying: s.isPlaying,
+            isPlayingFromUserQueue: s.isPlayingFromUserQueue,
+            shuffleHistory: [...s.shuffleHistory],
+            pendingNextCycleQueue: s.pendingNextCycleQueue ? [...s.pendingNextCycleQueue] : null,
+          },
+        });
+      },
+      undoQueueSnapshot: () => {
+        const snap = get().previousQueueSnapshot;
+        if (!snap) return false;
+        set({
+          queue: snap.queue,
+          originalQueue: snap.originalQueue,
+          userQueue: snap.userQueue,
+          currentTrack: snap.currentTrack,
+          currentIndex: snap.currentIndex,
+          isPlaying: snap.isPlaying,
+          isPlayingFromUserQueue: snap.isPlayingFromUserQueue,
+          shuffleHistory: snap.shuffleHistory,
+          pendingNextCycleQueue: snap.pendingNextCycleQueue,
+          previousQueueSnapshot: null,
+        });
+        if (window.__TAURI_INTERNALS__) {
+          if (snap.currentTrack && snap.isPlaying) {
+            const gain = getEffectiveReplayGain(snap.currentTrack, get().replayGainMode, get().tracks);
+            invoke('play_audio', {
+              path: snap.currentTrack.path,
+              replayGainDb: gain,
+            }).catch(() => {});
+          } else if (!snap.isPlaying) {
+            invoke('pause_audio').catch(() => {});
+          }
+          get().syncNextTrackToBackend();
+        }
+        return true;
+      },
 
       popoutLyricsSettings: getStoredPopoutLyricsSettings(),
       setPopoutLyricsSettings: (settings) =>
@@ -3331,6 +3412,8 @@ export const usePlayerStore = create<PlayerState>()(
         verifiedCommaArtistsCache: state.verifiedCommaArtistsCache,
         autoFetchArtistImages: state.autoFetchArtistImages,
         autoVerifyCommaArtists: state.autoVerifyCommaArtists,
+        chatBrainMode: state.chatBrainMode,
+        localAiConfig: state.localAiConfig,
       }),
     }
   )

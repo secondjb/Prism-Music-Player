@@ -1,0 +1,1155 @@
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { useShallow } from 'zustand/react/shallow';
+import Box from '@mui/material/Box';
+import Typography from '@mui/material/Typography';
+import Chip from '@mui/material/Chip';
+import Button from '@mui/material/Button';
+import IconButton from '@mui/material/IconButton';
+import TextField from '@mui/material/TextField';
+import Tooltip from '@mui/material/Tooltip';
+import Snackbar from '@mui/material/Snackbar';
+import CircularProgress from '@mui/material/CircularProgress';
+import Dialog from '@mui/material/Dialog';
+import DialogTitle from '@mui/material/DialogTitle';
+import DialogContent from '@mui/material/DialogContent';
+import DialogActions from '@mui/material/DialogActions';
+import {
+  Sparkles,
+  Send,
+  Play,
+  ListPlus,
+  FolderPlus,
+  Trash2,
+  RotateCcw,
+  AlertTriangle,
+  Info,
+  X,
+} from 'lucide-react';
+import { usePlayerStore } from '../../store/usePlayerStore';
+import {
+  DjAction,
+  DjChatTurnResponse,
+  DjQuery,
+  DjQueryResult,
+  DjTrackMatch,
+  Track,
+} from '../../types/player';
+import {
+  DjFilterChip,
+  buildFollowUpSuggestions,
+  computeTrackKey,
+  formatActionSummary,
+  formatBrainLabel,
+  formatDuration,
+  formatTotalDuration,
+  getFilterChips,
+  mapMatchesToTracks,
+  removeFilterChip,
+} from './chatActions';
+
+interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  timestamp: number;
+  query?: DjQuery;
+  action?: DjAction;
+  result?: DjQueryResult;
+  brainUsed?: string;
+  fallbackReason?: string | null;
+  unrecognizedTerms?: string[];
+  usedFallbackChips?: string[];
+  error?: string | null;
+}
+
+interface SnackbarState {
+  open: boolean;
+  message: string;
+  canUndo: boolean;
+}
+
+const STARTER_PROMPTS = [
+  'upbeat kpop for gaming, no ballads',
+  'quiet songs to help me sleep',
+  'instrumental only',
+  "queue 10 songs like what's playing",
+];
+
+function createMessageId(): string {
+  return `msg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export const ChatView: React.FC = () => {
+  const {
+    tracks,
+    currentTrack,
+    chatBrainMode,
+    localAiConfig,
+    playTrack,
+    addTracksToQueue,
+    playNextTracks,
+    createPlaylist,
+    addTracksToPlaylist,
+    pause,
+    resume,
+    togglePlay,
+    nextTrack,
+    previousTrack,
+    startSleepTimer,
+    saveQueueSnapshot,
+    undoQueueSnapshot,
+  } = usePlayerStore(
+    useShallow((s) => ({
+      tracks: s.tracks,
+      currentTrack: s.currentTrack,
+      chatBrainMode: s.chatBrainMode,
+      localAiConfig: s.localAiConfig,
+      playTrack: s.playTrack,
+      addTracksToQueue: s.addTracksToQueue,
+      playNextTracks: s.playNextTracks,
+      createPlaylist: s.createPlaylist,
+      addTracksToPlaylist: s.addTracksToPlaylist,
+      pause: s.pause,
+      resume: s.resume,
+      togglePlay: s.togglePlay,
+      nextTrack: s.nextTrack,
+      previousTrack: s.previousTrack,
+      startSleepTimer: s.startSleepTimer,
+      saveQueueSnapshot: s.saveQueueSnapshot,
+      undoQueueSnapshot: s.undoQueueSnapshot,
+    }))
+  );
+
+  // Kept strictly in memory (NOT persisted to localStorage) to protect the ~5 MB quota.
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [inputValue, setInputValue] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [requeryingId, setRequeryingId] = useState<string | null>(null);
+  const [lastBrainUsed, setLastBrainUsed] = useState<string>('rules');
+  const [lastFallbackReason, setLastFallbackReason] = useState<string | null>(null);
+  const [snackbar, setSnackbar] = useState<SnackbarState>({
+    open: false,
+    message: '',
+    canUndo: false,
+  });
+
+  const [saveDialogOpen, setSaveDialogOpen] = useState(false);
+  const [savePlaylistName, setSavePlaylistName] = useState('');
+  const [pendingPlaylistTracks, setPendingPlaylistTracks] = useState<Track[]>([]);
+
+  const scrollEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    scrollEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [messages.length, isLoading]);
+
+  const showToast = useCallback((message: string, canUndo = false) => {
+    setSnackbar({ open: true, message, canUndo });
+  }, []);
+
+  const handlePlayMatches = useCallback(
+    (matches: DjTrackMatch[], startTrack?: Track) => {
+      const resolved = mapMatchesToTracks(matches, tracks);
+      if (resolved.length === 0) {
+        showToast('No matching tracks are currently loaded in the library.');
+        return;
+      }
+      saveQueueSnapshot();
+      const first = startTrack ?? resolved[0];
+      playTrack(first, resolved);
+      showToast(
+        `Playing ${resolved.length} ${resolved.length === 1 ? 'track' : 'tracks'} from Chat DJ`,
+        true
+      );
+    },
+    [tracks, saveQueueSnapshot, playTrack, showToast]
+  );
+
+  const handleQueueMatches = useCallback(
+    (matches: DjTrackMatch[]) => {
+      const resolved = mapMatchesToTracks(matches, tracks);
+      if (resolved.length === 0) {
+        showToast('No matching tracks are currently loaded in the library.');
+        return;
+      }
+      addTracksToQueue(resolved);
+      showToast(`Added ${resolved.length} ${resolved.length === 1 ? 'track' : 'tracks'} to queue`);
+    },
+    [tracks, addTracksToQueue, showToast]
+  );
+
+  const createAndPopulatePlaylist = useCallback(
+    (name: string, trackList: Track[]) => {
+      const trimmed = name.trim();
+      if (!trimmed || trackList.length === 0) return;
+      createPlaylist(trimmed);
+      const updated = usePlayerStore.getState().playlists;
+      const created = updated[updated.length - 1];
+      if (created) {
+        addTracksToPlaylist(
+          created.id,
+          trackList.map((t) => t.id)
+        );
+      }
+      showToast(
+        `Saved "${trimmed}" (${trackList.length} ${trackList.length === 1 ? 'track' : 'tracks'})`
+      );
+    },
+    [createPlaylist, addTracksToPlaylist, showToast]
+  );
+
+  const openSavePlaylistDialog = useCallback(
+    (matches: DjTrackMatch[]) => {
+      const resolved = mapMatchesToTracks(matches, tracks);
+      if (resolved.length === 0) {
+        showToast('No matching tracks to save.');
+        return;
+      }
+      setPendingPlaylistTracks(resolved);
+      setSavePlaylistName(`DJ Mix · ${new Date().toLocaleDateString()}`);
+      setSaveDialogOpen(true);
+    },
+    [tracks, showToast]
+  );
+
+  const executeReturnedAction = useCallback(
+    (action: DjAction, matches: DjTrackMatch[]) => {
+      switch (action.type) {
+        case 'play_now':
+          if (matches.length > 0) handlePlayMatches(matches);
+          break;
+        case 'queue_next': {
+          const resolved = mapMatchesToTracks(matches, tracks);
+          if (resolved.length > 0) {
+            playNextTracks(resolved);
+            showToast(`Queued ${resolved.length} ${resolved.length === 1 ? 'track' : 'tracks'} up next`);
+          }
+          break;
+        }
+        case 'add_to_queue':
+          if (matches.length > 0) handleQueueMatches(matches);
+          break;
+        case 'create_playlist': {
+          const resolved = mapMatchesToTracks(matches, tracks);
+          if (resolved.length > 0) {
+            createAndPopulatePlaylist(action.name, resolved);
+          }
+          break;
+        }
+        case 'set_sleep_timer':
+          startSleepTimer('time', action.minutes);
+          showToast(`Sleep timer set for ${action.minutes}m`);
+          break;
+        case 'playback_control': {
+          const cmd = action.cmd.toLowerCase();
+          if (cmd === 'pause' || cmd === 'stop') pause();
+          else if (cmd === 'resume' || cmd === 'play') resume();
+          else if (cmd === 'toggle') togglePlay();
+          else if (cmd === 'next' || cmd === 'skip') nextTrack(true);
+          else if (cmd === 'previous' || cmd === 'prev') previousTrack();
+          break;
+        }
+        case 'query_only':
+        default:
+          break;
+      }
+    },
+    [
+      tracks,
+      handlePlayMatches,
+      handleQueueMatches,
+      playNextTracks,
+      createAndPopulatePlaylist,
+      startSleepTimer,
+      pause,
+      resume,
+      togglePlay,
+      nextTrack,
+      previousTrack,
+      showToast,
+    ]
+  );
+
+  const getPreviousQuery = useCallback((): DjQuery | null => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const m = messages[i];
+      if (m.role === 'assistant' && m.query) {
+        return m.query;
+      }
+    }
+    return null;
+  }, [messages]);
+
+  const sendMessage = useCallback(
+    async (rawText: string) => {
+      const text = rawText.trim();
+      if (!text || isLoading) return;
+
+      const userMsg: ChatMessage = {
+        id: createMessageId(),
+        role: 'user',
+        text,
+        timestamp: Date.now(),
+      };
+      const prevQuery = getPreviousQuery();
+      const activeTrackKey = currentTrack ? computeTrackKey(currentTrack) : null;
+
+      setMessages((prev) => [...prev, userMsg]);
+      setInputValue('');
+      setIsLoading(true);
+
+      try {
+        const res = await invoke<DjChatTurnResponse>('dj_chat_turn', {
+          message: text,
+          previousQuery: prevQuery,
+          activeTrackKey,
+          brainMode: chatBrainMode,
+          localAiConfig,
+        });
+
+        setLastBrainUsed(res.brain_used);
+        setLastFallbackReason(res.fallback_reason ?? null);
+
+        const assistantMsg: ChatMessage = {
+          id: createMessageId(),
+          role: 'assistant',
+          text: formatActionSummary(res.action, res.result.total_matched),
+          timestamp: Date.now(),
+          query: res.query,
+          action: res.action,
+          result: res.result,
+          brainUsed: res.brain_used,
+          fallbackReason: res.fallback_reason ?? null,
+          unrecognizedTerms: res.unrecognized_terms,
+          usedFallbackChips: res.used_fallback_chips,
+        };
+        setMessages((prev) => [...prev, assistantMsg]);
+        executeReturnedAction(res.action, res.result.tracks);
+      } catch (err) {
+        const errMsg = typeof err === 'string' ? err : err instanceof Error ? err.message : 'Failed to run Chat DJ.';
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: createMessageId(),
+            role: 'assistant',
+            text: 'Could not process that request.',
+            timestamp: Date.now(),
+            error: errMsg,
+          },
+        ]);
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [
+      isLoading,
+      getPreviousQuery,
+      currentTrack,
+      chatBrainMode,
+      localAiConfig,
+      executeReturnedAction,
+    ]
+  );
+
+  const handleRemoveChip = useCallback(
+    async (msgId: string, currentQuery: DjQuery, chip: DjFilterChip) => {
+      const nextQuery = removeFilterChip(currentQuery, chip);
+      setRequeryingId(msgId);
+      try {
+        const nextResult = await invoke<DjQueryResult>('dj_requery', { query: nextQuery });
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === msgId
+              ? {
+                  ...m,
+                  query: nextResult.applied_query,
+                  result: nextResult,
+                  text: formatActionSummary({ type: 'query_only' }, nextResult.total_matched),
+                }
+              : m
+          )
+        );
+      } catch (err) {
+        const errMsg = typeof err === 'string' ? err : 'Requery failed.';
+        showToast(errMsg);
+      } finally {
+        setRequeryingId(null);
+      }
+    },
+    [showToast]
+  );
+
+  const handleUndoQueue = () => {
+    const restored = undoQueueSnapshot();
+    setSnackbar({ open: false, message: '', canUndo: false });
+    if (restored) {
+      showToast('Queue restored');
+    }
+  };
+
+  const activeBrainLabel = formatBrainLabel(chatBrainMode, lastBrainUsed);
+  const lastAssistantId = [...messages].reverse().find((m) => m.role === 'assistant')?.id;
+
+  return (
+    <Box
+      sx={{
+        flex: 1,
+        minHeight: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 1.5,
+        pb: 1.5,
+        maxWidth: '980px',
+        width: '100%',
+        mx: 'auto',
+      }}
+    >
+      {/* Header */}
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          px: 2,
+          py: 1.25,
+          borderRadius: '16px',
+          bgcolor: 'rgba(24, 24, 27, 0.55)',
+          border: '1px solid rgba(255, 255, 255, 0.08)',
+          backdropFilter: 'blur(18px)',
+        }}
+      >
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
+          <Box
+            sx={{
+              width: 34,
+              height: 34,
+              borderRadius: '10px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 24%, transparent)',
+              color: 'var(--color-stop-1, #818cf8)',
+              border: '1px solid color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, transparent)',
+            }}
+          >
+            <Sparkles size={18} />
+          </Box>
+          <Box>
+            <Typography variant="subtitle1" sx={{ fontWeight: 700, fontSize: '15px', lineHeight: 1.2 }}>
+              Chat DJ
+            </Typography>
+            <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '11px' }}>
+              Offline-first playlist builder, filters &amp; playback control
+            </Typography>
+          </Box>
+        </Box>
+
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Tooltip
+            title={
+              lastFallbackReason
+                ? lastFallbackReason
+                : `Active brain mode: ${chatBrainMode} (handled by ${lastBrainUsed})`
+            }
+          >
+            <Chip
+              size="small"
+              icon={lastFallbackReason ? <Info size={13} /> : <Sparkles size={13} />}
+              label={activeBrainLabel}
+              sx={{
+                fontSize: '11px',
+                fontWeight: 600,
+                bgcolor: lastFallbackReason
+                  ? 'rgba(245, 158, 11, 0.16)'
+                  : 'color-mix(in srgb, var(--color-stop-1, #6366f1) 18%, rgba(255,255,255,0.06))',
+                color: lastFallbackReason ? '#fcd34d' : '#e4e4e7',
+                border: '1px solid',
+                borderColor: lastFallbackReason
+                  ? 'rgba(245, 158, 11, 0.35)'
+                  : 'rgba(255, 255, 255, 0.12)',
+              }}
+            />
+          </Tooltip>
+          {messages.length > 0 && (
+            <Tooltip title="Clear conversation">
+              <IconButton
+                size="small"
+                onClick={() => {
+                  setMessages([]);
+                  setLastFallbackReason(null);
+                }}
+                sx={{
+                  color: '#a1a1aa',
+                  '&:hover': { color: '#ffffff', bgcolor: 'rgba(255,255,255,0.08)' },
+                }}
+              >
+                <Trash2 size={16} />
+              </IconButton>
+            </Tooltip>
+          )}
+        </Box>
+      </Box>
+
+      {/* Scrollable Conversation Area */}
+      <Box
+        sx={{
+          flex: 1,
+          minHeight: 0,
+          overflowY: 'auto',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 1.5,
+          pr: 0.5,
+        }}
+      >
+        {messages.length === 0 ? (
+          <Box
+            sx={{
+              flex: 1,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              textAlign: 'center',
+              gap: 2,
+              py: 6,
+            }}
+          >
+            <Box
+              sx={{
+                width: 52,
+                height: 52,
+                borderRadius: '16px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 18%, transparent)',
+                color: 'var(--color-stop-1, #818cf8)',
+                border: '1px solid color-mix(in srgb, var(--color-stop-1, #6366f1) 30%, transparent)',
+              }}
+            >
+              <Sparkles size={26} />
+            </Box>
+            <Box sx={{ maxWidth: 460 }}>
+              <Typography variant="h6" sx={{ fontWeight: 700, fontSize: '18px', mb: 0.5 }}>
+                Ask for any vibe, filter, or queue
+              </Typography>
+              <Typography variant="body2" sx={{ color: 'text.secondary', fontSize: '13px' }}>
+                Try multi-turn refinements like &ldquo;no ballads&rdquo;, &ldquo;shorter (30m)&rdquo;,
+                &ldquo;quiet only&rdquo;, or playback controls like &ldquo;sleep timer 30m&rdquo;.
+              </Typography>
+            </Box>
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, justifyContent: 'center', maxWidth: 620 }}>
+              {STARTER_PROMPTS.map((prompt) => (
+                <Chip
+                  key={prompt}
+                  label={prompt}
+                  clickable
+                  onClick={() => sendMessage(prompt)}
+                  sx={{
+                    fontSize: '12px',
+                    fontWeight: 500,
+                    bgcolor: 'rgba(255, 255, 255, 0.06)',
+                    color: '#e4e4e7',
+                    border: '1px solid rgba(255, 255, 255, 0.1)',
+                    '&:hover': {
+                      bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 24%, transparent)',
+                      borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 45%, transparent)',
+                    },
+                  }}
+                />
+              ))}
+            </Box>
+          </Box>
+        ) : (
+          messages.map((msg) => {
+            if (msg.role === 'user') {
+              return (
+                <Box key={msg.id} sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <Box
+                    sx={{
+                      maxWidth: '75%',
+                      px: 2,
+                      py: 1.1,
+                      borderRadius: '16px 16px 4px 16px',
+                      bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 28%, rgba(24,24,27,0.85))',
+                      border: '1px solid color-mix(in srgb, var(--color-stop-1, #6366f1) 40%, rgba(255,255,255,0.08))',
+                    }}
+                  >
+                    <Typography variant="body2" sx={{ fontSize: '13.5px', color: '#ffffff' }}>
+                      {msg.text}
+                    </Typography>
+                  </Box>
+                </Box>
+              );
+            }
+
+            const chips = msg.query ? getFilterChips(msg.query) : [];
+            const matches = msg.result?.tracks ?? [];
+            const relaxed = msg.result?.relaxed_filters ?? [];
+            const fallbackNotes = msg.result?.fallback_notes ?? [];
+            const unrecognized = msg.unrecognizedTerms ?? [];
+            const fallbackChips = msg.usedFallbackChips ?? [];
+            const isLatest = msg.id === lastAssistantId;
+            const suggestions =
+              isLatest && msg.query ? buildFollowUpSuggestions(msg.query, msg.result?.total_matched ?? 0) : [];
+            const isRequerying = requeryingId === msg.id;
+
+            return (
+              <Box
+                key={msg.id}
+                sx={{
+                  p: 2,
+                  borderRadius: '16px',
+                  bgcolor: 'rgba(24, 24, 27, 0.62)',
+                  border: '1px solid rgba(255, 255, 255, 0.08)',
+                  backdropFilter: 'blur(18px)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 1.25,
+                }}
+              >
+                {/* Assistant Header Row */}
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                    <Typography variant="body2" sx={{ fontWeight: 600, fontSize: '13.5px', color: '#ffffff' }}>
+                      {msg.text}
+                    </Typography>
+                    {matches.length > 0 && (
+                      <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '11.5px' }}>
+                        ({formatTotalDuration(matches)})
+                      </Typography>
+                    )}
+                    {isRequerying && <CircularProgress size={14} sx={{ color: 'var(--color-stop-1, #818cf8)' }} />}
+                  </Box>
+
+                  {msg.brainUsed && (
+                    <Tooltip title={msg.fallbackReason ?? `Handled by ${msg.brainUsed}`}>
+                      <Chip
+                        size="small"
+                        label={formatBrainLabel(chatBrainMode, msg.brainUsed)}
+                        sx={{
+                          height: 22,
+                          fontSize: '10.5px',
+                          fontWeight: 600,
+                          bgcolor: 'rgba(255,255,255,0.06)',
+                          color: '#a1a1aa',
+                          border: '1px solid rgba(255,255,255,0.08)',
+                        }}
+                      />
+                    </Tooltip>
+                  )}
+                </Box>
+
+                {msg.error && (
+                  <Typography variant="caption" sx={{ color: '#fca5a5', fontSize: '12px' }}>
+                    {msg.error}
+                  </Typography>
+                )}
+
+                {/* Removable Filter Chips */}
+                {chips.length > 0 && msg.query && (
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
+                    {chips.map((chip) => (
+                      <Chip
+                        key={chip.id}
+                        size="small"
+                        label={chip.label}
+                        deleteIcon={<X size={12} />}
+                        onDelete={() => handleRemoveChip(msg.id, msg.query!, chip)}
+                        disabled={isRequerying}
+                        sx={{
+                          height: 24,
+                          fontSize: '11.5px',
+                          fontWeight: 500,
+                          bgcolor: chip.excluded
+                            ? 'rgba(239, 68, 68, 0.14)'
+                            : 'color-mix(in srgb, var(--color-stop-1, #6366f1) 18%, rgba(255,255,255,0.06))',
+                          color: chip.excluded ? '#fca5a5' : '#e4e4e7',
+                          border: '1px solid',
+                          borderColor: chip.excluded
+                            ? 'rgba(239, 68, 68, 0.3)'
+                            : 'rgba(255, 255, 255, 0.12)',
+                          '& .MuiChip-deleteIcon': {
+                            color: chip.excluded ? '#fca5a5' : '#a1a1aa',
+                            '&:hover': { color: '#ffffff' },
+                          },
+                        }}
+                      />
+                    ))}
+                  </Box>
+                )}
+
+                {/* Honest Notes: Unrecognized, Relaxed, Fallbacks */}
+                {(unrecognized.length > 0 ||
+                  relaxed.length > 0 ||
+                  fallbackNotes.length > 0 ||
+                  fallbackChips.length > 0 ||
+                  msg.fallbackReason) && (
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
+                    {msg.fallbackReason && (
+                      <Chip
+                        size="small"
+                        icon={<Info size={12} />}
+                        label={msg.fallbackReason}
+                        sx={{
+                          height: 22,
+                          fontSize: '11px',
+                          bgcolor: 'rgba(245, 158, 11, 0.14)',
+                          color: '#fcd34d',
+                          border: '1px solid rgba(245, 158, 11, 0.28)',
+                        }}
+                      />
+                    )}
+                    {unrecognized.map((term) => (
+                      <Chip
+                        key={`unrec:${term}`}
+                        size="small"
+                        icon={<AlertTriangle size={12} />}
+                        label={`Unrecognized: "${term}"`}
+                        sx={{
+                          height: 22,
+                          fontSize: '11px',
+                          bgcolor: 'rgba(245, 158, 11, 0.12)',
+                          color: '#fcd34d',
+                          border: '1px solid rgba(245, 158, 11, 0.25)',
+                        }}
+                      />
+                    ))}
+                    {relaxed.map((rf) => (
+                      <Chip
+                        key={`relax:${rf}`}
+                        size="small"
+                        icon={<Info size={12} />}
+                        label={`Relaxed: ${rf}`}
+                        sx={{
+                          height: 22,
+                          fontSize: '11px',
+                          bgcolor: 'rgba(56, 189, 248, 0.12)',
+                          color: '#7dd3fc',
+                          border: '1px solid rgba(56, 189, 248, 0.25)',
+                        }}
+                      />
+                    ))}
+                    {fallbackChips.map((fc) => (
+                      <Chip
+                        key={`fbchip:${fc}`}
+                        size="small"
+                        icon={<Info size={12} />}
+                        label={fc}
+                        sx={{
+                          height: 22,
+                          fontSize: '11px',
+                          bgcolor: 'rgba(168, 85, 247, 0.14)',
+                          color: '#d8b4fe',
+                          border: '1px solid rgba(168, 85, 247, 0.28)',
+                        }}
+                      />
+                    ))}
+                    {fallbackNotes.map((note) => (
+                      <Chip
+                        key={`fbnote:${note}`}
+                        size="small"
+                        icon={<Info size={12} />}
+                        label={note}
+                        sx={{
+                          height: 22,
+                          fontSize: '11px',
+                          bgcolor: 'rgba(255, 255, 255, 0.06)',
+                          color: '#d4d4d8',
+                          border: '1px solid rgba(255, 255, 255, 0.12)',
+                        }}
+                      />
+                    ))}
+                  </Box>
+                )}
+
+                {/* Track Result List */}
+                {matches.length > 0 && (
+                  <Box
+                    sx={{
+                      maxHeight: 280,
+                      overflowY: 'auto',
+                      borderRadius: '12px',
+                      border: '1px solid rgba(255, 255, 255, 0.06)',
+                      bgcolor: 'rgba(9, 9, 11, 0.45)',
+                    }}
+                  >
+                    {matches.map((match, idx) => (
+                      <Box
+                        key={`${match.track_key}-${idx}`}
+                        onClick={() => {
+                          const resolved = mapMatchesToTracks([match], tracks);
+                          handlePlayMatches(matches, resolved[0]);
+                        }}
+                        sx={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 1.5,
+                          px: 1.5,
+                          py: 0.9,
+                          cursor: 'pointer',
+                          borderBottom:
+                            idx < matches.length - 1 ? '1px solid rgba(255, 255, 255, 0.04)' : 'none',
+                          transition: 'background-color 0.12s ease',
+                          '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.06)' },
+                        }}
+                      >
+                        <Box sx={{ minWidth: 0, flex: 1 }}>
+                          <Typography
+                            variant="body2"
+                            noWrap
+                            sx={{ fontSize: '13px', fontWeight: 500, color: '#ffffff' }}
+                          >
+                            {match.title}
+                          </Typography>
+                          <Typography
+                            variant="caption"
+                            noWrap
+                            sx={{ fontSize: '11.5px', color: 'text.secondary', display: 'block' }}
+                          >
+                            {match.artist}
+                            {match.album ? ` · ${match.album}` : ''}
+                          </Typography>
+                        </Box>
+
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6, flexShrink: 0 }}>
+                          {match.bpm != null && (
+                            <Box
+                              sx={{
+                                px: 0.7,
+                                py: 0.15,
+                                borderRadius: '6px',
+                                fontSize: '10px',
+                                fontFamily: 'monospace',
+                                bgcolor: 'rgba(255,255,255,0.06)',
+                                color: '#d4d4d8',
+                              }}
+                            >
+                              {match.bpm} BPM
+                            </Box>
+                          )}
+                          {match.key_sig && (
+                            <Box
+                              sx={{
+                                px: 0.7,
+                                py: 0.15,
+                                borderRadius: '6px',
+                                fontSize: '10px',
+                                fontFamily: 'monospace',
+                                bgcolor: 'rgba(255,255,255,0.06)',
+                                color: '#d4d4d8',
+                              }}
+                            >
+                              {match.key_sig}
+                            </Box>
+                          )}
+                          {match.integrated_lufs != null && (
+                            <Box
+                              sx={{
+                                px: 0.7,
+                                py: 0.15,
+                                borderRadius: '6px',
+                                fontSize: '10px',
+                                fontFamily: 'monospace',
+                                bgcolor: 'rgba(255,255,255,0.06)',
+                                color: '#a1a1aa',
+                              }}
+                            >
+                              {match.integrated_lufs.toFixed(1)} LUFS
+                            </Box>
+                          )}
+                          <Typography
+                            variant="caption"
+                            sx={{
+                              fontSize: '11px',
+                              fontFamily: 'monospace',
+                              color: '#71717a',
+                              minWidth: 34,
+                              textAlign: 'right',
+                            }}
+                          >
+                            {formatDuration(match.duration_secs)}
+                          </Typography>
+                        </Box>
+                      </Box>
+                    ))}
+                  </Box>
+                )}
+
+                {/* Action Buttons */}
+                {matches.length > 0 && (
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
+                    <Button
+                      size="small"
+                      variant="contained"
+                      startIcon={<Play size={14} />}
+                      onClick={() => handlePlayMatches(matches)}
+                      sx={{
+                        textTransform: 'none',
+                        borderRadius: '10px',
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        bgcolor: 'var(--color-stop-1, #6366f1)',
+                        '&:hover': {
+                          bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 85%, #ffffff)',
+                        },
+                      }}
+                    >
+                      Play
+                    </Button>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      startIcon={<ListPlus size={14} />}
+                      onClick={() => handleQueueMatches(matches)}
+                      sx={{
+                        textTransform: 'none',
+                        borderRadius: '10px',
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        color: '#e4e4e7',
+                        borderColor: 'rgba(255,255,255,0.16)',
+                        '&:hover': {
+                          borderColor: 'rgba(255,255,255,0.32)',
+                          bgcolor: 'rgba(255,255,255,0.06)',
+                        },
+                      }}
+                    >
+                      Queue
+                    </Button>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      startIcon={<FolderPlus size={14} />}
+                      onClick={() => openSavePlaylistDialog(matches)}
+                      sx={{
+                        textTransform: 'none',
+                        borderRadius: '10px',
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        color: '#e4e4e7',
+                        borderColor: 'rgba(255,255,255,0.16)',
+                        '&:hover': {
+                          borderColor: 'rgba(255,255,255,0.32)',
+                          bgcolor: 'rgba(255,255,255,0.06)',
+                        },
+                      }}
+                    >
+                      Save as playlist
+                    </Button>
+                  </Box>
+                )}
+
+                {/* Quick Follow-Up Suggestions */}
+                {suggestions.length > 0 && (
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, pt: 0.25 }}>
+                    {suggestions.map((suggestion) => (
+                      <Chip
+                        key={suggestion}
+                        size="small"
+                        label={suggestion}
+                        clickable
+                        onClick={() => sendMessage(suggestion)}
+                        sx={{
+                          height: 24,
+                          fontSize: '11.5px',
+                          bgcolor: 'rgba(255, 255, 255, 0.05)',
+                          color: '#d4d4d8',
+                          border: '1px dashed rgba(255, 255, 255, 0.16)',
+                          '&:hover': {
+                            bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
+                            borderStyle: 'solid',
+                            color: '#ffffff',
+                          },
+                        }}
+                      />
+                    ))}
+                  </Box>
+                )}
+              </Box>
+            );
+          })
+        )}
+
+        {isLoading && (
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 1.25,
+              px: 2,
+              py: 1.25,
+              borderRadius: '14px',
+              bgcolor: 'rgba(24, 24, 27, 0.5)',
+              border: '1px solid rgba(255, 255, 255, 0.06)',
+              width: 'fit-content',
+            }}
+          >
+            <CircularProgress size={16} sx={{ color: 'var(--color-stop-1, #818cf8)' }} />
+            <Typography variant="body2" sx={{ fontSize: '12.5px', color: 'text.secondary' }}>
+              Curating tracks...
+            </Typography>
+          </Box>
+        )}
+
+        <div ref={scrollEndRef} />
+      </Box>
+
+      {/* Input Bar */}
+      <Box
+        component="form"
+        onSubmit={(e: React.FormEvent) => {
+          e.preventDefault();
+          sendMessage(inputValue);
+        }}
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 1,
+          px: 1.5,
+          py: 0.75,
+          borderRadius: '16px',
+          bgcolor: 'rgba(24, 24, 27, 0.72)',
+          border: '1px solid rgba(255, 255, 255, 0.1)',
+          backdropFilter: 'blur(20px)',
+        }}
+      >
+        <TextField
+          fullWidth
+          size="small"
+          variant="standard"
+          placeholder='Ask for a vibe, e.g. "upbeat kpop for gaming, no ballads"'
+          value={inputValue}
+          onChange={(e) => setInputValue(e.target.value)}
+          disabled={isLoading}
+          slotProps={{
+            input: {
+              disableUnderline: true,
+              sx: {
+                fontSize: '13.5px',
+                color: '#ffffff',
+                px: 0.75,
+                py: 0.5,
+              },
+            },
+          }}
+        />
+        <IconButton
+          type="submit"
+          disabled={isLoading || !inputValue.trim()}
+          sx={{
+            bgcolor: inputValue.trim() ? 'var(--color-stop-1, #6366f1)' : 'rgba(255,255,255,0.06)',
+            color: inputValue.trim() ? '#ffffff' : '#71717a',
+            borderRadius: '12px',
+            width: 36,
+            height: 36,
+            '&:hover': {
+              bgcolor: inputValue.trim()
+                ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 85%, #ffffff)'
+                : 'rgba(255,255,255,0.1)',
+            },
+          }}
+        >
+          <Send size={16} />
+        </IconButton>
+      </Box>
+
+      {/* Queue Undo Snackbar */}
+      <Snackbar
+        open={snackbar.open}
+        autoHideDuration={6000}
+        onClose={() => setSnackbar((s) => ({ ...s, open: false }))}
+        message={snackbar.message}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+        action={
+          snackbar.canUndo ? (
+            <Button
+              size="small"
+              startIcon={<RotateCcw size={13} />}
+              onClick={handleUndoQueue}
+              sx={{
+                color: 'var(--color-stop-1, #818cf8)',
+                fontWeight: 700,
+                textTransform: 'none',
+              }}
+            >
+              Undo
+            </Button>
+          ) : undefined
+        }
+        slotProps={{
+          content: {
+            sx: {
+              bgcolor: 'rgba(24, 24, 27, 0.96)',
+              color: '#ffffff',
+              border: '1px solid rgba(255, 255, 255, 0.14)',
+              borderRadius: '12px',
+              backdropFilter: 'blur(20px)',
+            },
+          },
+        }}
+      />
+
+      {/* Save Playlist Dialog */}
+      <Dialog
+        open={saveDialogOpen}
+        onClose={() => setSaveDialogOpen(false)}
+        slotProps={{
+          paper: {
+            sx: {
+              bgcolor: '#18181b',
+              border: '1px solid rgba(255,255,255,0.12)',
+              borderRadius: '16px',
+              minWidth: 360,
+            },
+          },
+        }}
+      >
+        <DialogTitle sx={{ fontSize: '16px', fontWeight: 700 }}>Save as playlist</DialogTitle>
+        <DialogContent>
+          <TextField
+            autoFocus
+            fullWidth
+            size="small"
+            label="Playlist name"
+            value={savePlaylistName}
+            onChange={(e) => setSavePlaylistName(e.target.value)}
+            sx={{ mt: 1 }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && savePlaylistName.trim()) {
+                createAndPopulatePlaylist(savePlaylistName, pendingPlaylistTracks);
+                setSaveDialogOpen(false);
+              }
+            }}
+          />
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button
+            onClick={() => setSaveDialogOpen(false)}
+            sx={{ color: '#a1a1aa', textTransform: 'none' }}
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            disabled={!savePlaylistName.trim()}
+            onClick={() => {
+              createAndPopulatePlaylist(savePlaylistName, pendingPlaylistTracks);
+              setSaveDialogOpen(false);
+            }}
+            sx={{
+              textTransform: 'none',
+              borderRadius: '10px',
+              bgcolor: 'var(--color-stop-1, #6366f1)',
+            }}
+          >
+            Save ({pendingPlaylistTracks.length})
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </Box>
+  );
+};

@@ -133,6 +133,7 @@ export type ActiveTab =
   | 'lyrics'
   | 'settings'
   | 'filter'
+  | 'chat'
   | 'stats'
   | 'artistView'
   | 'albumView';
@@ -180,4 +181,79 @@ export interface PopoutLyricsSettings {
   alwaysOnTop: boolean;
   bgBlurAmount?: number;
   bgDimOverlay?: number;
+}
+
+export type ChatBrainMode = 'auto' | 'rules' | 'smart_match' | 'local_ai';
+
+export interface LocalAiConfig {
+  enabled: boolean;
+  baseUrl: string;      // e.g. 'http://127.0.0.1:11434/v1'
+  model: string;        // e.g. 'qwen2.5:1.5b'
+  timeoutMs: number;    // default 5000
+}
+
+export interface DjQuery {
+  genres: string[];
+  exclude_genres: string[];
+  moods: string[];
+  exclude_moods: string[];
+  activities: string[];
+  languages: string[];
+  exclude_languages: string[];
+  vocal_types: string[];
+  exclude_versions: string[];
+  bpm_min?: number | null;
+  bpm_max?: number | null;
+  energy_min?: number | null;
+  energy_max?: number | null;
+  max_lufs_db?: number | null;
+  min_lufs_db?: number | null;
+  year_min?: number | null;
+  year_max?: number | null;
+  seed_track_key?: string | null;
+  fts_terms: string[];
+  target_duration_mins?: number | null;
+  sort_by?: string | null;
+  limit?: number | null;
+}
+
+export type DjAction =
+  | { type: 'play_now' }
+  | { type: 'queue_next' }
+  | { type: 'add_to_queue' }
+  | { type: 'create_playlist'; name: string }
+  | { type: 'set_sleep_timer'; minutes: number }
+  | { type: 'playback_control'; cmd: string }
+  | { type: 'query_only' };
+
+export interface DjTrackMatch {
+  track_key: string;
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  duration_secs: number;
+  bpm?: number | null;
+  key_sig?: string | null;
+  integrated_lufs?: number | null;
+  score: number;
+  match_reasons: string[];
+}
+
+export interface DjQueryResult {
+  tracks: DjTrackMatch[];
+  total_matched: number;
+  relaxed_filters: string[];
+  applied_query: DjQuery;
+  fallback_notes: string[];
+}
+
+export interface DjChatTurnResponse {
+  query: DjQuery;
+  action: DjAction;
+  result: DjQueryResult;
+  brain_used: string;
+  fallback_reason?: string | null;
+  unrecognized_terms: string[];
+  used_fallback_chips: string[];
 }

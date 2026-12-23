@@ -8,6 +8,7 @@ pub mod local_ai;
 pub mod loudness;
 pub mod metadata;
 pub mod playback_state;
+pub mod semantic_index;
 pub mod stats;
 pub mod sync;
 

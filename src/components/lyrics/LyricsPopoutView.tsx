@@ -23,7 +23,12 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { updateLogoGradientFromImage } from '../../utils/colorExtractor';
 import { usePrebakedBlur } from '../../utils/usePrebakedBlur';
 import { smoothScrollTo30Fps } from '../../utils/smoothScroll';
-import { createCoalescedRafScheduler, shouldResyncLyricsScroll } from '../../utils/lyricsScrollSync';
+import {
+  computeElementCenteredScrollTop,
+  createCoalescedRafScheduler,
+  resolveLyricsScrollElementId,
+  shouldResyncLyricsScroll,
+} from '../../utils/lyricsScrollSync';
 import {
   Play,
   Pause,
@@ -476,6 +481,7 @@ export const LyricsPopoutView: React.FC = () => {
 
   const handleSeek = useCallback(
     (secs: number) => {
+      setIsUserScrolled(false);
       sendCommand('seek', secs);
     },
     [sendCommand]
@@ -494,24 +500,20 @@ export const LyricsPopoutView: React.FC = () => {
       const container = lyricsScrollRef.current;
       if (!container) return;
 
-      let activeEl: HTMLElement | null = null;
-      if (activeInterlude) {
-        activeEl = document.getElementById(activeInterlude.key);
-      } else if (activeIndex >= 0) {
+      const targetId = resolveLyricsScrollElementId({
+        activeInterludeKey: activeInterlude?.key ?? null,
+        activeIndex,
+      });
+
+      let activeEl: HTMLElement | null = targetId ? document.getElementById(targetId) : null;
+      if (!activeEl && !activeInterlude && activeIndex >= 0) {
         activeEl =
           activeLineRef.current ||
-          document.getElementById(`lyric-line-${activeIndex}`) ||
           document.getElementById(`popout-lyric-${activeIndex}`);
       }
 
       if (activeEl) {
-        const containerRect = container.getBoundingClientRect();
-        const elRect = activeEl.getBoundingClientRect();
-        const elTopRelativeToContent = elRect.top - containerRect.top + container.scrollTop;
-        const targetScrollTop = Math.max(
-          0,
-          elTopRelativeToContent - containerRect.height / 2 + elRect.height / 2
-        );
+        const targetScrollTop = computeElementCenteredScrollTop(container, activeEl);
         if (!shouldResyncLyricsScroll(container.scrollTop, targetScrollTop, smooth ? 4 : 2)) {
           return;
         }

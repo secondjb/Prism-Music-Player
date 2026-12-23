@@ -1396,11 +1396,29 @@ export const ChatView: React.FC = () => {
                   <Box
                     className="custom-scrollbar"
                     sx={{
-                      maxHeight: 280,
+                      maxHeight: 300,
                       overflowY: 'auto',
                       borderRadius: '12px',
                       border: '1px solid rgba(255, 255, 255, 0.06)',
                       bgcolor: 'rgba(9, 9, 11, 0.45)',
+                      scrollbarWidth: 'thin',
+                      scrollbarColor:
+                        'color-mix(in srgb, var(--color-stop-1, #6366f1) 55%, rgba(255,255,255,0.28)) transparent',
+                      '&::-webkit-scrollbar': {
+                        width: 6,
+                      },
+                      '&::-webkit-scrollbar-track': {
+                        background: 'transparent',
+                      },
+                      '&::-webkit-scrollbar-thumb': {
+                        background:
+                          'color-mix(in srgb, var(--color-stop-1, #6366f1) 55%, rgba(255,255,255,0.28))',
+                        borderRadius: '9999px',
+                      },
+                      '&::-webkit-scrollbar-thumb:hover': {
+                        background: 'var(--color-stop-1, #6366f1)',
+                        boxShadow: '0 0 8px var(--color-stop-1, #6366f1)',
+                      },
                     }}
                   >
                     {matches.map((match, idx) => (
@@ -1408,13 +1426,13 @@ export const ChatView: React.FC = () => {
                         key={`${match.track_key}-${idx}`}
                         onClick={() => {
                           const resolved = mapMatchesToTracks([match], tracks);
-                          handlePlayMatches(matches, resolved[0]);
+                          handlePlayMatches(matches, resolved[0], msg.id);
                         }}
                         sx={{
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
-                          gap: 1.5,
+                          gap: 1.25,
                           px: 1.5,
                           py: 0.9,
                           cursor: 'pointer',
@@ -1424,6 +1442,19 @@ export const ChatView: React.FC = () => {
                           '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.06)' },
                         }}
                       >
+                        <Typography
+                          variant="caption"
+                          sx={{
+                            fontSize: '11px',
+                            fontFamily: 'monospace',
+                            color: '#71717a',
+                            minWidth: 26,
+                            textAlign: 'right',
+                            flexShrink: 0,
+                          }}
+                        >
+                          {idx + 1}
+                        </Typography>
                         <Box sx={{ minWidth: 0, flex: 1 }}>
                           <Typography
                             variant="body2"
@@ -1503,6 +1534,48 @@ export const ChatView: React.FC = () => {
                         </Box>
                       </Box>
                     ))}
+                    {msg.query && (msg.result?.total_matched ?? 0) > matches.length && (
+                      <Box
+                        sx={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 1,
+                          py: 1,
+                          borderTop: '1px solid rgba(255, 255, 255, 0.06)',
+                          bgcolor: 'rgba(255, 255, 255, 0.02)',
+                        }}
+                      >
+                        <Typography variant="caption" sx={{ color: '#a1a1aa', fontSize: '11.5px' }}>
+                          Showing {matches.length} of {msg.result!.total_matched}
+                        </Typography>
+                        <Button
+                          size="small"
+                          disabled={isRequerying}
+                          onClick={() =>
+                            void runRequeryForMessage(msg.id, {
+                              ...msg.query!,
+                              limit: msg.result!.total_matched,
+                            })
+                          }
+                          sx={{
+                            textTransform: 'none',
+                            fontSize: '11.5px',
+                            fontWeight: 600,
+                            py: 0.15,
+                            px: 1,
+                            minWidth: 0,
+                            color: 'var(--color-stop-1, #818cf8)',
+                            '&:hover': {
+                              bgcolor:
+                                'color-mix(in srgb, var(--color-stop-1, #6366f1) 18%, transparent)',
+                            },
+                          }}
+                        >
+                          Show all {msg.result!.total_matched}
+                        </Button>
+                      </Box>
+                    )}
                   </Box>
                 )}
 

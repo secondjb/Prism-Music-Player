@@ -7,34 +7,33 @@ export interface BrainOption {
   description: string;
 }
 
+export const SMART_MATCH_DOCS_URL =
+  'https://github.com/secondjb/Prism-Music-Player/blob/master/docs/SMART_MATCH_SETUP.md';
+
 export const BRAIN_OPTIONS: BrainOption[] = [
   {
     id: 'auto',
-    label: 'Auto (Recommended)',
-    badge: 'Tiered',
-    description:
-      'Uses Rules first (<10 ms), escalates complex prompts to Local AI if available, then Smart Match (ONNX), with Rules fallback.',
+    label: 'Auto',
+    badge: 'Recommended',
+    description: 'Rules first, then Local AI or Smart Match for complex prompts.',
   },
   {
     id: 'rules',
     label: 'Rules',
     badge: '0 MB · Offline',
-    description:
-      'Deterministic parser using genres, moods, BPM, Camelot key, loudness, and curated tags. Instant and works out of the box.',
+    description: 'Instant local matching by genre, mood, BPM, key, and loudness.',
   },
   {
     id: 'smart_match',
     label: 'Smart Match (ONNX)',
-    badge: 'Opt-in',
-    description:
-      'Semantic similarity over curated vibe summaries paired with SQLite hard filters. Works best once tracks are curated.',
+    badge: '33 MB · Local',
+    description: 'Semantic similarity over vibe summaries plus hard filters.',
   },
   {
     id: 'local_ai',
     label: 'Local AI',
     badge: 'Loopback',
-    description:
-      'Connects strictly to a local OpenAI-compatible server (Ollama, LM Studio, llama.cpp, Jan) on 127.0.0.1 / localhost / [::1].',
+    description: 'Ollama, LM Studio, llama.cpp, or Jan on localhost.',
   },
 ];
 
@@ -72,14 +71,28 @@ export interface LocalAiServerInfo {
 }
 
 export interface SmartMatchStatus {
+  available?: boolean;
   model_installed?: boolean;
   installed?: boolean;
   model_id?: string | null;
+  models_dir?: string;
+  model_present?: boolean;
+  tokenizer_present?: boolean;
+  ort_runtime_present?: boolean;
+  indexed_track_count?: number;
   indexed_tracks?: number;
   total_tracks?: number;
   checksum_verified?: boolean;
   download_size_mb?: number | null;
+  cold_start_note?: string | null;
   status_message?: string | null;
+}
+
+export interface SmartMatchDownloadProgress {
+  step: number;
+  total_steps: number;
+  file: string;
+  message: string;
 }
 
 export interface FormattedCurationStats {

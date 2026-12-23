@@ -263,6 +263,7 @@ pub fn run() {
             commands::dj_requery,
             commands::detect_local_ai_servers,
             commands::get_smart_match_status,
+            commands::download_smart_match_model,
             commands::delete_smart_match_model,
             commands::rebuild_smart_match_index,
             commands::analyze_library_audio,

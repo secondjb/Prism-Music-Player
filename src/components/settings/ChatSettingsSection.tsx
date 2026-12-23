@@ -1,5 +1,6 @@
 import React from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { useShallow } from 'zustand/react/shallow';
 import {
   ChevronDown,
@@ -13,6 +14,8 @@ import {
   Sparkles,
   Server,
   ShieldCheck,
+  ShieldAlert,
+  ExternalLink,
   MessageSquareText,
   AlertCircle,
 } from 'lucide-react';
@@ -24,12 +27,14 @@ import { usePlayerStore } from '../../store/usePlayerStore';
 import type { ChatBrainMode } from '../../types/player';
 import {
   BRAIN_OPTIONS,
+  SMART_MATCH_DOCS_URL,
   buildExternalAiTaggingPrompt,
   formatCurationStats,
   isLoopbackHttpUrl,
   parseCuratedTagsImportJson,
   type CurationStats,
   type LocalAiServerInfo,
+  type SmartMatchDownloadProgress,
   type SmartMatchStatus,
 } from './chatSettingsHelpers';
 
@@ -46,16 +51,33 @@ const COMPACT_FIELD_SX = {
     borderRadius: '0.75rem',
     backgroundColor: 'rgba(255,255,255,0.04)',
     '& fieldset': { borderColor: 'rgba(255,255,255,0.1)' },
-    '&:hover fieldset': { borderColor: 'rgba(255,255,255,0.2)' },
+    '&:hover fieldset': { borderColor: 'rgba(255,255,255,0.22)' },
     '&.Mui-focused fieldset': { borderColor: 'var(--color-stop-1, #6366f1)' },
+    '&.Mui-error fieldset': { borderColor: '#f87171' },
   },
   '& .MuiInputLabel-root': {
     color: '#a1a1aa',
     fontSize: '0.75rem',
+    '&.Mui-focused': { color: 'var(--color-stop-1, #6366f1)' },
+    '&.Mui-error': { color: '#f87171' },
   },
   '& .MuiFormHelperText-root': {
     fontSize: '0.6875rem',
     color: '#a1a1aa',
+  },
+};
+
+const OUTLINED_ACTION_BTN_SX = {
+  textTransform: 'none',
+  fontSize: '0.75rem',
+  borderRadius: '0.65rem',
+  borderColor: 'rgba(255,255,255,0.18)',
+  color: '#ffffff',
+  flexShrink: 0,
+  whiteSpace: 'nowrap',
+  '&:hover': {
+    borderColor: 'rgba(255,255,255,0.34)',
+    backgroundColor: 'rgba(255,255,255,0.06)',
   },
 };
 
@@ -84,6 +106,8 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
   const [smartMatchStatus, setSmartMatchStatus] = React.useState<SmartMatchStatus | null>(null);
   const [smartMatchUnavailable, setSmartMatchUnavailable] = React.useState(false);
   const [isSmartMatchBusy, setIsSmartMatchBusy] = React.useState(false);
+  const [isDownloadingModel, setIsDownloadingModel] = React.useState(false);
+  const [downloadProgress, setDownloadProgress] = React.useState<SmartMatchDownloadProgress | null>(null);
   const [smartMatchNotice, setSmartMatchNotice] = React.useState<string | null>(null);
 
   // Curation stats & backup/import state
@@ -144,6 +168,18 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
     void loadSmartMatchStatus();
   }, [shouldShow, isCollapsed, loadCurationStats, loadSmartMatchStatus]);
 
+  React.useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    void listen<SmartMatchDownloadProgress>('smart-match-download-progress', (event) => {
+      setDownloadProgress(event.payload);
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, []);
+
   const handleDetectServers = async () => {
     setIsDetectingServers(true);
     setLocalAiError(null);
@@ -192,6 +228,29 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
       model: nextModel,
     });
     setCustomUrl(server.base_url);
+  };
+
+  const handleDownloadSmartMatchModel = async () => {
+    setIsDownloadingModel(true);
+    setSmartMatchNotice(null);
+    setDownloadProgress({
+      step: 1,
+      total_steps: 4,
+      file: 'all-MiniLM-L6-v2.onnx',
+      message: 'Starting download from Hugging Face & Microsoft GitHub...',
+    });
+    try {
+      const indexed = await invoke<number>('download_smart_match_model');
+      setSmartMatchNotice(`Installed and indexed ${indexed.toLocaleString()} tracks.`);
+      await loadSmartMatchStatus();
+    } catch (err) {
+      setSmartMatchNotice(
+        `Download failed: ${err instanceof Error ? err.message : String(err)}`
+      );
+    } finally {
+      setIsDownloadingModel(false);
+      setDownloadProgress(null);
+    }
   };
 
   const handleRebuildSmartMatchIndex = async () => {
@@ -351,7 +410,20 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
 
   const formattedStats = formatCurationStats(curationStats);
   const activeBrainOption = BRAIN_OPTIONS.find((b) => b.id === chatBrainMode) ?? BRAIN_OPTIONS[0];
-  const isModelInstalled = Boolean(smartMatchStatus?.model_installed ?? smartMatchStatus?.installed);
+  const isModelInstalled = Boolean(
+    smartMatchStatus?.available ??
+      smartMatchStatus?.model_installed ??
+      smartMatchStatus?.installed
+  );
+  const indexedTrackCount =
+    smartMatchStatus?.indexed_track_count ?? smartMatchStatus?.indexed_tracks ?? null;
+  const hasAnyModelFiles = Boolean(
+    smartMatchStatus?.model_present ||
+      smartMatchStatus?.tokenizer_present ||
+      smartMatchStatus?.ort_runtime_present
+  );
+  const checksumVerified = Boolean(smartMatchStatus?.checksum_verified);
+  const reachableServerCount = detectedServers.filter((s) => s.reachable).length;
   const availableModels = Array.from(
     new Set([
       ...detectedServers.flatMap((s) => s.models),
@@ -383,7 +455,7 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
           <div className="flex flex-col min-w-0">
             <h3 className="text-sm font-bold text-white">Chat DJ & Tag Curation</h3>
             <p className="text-xs text-zinc-400 truncate">
-              Natural-language brain selection, local AI loopback probe, Smart Match ONNX & safe MCP tagging
+              Brain selection, Smart Match ONNX & MCP tagging
             </p>
           </div>
         </div>
@@ -469,10 +541,9 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
                   style={{ color: 'var(--color-stop-1, #6366f1)' }}
                 />
                 <div className="flex flex-col min-w-0">
-                  <span className="text-xs font-semibold text-white">Local AI Server (Loopback Only)</span>
+                  <span className="text-xs font-semibold text-white">Local AI Server</span>
                   <span className="text-[11px] text-zinc-400">
-                    Auto-probes Ollama (:11434), LM Studio (:1234), llama.cpp (:8080), and Jan (:1337).
-                    Restricted to <code>127.0.0.1</code>, <code>localhost</code>, or <code>[::1]</code>.
+                    Loopback only (<code>127.0.0.1</code>, <code>localhost</code>, <code>[::1]</code>).
                   </span>
                 </div>
               </div>
@@ -484,17 +555,9 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
                 startIcon={
                   <RefreshCw className={`w-3.5 h-3.5 ${isDetectingServers ? 'animate-spin' : ''}`} />
                 }
-                sx={{
-                  textTransform: 'none',
-                  fontSize: '0.75rem',
-                  borderRadius: '0.65rem',
-                  borderColor: 'rgba(255,255,255,0.18)',
-                  color: '#ffffff',
-                  flexShrink: 0,
-                  whiteSpace: 'nowrap',
-                }}
+                sx={OUTLINED_ACTION_BTN_SX}
               >
-                {isDetectingServers ? 'Detecting…' : 'Auto-Detect Servers'}
+                {isDetectingServers ? 'Detecting…' : 'Auto-Detect'}
               </Button>
             </div>
 
@@ -555,31 +618,46 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
               <div className="flex flex-col gap-2">
                 <span className="text-[11px] font-semibold text-zinc-300">Detected Servers</span>
                 <div className="flex flex-wrap gap-2">
-                  {detectedServers.map((server) => (
-                    <button
-                      key={`${server.name}-${server.base_url}`}
-                      type="button"
-                      onClick={() => handleSelectServer(server)}
-                      className={`px-3 py-1.5 rounded-lg border text-[11px] flex items-center gap-2 transition-colors cursor-pointer ${
-                        localAiConfig.baseUrl === server.base_url
-                          ? 'border-indigo-400/60 bg-indigo-500/20 text-white'
-                          : 'border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10'
-                      }`}
-                    >
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full ${
-                          server.reachable ? 'bg-emerald-400' : 'bg-zinc-500'
+                  {detectedServers.map((server) => {
+                    const isSelected = localAiConfig.baseUrl === server.base_url;
+                    return (
+                      <button
+                        key={`${server.name}-${server.base_url}`}
+                        type="button"
+                        onClick={() => handleSelectServer(server)}
+                        className={`px-3 py-1.5 rounded-lg border text-[11px] leading-none inline-flex items-center gap-2 transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'text-white'
+                            : 'border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10'
                         }`}
-                      />
-                      <span className="font-semibold">{server.name}</span>
-                      <span className="font-mono text-[10px] text-zinc-400">{server.base_url}</span>
-                      {server.models.length > 0 && (
-                        <span className="text-[10px] text-zinc-400">
-                          ({server.models.length} model{server.models.length === 1 ? '' : 's'})
+                        style={
+                          isSelected
+                            ? {
+                                borderColor:
+                                  'color-mix(in srgb, var(--color-stop-1, #6366f1) 60%, transparent)',
+                                backgroundColor:
+                                  'color-mix(in srgb, var(--color-stop-1, #6366f1) 18%, rgba(24,24,27,0.65))',
+                              }
+                            : undefined
+                        }
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            server.reachable ? 'bg-emerald-400' : 'bg-zinc-500'
+                          }`}
+                        />
+                        <span className="font-semibold leading-none">{server.name}</span>
+                        <span className="font-mono text-[10px] leading-none text-zinc-400">
+                          {server.base_url}
                         </span>
-                      )}
-                    </button>
-                  ))}
+                        {server.models.length > 0 && (
+                          <span className="text-[10px] leading-none text-zinc-400">
+                            ({server.models.length})
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -607,7 +685,13 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
             )}
 
             {localAiStatusMsg && (
-              <p className="text-[11px] text-emerald-300/90">{localAiStatusMsg}</p>
+              <p
+                className={`text-[11px] ${
+                  reachableServerCount > 0 ? 'text-emerald-300/90' : 'text-zinc-400'
+                }`}
+              >
+                {localAiStatusMsg}
+              </p>
             )}
             {localAiError && (
               <div className="flex items-start gap-2 text-[11px] text-amber-300">
@@ -620,40 +704,39 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
           {/* 3. Smart Match (ONNX) */}
           <div className="p-4 rounded-xl bg-white/5 border border-white/5 flex flex-col gap-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div className="flex items-start gap-2.5 min-w-0">
+              <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
                 <Sparkles
-                  className="w-4 h-4 shrink-0 mt-0.5"
+                  className="w-4 h-4 shrink-0"
                   style={{ color: 'var(--color-stop-2, #8b5cf6)' }}
                 />
-                <div className="flex flex-col min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-xs font-semibold text-white">Smart Match (Opt-in ONNX)</span>
-                    <Chip
-                      label={
-                        smartMatchUnavailable
-                          ? 'Not initialized'
-                          : isModelInstalled
-                          ? 'Model Ready'
-                          : 'Not Downloaded'
-                      }
-                      size="small"
-                      sx={{
-                        height: 20,
-                        fontSize: '0.625rem',
-                        fontWeight: 700,
-                        color: isModelInstalled ? '#6ee7b7' : '#d4d4d8',
-                        backgroundColor: isModelInstalled
-                          ? 'rgba(16,185,129,0.16)'
-                          : 'rgba(255,255,255,0.08)',
-                      }}
-                    />
-                  </div>
-                  <span className="text-[11px] text-zinc-400">
-                    Embeds semantic vibe summaries locally. All downloaded model files (<code>.onnx</code>,{' '}
-                    <code>tokenizer.json</code>, <code>onnxruntime.dll</code>) are verified with hardcoded{' '}
-                    <strong>SHA-256 checksums</strong> before loading.
-                  </span>
-                </div>
+                <span className="text-xs font-semibold text-white">Smart Match (ONNX)</span>
+                <Chip
+                  label={
+                    smartMatchUnavailable
+                      ? 'Unavailable'
+                      : isModelInstalled
+                      ? 'Ready'
+                      : hasAnyModelFiles
+                      ? 'Checksum Mismatch'
+                      : 'Not Installed'
+                  }
+                  size="small"
+                  sx={{
+                    height: 20,
+                    fontSize: '0.625rem',
+                    fontWeight: 700,
+                    color: isModelInstalled
+                      ? '#6ee7b7'
+                      : hasAnyModelFiles
+                      ? '#fca5a5'
+                      : '#d4d4d8',
+                    backgroundColor: isModelInstalled
+                      ? 'rgba(16,185,129,0.16)'
+                      : hasAnyModelFiles
+                      ? 'rgba(239,68,68,0.16)'
+                      : 'rgba(255,255,255,0.08)',
+                  }}
+                />
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
@@ -661,17 +744,11 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
                   variant="outlined"
                   size="small"
                   onClick={handleRebuildSmartMatchIndex}
-                  disabled={isSmartMatchBusy || smartMatchUnavailable}
+                  disabled={isSmartMatchBusy || isDownloadingModel || smartMatchUnavailable || !isModelInstalled}
                   startIcon={
                     <RefreshCw className={`w-3.5 h-3.5 ${isSmartMatchBusy ? 'animate-spin' : ''}`} />
                   }
-                  sx={{
-                    textTransform: 'none',
-                    fontSize: '0.75rem',
-                    borderRadius: '0.65rem',
-                    borderColor: 'rgba(255,255,255,0.18)',
-                    color: '#ffffff',
-                  }}
+                  sx={OUTLINED_ACTION_BTN_SX}
                 >
                   Rebuild Index
                 </Button>
@@ -680,12 +757,14 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
                   size="small"
                   color="error"
                   onClick={handleDeleteSmartMatchModel}
-                  disabled={isSmartMatchBusy || smartMatchUnavailable || !isModelInstalled}
+                  disabled={isSmartMatchBusy || isDownloadingModel || smartMatchUnavailable || !hasAnyModelFiles}
                   startIcon={<Trash2 className="w-3.5 h-3.5" />}
                   sx={{
                     textTransform: 'none',
                     fontSize: '0.75rem',
                     borderRadius: '0.65rem',
+                    flexShrink: 0,
+                    whiteSpace: 'nowrap',
                   }}
                 >
                   Delete Model
@@ -693,70 +772,154 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px]">
-              <div className="p-2.5 rounded-lg bg-black/20 border border-white/5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
+              <div className="p-2.5 rounded-lg bg-black/20 border border-white/5 min-w-0">
                 <span className="text-zinc-500 block">Status</span>
-                <span className="text-zinc-200 font-semibold">
+                <span
+                  className="text-zinc-200 font-semibold block break-words leading-snug"
+                  style={{ overflowWrap: 'anywhere' }}
+                >
                   {smartMatchStatus?.status_message ??
                     (smartMatchUnavailable
-                      ? 'Backend command unavailable'
+                      ? 'Backend unavailable'
                       : isModelInstalled
-                      ? 'Installed & ready'
-                      : 'Optional download pending')}
+                      ? 'Ready'
+                      : 'Not downloaded')}
                 </span>
               </div>
-              <div className="p-2.5 rounded-lg bg-black/20 border border-white/5">
+              <div className="p-2.5 rounded-lg bg-black/20 border border-white/5 min-w-0">
                 <span className="text-zinc-500 block">Indexed Tracks</span>
                 <span className="text-zinc-200 font-mono font-semibold">
-                  {smartMatchStatus?.indexed_tracks != null
-                    ? `${smartMatchStatus.indexed_tracks.toLocaleString()}${
-                        smartMatchStatus.total_tracks != null
-                          ? ` / ${smartMatchStatus.total_tracks.toLocaleString()}`
-                          : ''
-                      }`
-                    : '—'}
+                  {indexedTrackCount != null ? indexedTrackCount.toLocaleString() : '—'}
                 </span>
               </div>
-              <div className="p-2.5 rounded-lg bg-black/20 border border-white/5">
+              <div className="p-2.5 rounded-lg bg-black/20 border border-white/5 min-w-0">
                 <span className="text-zinc-500 block">Integrity</span>
                 <span className="text-zinc-200 font-semibold inline-flex items-center gap-1">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                  SHA-256 verified
+                  {checksumVerified ? (
+                    <>
+                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      SHA-256 verified
+                    </>
+                  ) : hasAnyModelFiles ? (
+                    <>
+                      <ShieldAlert className="w-3.5 h-3.5 text-red-400 shrink-0" />
+                      SHA-256 mismatch
+                    </>
+                  ) : (
+                    <>
+                      <ShieldCheck className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                      SHA-256 pinned
+                    </>
+                  )}
                 </span>
               </div>
             </div>
 
-            <p className="text-[11px] text-zinc-400">
-              Cold-start notice: Smart Match works best once tracks are curated with English{' '}
-              <code>vibe_summary</code> tags. Before curation, it falls back to genre/title/artist prose.
-            </p>
+            {/* Dedicated Download Section */}
+            <div className="p-3 rounded-lg bg-black/20 border border-white/5 flex flex-col gap-2">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex flex-col min-w-0">
+                  <span className="text-xs font-semibold text-white">Model Download (~33 MB)</span>
+                  <span className="text-[11px] text-zinc-400 leading-snug">
+                    Downloads directly from official sources: Hugging Face (<code>all-MiniLM-L6-v2</code>,
+                    Apache-2.0) and Microsoft GitHub (<code>onnxruntime.dll</code>, MIT). Verified by SHA-256
+                    before install.
+                  </span>
+                </div>
+                <Button
+                  variant="contained"
+                  size="small"
+                  onClick={handleDownloadSmartMatchModel}
+                  disabled={isDownloadingModel || isSmartMatchBusy || smartMatchUnavailable}
+                  startIcon={
+                    isDownloadingModel ? (
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Download className="w-3.5 h-3.5" />
+                    )
+                  }
+                  sx={{
+                    textTransform: 'none',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    borderRadius: '0.65rem',
+                    flexShrink: 0,
+                    whiteSpace: 'nowrap',
+                    backgroundColor: 'var(--color-stop-1, #6366f1)',
+                    color: 'var(--color-stop-1-text, #ffffff)',
+                    '&:hover': {
+                      backgroundColor: 'var(--color-stop-1, #6366f1)',
+                      filter: 'brightness(1.1)',
+                    },
+                  }}
+                >
+                  {isDownloadingModel
+                    ? 'Downloading…'
+                    : isModelInstalled
+                    ? 'Re-download'
+                    : 'Download Model'}
+                </Button>
+              </div>
 
-            {smartMatchNotice && <p className="text-[11px] text-zinc-300">{smartMatchNotice}</p>}
+              {downloadProgress && (
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center justify-between text-[11px] text-zinc-300">
+                    <span>{downloadProgress.message}</span>
+                    <span className="font-mono text-zinc-400">
+                      {downloadProgress.step}/{downloadProgress.total_steps}
+                    </span>
+                  </div>
+                  <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all duration-300"
+                      style={{
+                        width: `${Math.round(
+                          (downloadProgress.step / downloadProgress.total_steps) * 100
+                        )}%`,
+                        backgroundColor: 'var(--color-stop-1, #6366f1)',
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              <a
+                href={SMART_MATCH_DOCS_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[11px] text-zinc-400 hover:text-white transition-colors w-fit"
+              >
+                Manual setup & SHA-256 guide on GitHub
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+
+            {smartMatchNotice && (
+              <p className="text-[11px] text-zinc-300 break-words" style={{ overflowWrap: 'anywhere' }}>
+                {smartMatchNotice}
+              </p>
+            )}
           </div>
 
           {/* 4. Curated Tags Stats, Backup/Import & Safe MCP Prompt */}
           <div className="p-4 rounded-xl bg-white/5 border border-white/5 flex flex-col gap-3.5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="flex flex-col">
-                <span className="text-xs font-semibold text-white">Curated Tags & MCP Handoff</span>
+                <span className="text-xs font-semibold text-white">Curated Tags & MCP</span>
                 <span className="text-[11px] text-zinc-400">
-                  Tags live strictly in SQLite + atomic JSON backup—never written to audio files.
+                  Stored in SQLite + JSON backup. Audio files are never modified.
                 </span>
               </div>
               <Button
-                variant="text"
+                variant="outlined"
                 size="small"
                 onClick={() => void loadCurationStats()}
                 disabled={isLoadingStats}
                 startIcon={
                   <RefreshCw className={`w-3.5 h-3.5 ${isLoadingStats ? 'animate-spin' : ''}`} />
                 }
-                sx={{
-                  textTransform: 'none',
-                  fontSize: '0.72rem',
-                  color: '#d4d4d8',
-                  alignSelf: 'flex-start',
-                }}
+                sx={OUTLINED_ACTION_BTN_SX}
               >
                 Refresh Stats
               </Button>
@@ -867,11 +1030,7 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
             </div>
 
             <p className="text-[11px] text-zinc-400 leading-snug">
-              The copied prompt enforces MCP-only curation (<code>prism_get_library_taxonomy</code> once,
-              keyset <code>after_track_key</code>, <code>25–40</code> tracks/batch, <code>force: false</code>,
-              verbatim <code>track_key</code>, English <code>vibe_summary</code>) and forbids touching audio
-              files, shell commands, Python, or <code>sqlite3</code> against{' '}
-              <code>%APPDATA%\com.prism.musicplayer\</code>. Optional minimal server:{' '}
+              MCP-only (<code>25–40</code> tracks/batch, <code>force: false</code>). Optional minimal server:{' '}
               <code>prism_mcp --mode curate</code>.
             </p>
 

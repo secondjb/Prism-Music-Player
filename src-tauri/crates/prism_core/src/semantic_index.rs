@@ -22,7 +22,21 @@ pub const ORT_DLL_FILE_NAME: &str = "libonnxruntime.dylib";
 #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
 pub const ORT_DLL_FILE_NAME: &str = "libonnxruntime.so";
 pub const DEFAULT_MODEL_ID: &str = "sentence-transformers/all-MiniLM-L6-v2";
+pub const MODEL_DOWNLOAD_URL: &str =
+    "https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/main/onnx/model_quantized.onnx";
+pub const TOKENIZER_DOWNLOAD_URL: &str =
+    "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/tokenizer.json";
+pub const ORT_ZIP_DOWNLOAD_URL: &str =
+    "https://github.com/microsoft/onnxruntime/releases/download/v1.20.1/onnxruntime-win-x64-1.20.1.zip";
 const PENDING_CLEANUP_FILE: &str = "pending_cleanup.json";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SmartMatchDownloadProgress {
+    pub step: usize,
+    pub total_steps: usize,
+    pub file: String,
+    pub message: String,
+}
 
 /// Hardcoded manifest and SHA-256 checksums verified before loading any downloaded
 /// ONNX weights, tokenizer, or runtime library.
@@ -714,6 +728,145 @@ pub fn get_smart_match_status(app_data_path: &Path) -> SmartMatchStatus {
 fn is_windows_sharing_violation(err: &std::io::Error) -> bool {
     matches!(err.raw_os_error(), Some(32) | Some(33) | Some(5))
         || err.kind() == std::io::ErrorKind::PermissionDenied
+}
+
+/// Downloads the official Smart Match model files directly from Hugging Face and Microsoft GitHub Releases,
+/// verifies every file's pinned SHA-256 digest before moving it into place, and rebuilds the local index.
+pub fn download_smart_match_model<F>(
+    app_data_path: &Path,
+    mut on_progress: F,
+) -> Result<usize, String>
+where
+    F: FnMut(SmartMatchDownloadProgress),
+{
+    let dir = models_dir(app_data_path);
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| format!("Failed to create models dir '{}': {}", dir.display(), e))?;
+
+    let tmp_dir = dir.join(".download_tmp");
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+    std::fs::create_dir_all(&tmp_dir)
+        .map_err(|e| format!("Failed to create temp dir '{}': {}", tmp_dir.display(), e))?;
+
+    let result = (|| -> Result<usize, String> {
+        let model_part = tmp_dir.join(DEFAULT_MANIFEST.model_file);
+        let tok_part = tmp_dir.join(DEFAULT_MANIFEST.tokenizer_file);
+        let zip_part = tmp_dir.join("onnxruntime.zip");
+        let dll_extract_dir = tmp_dir.join("ort_extract");
+
+        on_progress(SmartMatchDownloadProgress {
+            step: 1,
+            total_steps: 4,
+            file: DEFAULT_MANIFEST.model_file.to_string(),
+            message: "Downloading model from Hugging Face (21.9 MB)...".to_string(),
+        });
+        download_https_file(MODEL_DOWNLOAD_URL, &model_part)?;
+        verify_file_sha256(&model_part, DEFAULT_MANIFEST.model_sha256)?;
+        std::fs::rename(&model_part, dir.join(DEFAULT_MANIFEST.model_file))
+            .map_err(|e| format!("Failed to install model file: {}", e))?;
+
+        on_progress(SmartMatchDownloadProgress {
+            step: 2,
+            total_steps: 4,
+            file: DEFAULT_MANIFEST.tokenizer_file.to_string(),
+            message: "Downloading tokenizer from Hugging Face (0.4 MB)...".to_string(),
+        });
+        download_https_file(TOKENIZER_DOWNLOAD_URL, &tok_part)?;
+        verify_file_sha256(&tok_part, DEFAULT_MANIFEST.tokenizer_sha256)?;
+        std::fs::rename(&tok_part, dir.join(DEFAULT_MANIFEST.tokenizer_file))
+            .map_err(|e| format!("Failed to install tokenizer file: {}", e))?;
+
+        on_progress(SmartMatchDownloadProgress {
+            step: 3,
+            total_steps: 4,
+            file: DEFAULT_MANIFEST.ort_dylib_file.to_string(),
+            message: "Downloading ONNX Runtime from Microsoft GitHub (11.0 MB)...".to_string(),
+        });
+        download_https_file(ORT_ZIP_DOWNLOAD_URL, &zip_part)?;
+        std::fs::create_dir_all(&dll_extract_dir)
+            .map_err(|e| format!("Failed to create extract dir: {}", e))?;
+        extract_onnxruntime_dll(&zip_part, &dll_extract_dir, &dir.join(DEFAULT_MANIFEST.ort_dylib_file))?;
+
+        on_progress(SmartMatchDownloadProgress {
+            step: 4,
+            total_steps: 4,
+            file: "track_embeddings".to_string(),
+            message: "Building local track embedding index...".to_string(),
+        });
+        rebuild_smart_match_index(app_data_path)
+    })();
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+    result
+}
+
+fn download_https_file(url: &str, dest: &Path) -> Result<(), String> {
+    if !url.starts_with("https://") {
+        return Err(format!("Refusing non-HTTPS download URL: {}", url));
+    }
+    let output = std::process::Command::new("curl.exe")
+        .args([
+            "-fSL",
+            "--proto",
+            "=https",
+            "--tlsv1.2",
+            "--connect-timeout",
+            "15",
+            "--max-time",
+            "300",
+            "-o",
+        ])
+        .arg(dest)
+        .arg(url)
+        .output()
+        .map_err(|e| format!("Failed to launch curl.exe for download: {}", e))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("Download failed for {}: {}", url, stderr.trim()));
+    }
+    Ok(())
+}
+
+fn extract_onnxruntime_dll(zip_path: &Path, extract_dir: &Path, dest: &Path) -> Result<(), String> {
+    let status = std::process::Command::new("tar.exe")
+        .args(["-xf"])
+        .arg(zip_path)
+        .args(["-C"])
+        .arg(extract_dir)
+        .output()
+        .map_err(|e| format!("Failed to launch tar.exe to extract archive: {}", e))?;
+
+    if !status.status.success() {
+        let stderr = String::from_utf8_lossy(&status.stderr);
+        return Err(format!("Failed to extract ONNX Runtime archive: {}", stderr.trim()));
+    }
+
+    let found = find_file_recursive(extract_dir, DEFAULT_MANIFEST.ort_dylib_file)
+        .ok_or_else(|| format!("{} not found inside downloaded archive.", DEFAULT_MANIFEST.ort_dylib_file))?;
+
+    verify_file_sha256(&found, DEFAULT_MANIFEST.ort_dylib_sha256)?;
+    std::fs::rename(&found, dest)
+        .map_err(|e| format!("Failed to install {}: {}", DEFAULT_MANIFEST.ort_dylib_file, e))
+}
+
+fn find_file_recursive(dir: &Path, file_name: &str) -> Option<PathBuf> {
+    let entries = std::fs::read_dir(dir).ok()?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if let Some(found) = find_file_recursive(&path, file_name) {
+                return Some(found);
+            }
+        } else if path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.eq_ignore_ascii_case(file_name))
+        {
+            return Some(path);
+        }
+    }
+    None
 }
 
 /// Removes `.onnx` and `tokenizer.json` immediately and handles `onnxruntime.dll` Windows

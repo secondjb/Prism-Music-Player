@@ -7,12 +7,13 @@ use prism_core::local_ai::{
 };
 use prism_core::semantic_index::{
     delete_smart_match_model as core_delete_smart_match_model,
+    download_smart_match_model as core_download_smart_match_model,
     get_smart_match_status as core_get_smart_match_status,
     rebuild_smart_match_index as core_rebuild_smart_match_index, rerank_query_with_smart_match,
     DeleteModelResult, SmartMatchStatus,
 };
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -311,6 +312,22 @@ pub async fn delete_smart_match_model(app_handle: AppHandle) -> Result<DeleteMod
     tokio::task::spawn_blocking(move || core_delete_smart_match_model(&app_data_dir))
         .await
         .map_err(|e| format!("Delete Smart Match model task failed: {}", e))?
+}
+
+#[tauri::command]
+pub async fn download_smart_match_model(app_handle: AppHandle) -> Result<usize, String> {
+    let app_data_dir = app_handle
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?;
+    let emitter = app_handle.clone();
+    tokio::task::spawn_blocking(move || {
+        core_download_smart_match_model(&app_data_dir, |progress| {
+            let _ = emitter.emit("smart-match-download-progress", progress);
+        })
+    })
+    .await
+    .map_err(|e| format!("Download Smart Match model task failed: {}", e))?
 }
 
 #[tauri::command]

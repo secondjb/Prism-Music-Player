@@ -194,11 +194,14 @@ export interface LocalAiConfig {
 
 export interface DjQuery {
   genres: string[];
+  genre_match_all?: boolean | null;
   exclude_genres: string[];
   moods: string[];
+  mood_match_all?: boolean | null;
   exclude_moods: string[];
   activities: string[];
   languages: string[];
+  lang_match_all?: boolean | null;
   exclude_languages: string[];
   vocal_types: string[];
   exclude_versions: string[];

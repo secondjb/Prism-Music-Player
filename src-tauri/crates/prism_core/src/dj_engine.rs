@@ -98,9 +98,11 @@ pub struct DjQuery {
     pub genre_match_all: Option<bool>,
     pub exclude_genres: Vec<String>,
     pub moods: Vec<String>,
+    pub mood_match_all: Option<bool>,
     pub exclude_moods: Vec<String>,
     pub activities: Vec<String>,
     pub languages: Vec<String>,
+    pub lang_match_all: Option<bool>,
     pub exclude_languages: Vec<String>,
     pub vocal_types: Vec<String>,
     pub exclude_versions: Vec<String>,
@@ -1529,8 +1531,15 @@ fn score_and_filter(
             }
         }
         if !query.moods.is_empty() {
+            let require_all_moods = query.mood_match_all.unwrap_or(false);
             let has_mood = curated
-                .map(|c| c.moods.iter().any(|m| query.moods.contains(m)))
+                .map(|c| {
+                    if require_all_moods {
+                        query.moods.iter().all(|m| c.moods.contains(m))
+                    } else {
+                        c.moods.iter().any(|m| query.moods.contains(m))
+                    }
+                })
                 .unwrap_or(false);
             if !has_mood {
                 continue;
@@ -1556,10 +1565,28 @@ fn score_and_filter(
             }
         }
         if !query.languages.is_empty() {
-            let has_lang = curated
-                .and_then(|c| c.language.as_deref())
-                .map(|l| query.languages.iter().any(|inc| inc == l))
-                .unwrap_or(false);
+            let require_all_langs = query.lang_match_all.unwrap_or(false);
+            let has_lang = if require_all_langs && query.languages.len() > 1 {
+                // Bilingual / multi-language AND: check lyric script ratios when available.
+                lmetrics
+                    .map(|lm| {
+                        query.languages.iter().all(|req| match req.as_str() {
+                            "ko" => lm.hangul_ratio >= 0.08,
+                            "en" | "es" | "fr" => lm.latin_ratio >= 0.08,
+                            "ja" => lm.kana_ratio >= 0.05,
+                            "zh" => lm.han_ratio >= 0.08 && lm.kana_ratio < 0.05,
+                            other => curated
+                                .and_then(|c| c.language.as_deref())
+                                .is_some_and(|l| l == other),
+                        })
+                    })
+                    .unwrap_or(false)
+            } else {
+                curated
+                    .and_then(|c| c.language.as_deref())
+                    .map(|l| query.languages.iter().any(|inc| inc == l))
+                    .unwrap_or(false)
+            };
             if !has_lang {
                 continue;
             }

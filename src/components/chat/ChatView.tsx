@@ -17,6 +17,7 @@ import DialogActions from '@mui/material/DialogActions';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import Divider from '@mui/material/Divider';
+import Popover from '@mui/material/Popover';
 import {
   Sparkles,
   Send,
@@ -32,6 +33,7 @@ import {
   Check,
   CheckCircle2,
   History,
+  Plus,
   Settings,
   X,
 } from 'lucide-react';
@@ -86,6 +88,32 @@ const STARTER_PROMPTS = [
   'instrumental only',
   "queue 10 songs like what's playing",
 ];
+
+type AddFilterField =
+  | 'genres'
+  | 'exclude_genres'
+  | 'moods'
+  | 'exclude_moods'
+  | 'activities'
+  | 'languages';
+
+const ADD_FILTER_LABELS: Record<AddFilterField, string> = {
+  genres: 'Genre',
+  exclude_genres: 'Exclude genre',
+  moods: 'Mood',
+  exclude_moods: 'Exclude mood',
+  activities: 'Activity',
+  languages: 'Language',
+};
+
+const ADD_FILTER_PRESETS: Record<AddFilterField, string[]> = {
+  genres: ['pop', 'k-pop', 'j-pop', 'rock', 'classic-rock', 'pop-rock', 'alternative-rock', 'ballad', 'hip-hop', 'r&b', 'indie', 'electronic', 'jazz', 'anime'],
+  exclude_genres: ['ballad', 'metal', 'rap', 'country', 'classical', 'edm'],
+  moods: ['calm', 'chill', 'upbeat', 'energetic', 'happy', 'sad', 'melancholic', 'nostalgic', 'dark', 'dreamy', 'romantic', 'cozy'],
+  exclude_moods: ['sad', 'dark', 'aggressive', 'energetic', 'melancholic'],
+  activities: ['workout', 'gaming', 'study', 'focus', 'sleep', 'relax', 'driving', 'commute', 'party', 'coding'],
+  languages: ['en', 'ko', 'ja', 'zh', 'es', 'fr'],
+};
 
 type ChatRetention = 'off' | 'on_close' | '1d' | '7d' | '30d';
 
@@ -245,6 +273,12 @@ export const ChatView: React.FC = () => {
   const [savePlaylistName, setSavePlaylistName] = useState('');
   const [pendingPlaylistTracks, setPendingPlaylistTracks] = useState<Track[]>([]);
   const [pendingPlaylistTurnId, setPendingPlaylistTurnId] = useState<string | null>(null);
+
+  // Add-filter popover state
+  const [addFilterAnchor, setAddFilterAnchor] = useState<HTMLElement | null>(null);
+  const [addFilterMsgId, setAddFilterMsgId] = useState<string | null>(null);
+  const [addFilterField, setAddFilterField] = useState<AddFilterField>('genres');
+  const [addFilterCustomValue, setAddFilterCustomValue] = useState('');
 
   // Per-turn tactile button feedback states
   const [playingTurnIds, setPlayingTurnIds] = useState<Record<string, boolean>>({});
@@ -574,10 +608,15 @@ export const ChatView: React.FC = () => {
     ]
   );
 
-  const handleRemoveChip = useCallback(
-    async (msgId: string, currentQuery: DjQuery, chip: DjFilterChip) => {
-      const nextQuery = removeFilterChip(currentQuery, chip);
+  const runRequeryForMessage = useCallback(
+    async (msgId: string, nextQuery: DjQuery) => {
       setRequeryingId(msgId);
+      setSavedTurnIds((prev) => {
+        if (!prev[msgId]) return prev;
+        const copy = { ...prev };
+        delete copy[msgId];
+        return copy;
+      });
       try {
         const nextResult = await invoke<DjQueryResult>('dj_requery', { query: nextQuery });
         setMessages((prev) =>
@@ -600,6 +639,37 @@ export const ChatView: React.FC = () => {
       }
     },
     [showToast]
+  );
+
+  const handleRemoveChip = useCallback(
+    async (msgId: string, currentQuery: DjQuery, chip: DjFilterChip) => {
+      const nextQuery = removeFilterChip(currentQuery, chip);
+      await runRequeryForMessage(msgId, nextQuery);
+    },
+    [runRequeryForMessage]
+  );
+
+  const handleAddFilterValue = useCallback(
+    async (msgId: string, field: AddFilterField, rawValue: string) => {
+      const value = rawValue.trim().toLowerCase();
+      if (!value) return;
+      const targetMsg = messages.find((m) => m.id === msgId);
+      if (!targetMsg?.query) return;
+      const existing = targetMsg.query[field] ?? [];
+      if (existing.includes(value)) {
+        setAddFilterAnchor(null);
+        setAddFilterCustomValue('');
+        return;
+      }
+      const nextQuery: DjQuery = {
+        ...targetMsg.query,
+        [field]: [...existing, value],
+      };
+      setAddFilterAnchor(null);
+      setAddFilterCustomValue('');
+      await runRequeryForMessage(msgId, nextQuery);
+    },
+    [messages, runRequeryForMessage]
   );
 
   const handleUndoQueue = () => {
@@ -1078,9 +1148,9 @@ export const ChatView: React.FC = () => {
                   </Typography>
                 )}
 
-                {/* Removable Filter Chips */}
-                {chips.length > 0 && msg.query && (
-                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
+                {/* Removable Filter Chips + AND/OR Match Toggles + Add Filter */}
+                {msg.query && (
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75 }}>
                     {chips.map((chip) => (
                       <Chip
                         key={chip.id}
@@ -1108,6 +1178,120 @@ export const ChatView: React.FC = () => {
                         }}
                       />
                     ))}
+                    {msg.query.genres.length > 1 && (
+                      <Tooltip title="Toggle between matching all genres (AND) or any genre (OR)">
+                        <Chip
+                          size="small"
+                          clickable
+                          disabled={isRequerying}
+                          label={
+                            (msg.query.genre_match_all ?? true) ? 'Genres: ALL (AND)' : 'Genres: ANY (OR)'
+                          }
+                          onClick={() =>
+                            void runRequeryForMessage(msg.id, {
+                              ...msg.query!,
+                              genre_match_all: !(msg.query!.genre_match_all ?? true),
+                            })
+                          }
+                          sx={{
+                            height: 24,
+                            fontSize: '11px',
+                            fontWeight: 600,
+                            bgcolor: 'rgba(255,255,255,0.06)',
+                            color: '#d4d4d8',
+                            border: '1px solid rgba(255,255,255,0.16)',
+                            '&:hover': {
+                              bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
+                              color: '#ffffff',
+                            },
+                          }}
+                        />
+                      </Tooltip>
+                    )}
+                    {msg.query.languages.length > 1 && (
+                      <Tooltip title="Toggle between bilingual songs with all languages (AND) or any language (OR)">
+                        <Chip
+                          size="small"
+                          clickable
+                          disabled={isRequerying}
+                          label={
+                            (msg.query.lang_match_all ?? false) ? 'Lang: ALL (AND)' : 'Lang: ANY (OR)'
+                          }
+                          onClick={() =>
+                            void runRequeryForMessage(msg.id, {
+                              ...msg.query!,
+                              lang_match_all: !(msg.query!.lang_match_all ?? false),
+                            })
+                          }
+                          sx={{
+                            height: 24,
+                            fontSize: '11px',
+                            fontWeight: 600,
+                            bgcolor: 'rgba(255,255,255,0.06)',
+                            color: '#d4d4d8',
+                            border: '1px solid rgba(255,255,255,0.16)',
+                            '&:hover': {
+                              bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
+                              color: '#ffffff',
+                            },
+                          }}
+                        />
+                      </Tooltip>
+                    )}
+                    {msg.query.moods.length > 1 && (
+                      <Tooltip title="Toggle between matching all moods (AND) or any mood (OR)">
+                        <Chip
+                          size="small"
+                          clickable
+                          disabled={isRequerying}
+                          label={
+                            (msg.query.mood_match_all ?? false) ? 'Moods: ALL (AND)' : 'Moods: ANY (OR)'
+                          }
+                          onClick={() =>
+                            void runRequeryForMessage(msg.id, {
+                              ...msg.query!,
+                              mood_match_all: !(msg.query!.mood_match_all ?? false),
+                            })
+                          }
+                          sx={{
+                            height: 24,
+                            fontSize: '11px',
+                            fontWeight: 600,
+                            bgcolor: 'rgba(255,255,255,0.06)',
+                            color: '#d4d4d8',
+                            border: '1px solid rgba(255,255,255,0.16)',
+                            '&:hover': {
+                              bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
+                              color: '#ffffff',
+                            },
+                          }}
+                        />
+                      </Tooltip>
+                    )}
+                    <Chip
+                      size="small"
+                      clickable
+                      disabled={isRequerying}
+                      icon={<Plus size={12} />}
+                      label="Filter"
+                      onClick={(e) => {
+                        setAddFilterMsgId(msg.id);
+                        setAddFilterAnchor(e.currentTarget);
+                      }}
+                      sx={{
+                        height: 24,
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        bgcolor: 'transparent',
+                        color: '#a1a1aa',
+                        border: '1px dashed rgba(255,255,255,0.2)',
+                        '&:hover': {
+                          color: '#ffffff',
+                          borderStyle: 'solid',
+                          bgcolor: 'rgba(255,255,255,0.06)',
+                        },
+                      }}
+                    />
                   </Box>
                 )}
 
@@ -1555,6 +1739,106 @@ export const ChatView: React.FC = () => {
           </IconButton>
         </Box>
       )}
+
+      {/* Add Filter Popover */}
+      <Popover
+        open={Boolean(addFilterAnchor && addFilterMsgId)}
+        anchorEl={addFilterAnchor}
+        onClose={() => {
+          setAddFilterAnchor(null);
+          setAddFilterCustomValue('');
+        }}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+        slotProps={{
+          paper: {
+            sx: {
+              bgcolor: '#18181b',
+              border: '1px solid rgba(255,255,255,0.14)',
+              borderRadius: '14px',
+              p: 1.75,
+              width: 310,
+              mt: 0.75,
+            },
+          },
+        }}
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+          <Typography variant="caption" sx={{ color: '#e4e4e7', fontWeight: 700, fontSize: '12px' }}>
+            Add filter
+          </Typography>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+            {(Object.keys(ADD_FILTER_LABELS) as AddFilterField[]).map((field) => (
+              <Chip
+                key={field}
+                size="small"
+                clickable
+                label={ADD_FILTER_LABELS[field]}
+                onClick={() => setAddFilterField(field)}
+                sx={{
+                  height: 22,
+                  fontSize: '11px',
+                  fontWeight: addFilterField === field ? 700 : 500,
+                  bgcolor:
+                    addFilterField === field
+                      ? 'var(--color-stop-1, #6366f1)'
+                      : 'rgba(255,255,255,0.06)',
+                  color: addFilterField === field ? '#ffffff' : '#d4d4d8',
+                }}
+              />
+            ))}
+          </Box>
+          <TextField
+            size="small"
+            fullWidth
+            autoComplete="off"
+            placeholder={`Custom ${ADD_FILTER_LABELS[addFilterField].toLowerCase()}…`}
+            value={addFilterCustomValue}
+            onChange={(e) => setAddFilterCustomValue(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && addFilterMsgId && addFilterCustomValue.trim()) {
+                e.preventDefault();
+                void handleAddFilterValue(addFilterMsgId, addFilterField, addFilterCustomValue);
+              }
+            }}
+            sx={{
+              '& .MuiOutlinedInput-root': {
+                color: '#f4f4f5',
+                fontSize: '12px',
+                borderRadius: '10px',
+                bgcolor: 'rgba(255,255,255,0.04)',
+                '& fieldset': { borderColor: 'rgba(255,255,255,0.14)' },
+                '&.Mui-focused fieldset': { borderColor: 'var(--color-stop-1, #6366f1)' },
+              },
+            }}
+          />
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.6 }}>
+            {ADD_FILTER_PRESETS[addFilterField].map((preset) => (
+              <Chip
+                key={preset}
+                size="small"
+                clickable
+                label={preset}
+                onClick={() => {
+                  if (addFilterMsgId) {
+                    void handleAddFilterValue(addFilterMsgId, addFilterField, preset);
+                  }
+                }}
+                sx={{
+                  height: 22,
+                  fontSize: '11px',
+                  bgcolor: 'rgba(255,255,255,0.06)',
+                  color: '#e4e4e7',
+                  border: '1px solid rgba(255,255,255,0.1)',
+                  '&:hover': {
+                    bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 24%, transparent)',
+                    borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 45%, transparent)',
+                  },
+                }}
+              />
+            ))}
+          </Box>
+        </Box>
+      </Popover>
 
       {/* Queue Undo Snackbar */}
       <Snackbar

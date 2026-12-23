@@ -1,6 +1,7 @@
 pub mod artist_images;
 pub mod audio;
 pub mod audio_analysis;
+pub mod dj_engine;
 pub mod events;
 pub mod library_db;
 pub mod loudness;

@@ -153,5 +153,36 @@
         "expect_max_lufs_db": -15.0
       }
     ]
+  },
+  {
+    "name": "clean workout",
+    "prompt": "clean workout",
+    "active_track_key": null,
+    "expect_action": "query_only",
+    "expect_activities": ["workout"],
+    "expect_unrecognized_empty": true
+  },
+  {
+    "name": "fast rap",
+    "prompt": "fast rap",
+    "active_track_key": null,
+    "expect_action": "query_only",
+    "expect_genres": ["rap"],
+    "expect_unrecognized_empty": true
+  },
+  {
+    "name": "bilingual kpop",
+    "prompt": "bilingual kpop",
+    "active_track_key": null,
+    "expect_action": "query_only",
+    "expect_genres": ["k-pop"],
+    "expect_unrecognized_empty": true
+  },
+  {
+    "name": "no long intro",
+    "prompt": "songs with no long intro",
+    "active_track_key": null,
+    "expect_action": "query_only",
+    "expect_unrecognized_empty": true
   }
 ]

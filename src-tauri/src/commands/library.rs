@@ -338,3 +338,27 @@ pub async fn get_curation_stats(
         .await
         .map_err(|e| format!("Task execution failed: {}", e))?
 }
+
+#[tauri::command]
+pub async fn analyze_library_lyric_metrics(
+    app_handle: AppHandle,
+) -> Result<prism_core::lyric_metrics::LyricMetricsStats, String> {
+    let dir = app_handle.path().app_data_dir().map_err(|e| e.to_string())?;
+    tokio::task::spawn_blocking(move || {
+        prism_core::lyric_metrics::analyze_library_lyric_metrics(&dir)
+    })
+    .await
+    .map_err(|e| format!("Task execution failed: {}", e))?
+}
+
+#[tauri::command]
+pub async fn get_lyric_metrics_stats(
+    app_handle: AppHandle,
+) -> Result<prism_core::lyric_metrics::LyricMetricsStats, String> {
+    let dir = app_handle.path().app_data_dir().map_err(|e| e.to_string())?;
+    tokio::task::spawn_blocking(move || {
+        prism_core::lyric_metrics::get_lyric_metrics_stats(&dir)
+    })
+    .await
+    .map_err(|e| format!("Task execution failed: {}", e))?
+}

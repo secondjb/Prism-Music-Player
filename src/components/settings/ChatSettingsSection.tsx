@@ -113,6 +113,15 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
   // Curation stats & backup/import state
   const [curationStats, setCurationStats] = React.useState<CurationStats | null>(null);
   const [isLoadingStats, setIsLoadingStats] = React.useState(false);
+  const [lyricMetricsStats, setLyricMetricsStats] = React.useState<{
+    total_tracks: number;
+    analyzed_tracks: number;
+    word_synced_tracks: number;
+    line_synced_tracks: number;
+    unsynced_tracks: number;
+    missing_tracks: number;
+  } | null>(null);
+  const [isAnalyzingLyrics, setIsAnalyzingLyrics] = React.useState(false);
   const [curationFeedback, setCurationFeedback] = React.useState<{
     severity: 'success' | 'error' | 'info';
     text: string;
@@ -162,11 +171,55 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
     }
   }, []);
 
+  const loadLyricMetricsStats = React.useCallback(async () => {
+    try {
+      const lm = await invoke<{
+        total_tracks: number;
+        analyzed_tracks: number;
+        word_synced_tracks: number;
+        line_synced_tracks: number;
+        unsynced_tracks: number;
+        missing_tracks: number;
+      }>('get_lyric_metrics_stats');
+      setLyricMetricsStats(lm);
+    } catch {
+      setLyricMetricsStats(null);
+    }
+  }, []);
+
+  const handleAnalyzeLyrics = async () => {
+    setIsAnalyzingLyrics(true);
+    setCurationFeedback(null);
+    try {
+      const stats = await invoke<{
+        total_tracks: number;
+        analyzed_tracks: number;
+        word_synced_tracks: number;
+        line_synced_tracks: number;
+        unsynced_tracks: number;
+        missing_tracks: number;
+      }>('analyze_library_lyric_metrics');
+      setLyricMetricsStats(stats);
+      setCurationFeedback({
+        severity: 'success',
+        text: `Analyzed ${stats.analyzed_tracks.toLocaleString()} tracks (${stats.word_synced_tracks} word/TTML, ${stats.line_synced_tracks} line-synced, ${stats.unsynced_tracks} unsynced).`,
+      });
+    } catch (err) {
+      setCurationFeedback({
+        severity: 'error',
+        text: `Lyric analysis failed: ${err instanceof Error ? err.message : String(err)}`,
+      });
+    } finally {
+      setIsAnalyzingLyrics(false);
+    }
+  };
+
   React.useEffect(() => {
     if (!shouldShow || isCollapsed) return;
     void loadCurationStats();
     void loadSmartMatchStatus();
-  }, [shouldShow, isCollapsed, loadCurationStats, loadSmartMatchStatus]);
+    void loadLyricMetricsStats();
+  }, [shouldShow, isCollapsed, loadCurationStats, loadSmartMatchStatus, loadLyricMetricsStats]);
 
   React.useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -1007,6 +1060,18 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
               <Button
                 variant="outlined"
                 size="small"
+                onClick={handleAnalyzeLyrics}
+                disabled={isAnalyzingLyrics}
+                startIcon={
+                  <RefreshCw className={`w-3.5 h-3.5 ${isAnalyzingLyrics ? 'animate-spin' : ''}`} />
+                }
+                sx={OUTLINED_ACTION_BTN_SX}
+              >
+                {isAnalyzingLyrics ? 'Analyzing…' : 'Analyze Lyrics'}
+              </Button>
+              <Button
+                variant="outlined"
+                size="small"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isImporting}
                 startIcon={<Upload className="w-3.5 h-3.5" />}
@@ -1032,6 +1097,18 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
             <p className="text-[11px] text-zinc-400 leading-snug">
               MCP-only (<code>25–40</code> tracks/batch, <code>force: false</code>). Optional minimal server:{' '}
               <code>prism_mcp --mode curate</code>.
+              {lyricMetricsStats && (
+                <>
+                  {' '}
+                  · Lyrics indexed:{' '}
+                  <code>
+                    {lyricMetricsStats.analyzed_tracks.toLocaleString()}/
+                    {lyricMetricsStats.total_tracks.toLocaleString()}
+                  </code>{' '}
+                  ({lyricMetricsStats.word_synced_tracks} word/TTML,{' '}
+                  {lyricMetricsStats.line_synced_tracks} line)
+                </>
+              )}
             </p>
 
             {curationFeedback && (

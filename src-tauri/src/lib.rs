@@ -244,6 +244,8 @@ pub fn run() {
             commands::export_tracks_for_curation,
             commands::import_curated_tags,
             commands::get_curation_stats,
+            commands::analyze_library_lyric_metrics,
+            commands::get_lyric_metrics_stats,
             commands::play_audio,
             commands::set_next_track,
             commands::pause_audio,

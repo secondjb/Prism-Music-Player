@@ -796,6 +796,7 @@ pub fn parse_and_validate_model_output(
         target_duration_mins: raw.target_duration_mins,
         sort_by: raw.sort_by.map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty()),
         limit,
+        ..Default::default()
     };
 
     Ok((query, action, warnings))

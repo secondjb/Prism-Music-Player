@@ -2,6 +2,9 @@ use crate::library_db::{
     compute_track_key, load_all_curated_tags, lookup_curated_tags_in_map, replay_gain_to_lufs,
     with_connection, CuratedTrackTags,
 };
+use crate::lyric_metrics::{
+    load_all_lyric_metrics, lookup_lyric_metrics_in_map, ExplicitStatus, TrackLyricMetrics,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
@@ -113,6 +116,18 @@ pub struct DjQuery {
     pub target_duration_mins: Option<u32>,
     pub sort_by: Option<String>,
     pub limit: Option<usize>,
+    // Deterministic lyric-metric filters (from `track_lyric_metrics`)
+    pub clean_only: Option<bool>,
+    pub min_vocal_speed: Option<f32>,
+    pub max_vocal_speed: Option<f32>,
+    pub max_vocal_ratio: Option<f32>,
+    pub min_vocal_ratio: Option<f32>,
+    pub max_intro_secs: Option<f32>,
+    pub min_intro_secs: Option<f32>,
+    pub min_hook_repetition: Option<f32>,
+    pub min_lexical_diversity: Option<f32>,
+    pub bilingual_only: Option<bool>,
+    pub soaring_vocals: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -986,6 +1001,65 @@ pub fn parse_natural_prompt(prompt: &str, active_track_key: Option<&str>) -> DjR
         }
     }
 
+    // 13. Deterministic lyric-metric phrases (`track_lyric_metrics`)
+    for phrase in ["family friendly", "no explicit", "clean only", "clean", "sfw"] {
+        if has_unconsumed_phrase(&lower, phrase, &consumed) {
+            mark_phrase_consumed(&lower, phrase, &mut consumed);
+            query.clean_only = Some(true);
+        }
+    }
+    for phrase in ["fast rap", "fast flow", "rapid vocals", "fast vocals"] {
+        if has_unconsumed_phrase(&lower, phrase, &consumed) {
+            mark_phrase_consumed(&lower, phrase, &mut consumed);
+            query.min_vocal_speed = Some(4.5);
+            if phrase.contains("rap") {
+                push_unique(&mut query.genres, "rap");
+            }
+        }
+    }
+    for phrase in ["minimal vocals", "sparse vocals", "few vocals"] {
+        if has_unconsumed_phrase(&lower, phrase, &consumed) {
+            mark_phrase_consumed(&lower, phrase, &mut consumed);
+            query.max_vocal_ratio = Some(0.35);
+        }
+    }
+    for phrase in ["no long intro", "immediate vocals", "starts fast", "straight to vocals"] {
+        if has_unconsumed_phrase(&lower, phrase, &consumed) {
+            mark_phrase_consumed(&lower, phrase, &mut consumed);
+            query.max_intro_secs = Some(10.0);
+        }
+    }
+    for phrase in ["long intro", "slow intro", "long ambient intro"] {
+        if has_unconsumed_phrase(&lower, phrase, &consumed) {
+            mark_phrase_consumed(&lower, phrase, &mut consumed);
+            query.min_intro_secs = Some(20.0);
+        }
+    }
+    for phrase in ["bilingual", "code-switching", "code switching"] {
+        if has_unconsumed_phrase(&lower, phrase, &consumed) {
+            mark_phrase_consumed(&lower, phrase, &mut consumed);
+            query.bilingual_only = Some(true);
+        }
+    }
+    for phrase in ["catchy hooks", "repetitive hooks", "big hooks"] {
+        if has_unconsumed_phrase(&lower, phrase, &consumed) {
+            mark_phrase_consumed(&lower, phrase, &mut consumed);
+            query.min_hook_repetition = Some(0.45);
+        }
+    }
+    for phrase in ["storytelling", "lyrical", "narrative"] {
+        if has_unconsumed_phrase(&lower, phrase, &consumed) {
+            mark_phrase_consumed(&lower, phrase, &mut consumed);
+            query.min_lexical_diversity = Some(0.72);
+        }
+    }
+    for phrase in ["soaring vocals", "sustained vocals"] {
+        if has_unconsumed_phrase(&lower, phrase, &consumed) {
+            mark_phrase_consumed(&lower, phrase, &mut consumed);
+            query.soaring_vocals = Some(true);
+        }
+    }
+
     // Collect unrecognized residual words (ignoring stop words & digits).
     let stop_set: HashSet<&str> = rules.stop_words.iter().map(|s| s.as_str()).collect();
     let mut unrecognized_terms = Vec::new();
@@ -1181,6 +1255,39 @@ pub fn refine_query(
     if delta.limit.is_some() {
         merged.limit = delta.limit;
     }
+    if delta.clean_only.is_some() {
+        merged.clean_only = delta.clean_only;
+    }
+    if delta.min_vocal_speed.is_some() {
+        merged.min_vocal_speed = delta.min_vocal_speed;
+    }
+    if delta.max_vocal_speed.is_some() {
+        merged.max_vocal_speed = delta.max_vocal_speed;
+    }
+    if delta.max_vocal_ratio.is_some() {
+        merged.max_vocal_ratio = delta.max_vocal_ratio;
+    }
+    if delta.min_vocal_ratio.is_some() {
+        merged.min_vocal_ratio = delta.min_vocal_ratio;
+    }
+    if delta.max_intro_secs.is_some() {
+        merged.max_intro_secs = delta.max_intro_secs;
+    }
+    if delta.min_intro_secs.is_some() {
+        merged.min_intro_secs = delta.min_intro_secs;
+    }
+    if delta.min_hook_repetition.is_some() {
+        merged.min_hook_repetition = delta.min_hook_repetition;
+    }
+    if delta.min_lexical_diversity.is_some() {
+        merged.min_lexical_diversity = delta.min_lexical_diversity;
+    }
+    if delta.bilingual_only.is_some() {
+        merged.bilingual_only = delta.bilingual_only;
+    }
+    if delta.soaring_vocals.is_some() {
+        merged.soaring_vocals = delta.soaring_vocals;
+    }
 
     DjRuleParseResult {
         query: merged,
@@ -1248,6 +1355,7 @@ fn normalize_dedup_key(artist: &str, title: &str) -> String {
 fn score_and_filter(
     tracks: &[DbTrackRow],
     curated_map: &HashMap<String, CuratedTrackTags>,
+    lyric_metrics_map: &HashMap<String, TrackLyricMetrics>,
     fts_hits: &HashSet<String>,
     seed_bpm: Option<u32>,
     seed_camelot: Option<(u8, char)>,
@@ -1260,6 +1368,7 @@ fn score_and_filter(
 
     for t in tracks {
         let curated = lookup_curated_tags_in_map(curated_map, &t.track_key);
+        let lmetrics = lookup_lyric_metrics_in_map(lyric_metrics_map, &t.track_key);
         let eff_bpm = curated.and_then(|c| c.corrected_bpm).or(t.bpm);
         let eff_key = curated
             .and_then(|c| c.corrected_key.as_deref())
@@ -1442,9 +1551,97 @@ fn score_and_filter(
             }
         }
 
+        // Deterministic lyric-metric filters (from `track_lyric_metrics`)
+        if query.clean_only == Some(true) {
+            match lmetrics.map(|m| m.explicit_status) {
+                Some(ExplicitStatus::NoMatch | ExplicitStatus::Mild) => {}
+                _ => continue,
+            }
+        }
+        if let Some(min_spd) = query.min_vocal_speed {
+            let speed = lmetrics.and_then(|m| m.units_per_sec_p90.or(m.units_per_sec_median));
+            match speed {
+                Some(s) if s >= min_spd => {}
+                _ => continue,
+            }
+        }
+        if let Some(max_spd) = query.max_vocal_speed {
+            let speed = lmetrics.and_then(|m| m.units_per_sec_median);
+            match speed {
+                Some(s) if s <= max_spd => {}
+                _ => continue,
+            }
+        }
+        if let Some(max_vr) = query.max_vocal_ratio {
+            match lmetrics.and_then(|m| m.vocal_ratio) {
+                Some(vr) if vr <= max_vr => {}
+                _ => continue,
+            }
+        }
+        if let Some(min_vr) = query.min_vocal_ratio {
+            match lmetrics.and_then(|m| m.vocal_ratio) {
+                Some(vr) if vr >= min_vr => {}
+                _ => continue,
+            }
+        }
+        if let Some(max_intro) = query.max_intro_secs {
+            match lmetrics.and_then(|m| m.intro_vocal_onset_secs) {
+                Some(sec) if sec <= max_intro => {}
+                _ => continue,
+            }
+        }
+        if let Some(min_intro) = query.min_intro_secs {
+            match lmetrics.and_then(|m| m.intro_vocal_onset_secs) {
+                Some(sec) if sec >= min_intro => {}
+                _ => continue,
+            }
+        }
+        if let Some(min_rep) = query.min_hook_repetition {
+            match lmetrics.and_then(|m| m.repetition_ratio) {
+                Some(r) if r >= min_rep => {}
+                _ => continue,
+            }
+        }
+        if let Some(min_mattr) = query.min_lexical_diversity {
+            match lmetrics.and_then(|m| m.lexical_diversity_mattr) {
+                Some(d) if d >= min_mattr => {}
+                _ => continue,
+            }
+        }
+        if query.bilingual_only == Some(true) {
+            match lmetrics.map(|m| m.code_switch_rate) {
+                Some(r) if r >= 0.15 => {}
+                _ => continue,
+            }
+        }
+        if query.soaring_vocals == Some(true) {
+            match lmetrics.and_then(|m| m.held_unit_ratio) {
+                Some(r) if r >= 0.15 => {}
+                _ => continue,
+            }
+        }
+
         // Seed track harmonic + ±15% BPM filter
         let mut score = 1.0f32;
         let mut match_reasons = Vec::new();
+        if query.clean_only == Some(true) {
+            match_reasons.push("clean lyrics".to_string());
+        }
+        if query.min_vocal_speed.is_some() {
+            match_reasons.push("fast flow".to_string());
+        }
+        if query.max_vocal_ratio.is_some() {
+            match_reasons.push("minimal vocals".to_string());
+        }
+        if query.max_intro_secs.is_some() {
+            match_reasons.push("immediate vocals".to_string());
+        }
+        if query.bilingual_only == Some(true) {
+            match_reasons.push("bilingual".to_string());
+        }
+        if query.soaring_vocals == Some(true) {
+            match_reasons.push("soaring vocals".to_string());
+        }
 
         if query.seed_track_key.is_some() {
             let bpm_ok = match (seed_bpm, eff_bpm) {
@@ -1554,6 +1751,7 @@ pub fn execute_dj_query(app_data_path: &Path, query: &DjQuery) -> Result<DjQuery
         .into_iter()
         .map(|c| (c.track_key.clone(), c))
         .collect();
+    let lyric_metrics_map = load_all_lyric_metrics(app_data_path).unwrap_or_default();
 
     let (tracks, fts_hits) = with_connection(app_data_path, |conn| {
         let mut stmt = conn
@@ -1628,6 +1826,7 @@ pub fn execute_dj_query(app_data_path: &Path, query: &DjQuery) -> Result<DjQuery
     let mut matches = score_and_filter(
         &tracks,
         &curated_map,
+        &lyric_metrics_map,
         &fts_hits,
         seed_bpm,
         seed_camelot,
@@ -1642,6 +1841,7 @@ pub fn execute_dj_query(app_data_path: &Path, query: &DjQuery) -> Result<DjQuery
         matches = score_and_filter(
             &tracks,
             &curated_map,
+            &lyric_metrics_map,
             &fts_hits,
             seed_bpm,
             seed_camelot,
@@ -1655,6 +1855,42 @@ pub fn execute_dj_query(app_data_path: &Path, query: &DjQuery) -> Result<DjQuery
         matches = score_and_filter(
             &tracks,
             &curated_map,
+            &lyric_metrics_map,
+            &fts_hits,
+            seed_bpm,
+            seed_camelot,
+            &applied_query,
+            &mut fallback_notes,
+        );
+    }
+    // Note: Never silently relax `clean_only = Some(true)` for safety.
+    if matches.is_empty()
+        && (applied_query.min_vocal_speed.is_some()
+            || applied_query.max_vocal_speed.is_some()
+            || applied_query.max_vocal_ratio.is_some()
+            || applied_query.min_vocal_ratio.is_some()
+            || applied_query.max_intro_secs.is_some()
+            || applied_query.min_intro_secs.is_some()
+            || applied_query.min_hook_repetition.is_some()
+            || applied_query.min_lexical_diversity.is_some()
+            || applied_query.bilingual_only.is_some()
+            || applied_query.soaring_vocals.is_some())
+    {
+        applied_query.min_vocal_speed = None;
+        applied_query.max_vocal_speed = None;
+        applied_query.max_vocal_ratio = None;
+        applied_query.min_vocal_ratio = None;
+        applied_query.max_intro_secs = None;
+        applied_query.min_intro_secs = None;
+        applied_query.min_hook_repetition = None;
+        applied_query.min_lexical_diversity = None;
+        applied_query.bilingual_only = None;
+        applied_query.soaring_vocals = None;
+        relaxed_filters.push("lyric_metrics".to_string());
+        matches = score_and_filter(
+            &tracks,
+            &curated_map,
+            &lyric_metrics_map,
             &fts_hits,
             seed_bpm,
             seed_camelot,
@@ -1669,6 +1905,7 @@ pub fn execute_dj_query(app_data_path: &Path, query: &DjQuery) -> Result<DjQuery
         matches = score_and_filter(
             &tracks,
             &curated_map,
+            &lyric_metrics_map,
             &fts_hits,
             seed_bpm,
             seed_camelot,
@@ -1683,6 +1920,7 @@ pub fn execute_dj_query(app_data_path: &Path, query: &DjQuery) -> Result<DjQuery
         matches = score_and_filter(
             &tracks,
             &curated_map,
+            &lyric_metrics_map,
             &fts_hits,
             seed_bpm,
             seed_camelot,
@@ -1696,6 +1934,7 @@ pub fn execute_dj_query(app_data_path: &Path, query: &DjQuery) -> Result<DjQuery
         matches = score_and_filter(
             &tracks,
             &curated_map,
+            &lyric_metrics_map,
             &fts_hits,
             seed_bpm,
             seed_camelot,
@@ -1710,6 +1949,7 @@ pub fn execute_dj_query(app_data_path: &Path, query: &DjQuery) -> Result<DjQuery
         matches = score_and_filter(
             &tracks,
             &curated_map,
+            &lyric_metrics_map,
             &fts_hits,
             seed_bpm,
             seed_camelot,
@@ -1724,6 +1964,7 @@ pub fn execute_dj_query(app_data_path: &Path, query: &DjQuery) -> Result<DjQuery
         matches = score_and_filter(
             &tracks,
             &curated_map,
+            &lyric_metrics_map,
             &fts_hits,
             seed_bpm,
             seed_camelot,

@@ -291,3 +291,50 @@ pub async fn save_artist_split_cache(
         .await
         .map_err(|e| format!("Task execution failed: {}", e))?
 }
+
+#[tauri::command]
+pub async fn export_tracks_for_curation(
+    app_handle: AppHandle,
+    only_uncurated: Option<bool>,
+    after_track_key: Option<String>,
+    limit: Option<usize>,
+) -> Result<prism_core::library_db::CompactCurationPage, String> {
+    let dir = app_handle.path().app_data_dir().map_err(|e| e.to_string())?;
+    let only_uncurated = only_uncurated.unwrap_or(true);
+    let limit = limit.unwrap_or(30);
+    tokio::task::spawn_blocking(move || {
+        prism_core::library_db::build_compact_curation_page(
+            &dir,
+            only_uncurated,
+            after_track_key.as_deref(),
+            limit,
+        )
+    })
+    .await
+    .map_err(|e| format!("Task execution failed: {}", e))?
+}
+
+#[tauri::command]
+pub async fn import_curated_tags(
+    app_handle: AppHandle,
+    tags: Vec<prism_core::library_db::CuratedTrackTags>,
+    force: Option<bool>,
+) -> Result<prism_core::library_db::UpsertTagsSummary, String> {
+    let dir = app_handle.path().app_data_dir().map_err(|e| e.to_string())?;
+    let force = force.unwrap_or(false);
+    tokio::task::spawn_blocking(move || {
+        prism_core::library_db::upsert_curated_tags(&dir, &tags, force)
+    })
+    .await
+    .map_err(|e| format!("Task execution failed: {}", e))?
+}
+
+#[tauri::command]
+pub async fn get_curation_stats(
+    app_handle: AppHandle,
+) -> Result<prism_core::library_db::CurationStats, String> {
+    let dir = app_handle.path().app_data_dir().map_err(|e| e.to_string())?;
+    tokio::task::spawn_blocking(move || prism_core::library_db::get_curation_stats(&dir))
+        .await
+        .map_err(|e| format!("Task execution failed: {}", e))?
+}

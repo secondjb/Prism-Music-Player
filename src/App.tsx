@@ -34,6 +34,9 @@ const StatsView = lazy(() =>
 const FilterView = lazy(() =>
   import('./components/FilterView').then((m) => ({ default: m.FilterView }))
 );
+const ChatView = lazy(() =>
+  import('./components/chat/ChatView').then((m) => ({ default: m.ChatView }))
+);
 const SongInfoModal = lazy(() =>
   import('./components/SongInfoModal').then((m) => ({ default: m.SongInfoModal }))
 );
@@ -482,6 +485,12 @@ export const App: React.FC = () => {
         return (
           <Suspense fallback={<ViewSuspenseFallback />}>
             <FilterView />
+          </Suspense>
+        );
+      case 'chat':
+        return (
+          <Suspense fallback={<ViewSuspenseFallback />}>
+            <ChatView />
           </Suspense>
         );
       case 'settings':

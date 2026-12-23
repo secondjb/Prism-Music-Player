@@ -1,0 +1,113 @@
+[
+  {
+    "name": "upbeat kpop for gaming, no ballads",
+    "prompt": "upbeat kpop for gaming, no ballads",
+    "active_track_key": null,
+    "expect_action": "query_only",
+    "expect_genres": ["k-pop"],
+    "expect_exclude_genres": ["ballad"],
+    "expect_moods": ["upbeat"],
+    "expect_activities": ["gaming"],
+    "expect_unrecognized_empty": true
+  },
+  {
+    "name": "quiet songs to help me sleep",
+    "prompt": "quiet songs to help me sleep",
+    "active_track_key": null,
+    "expect_action": "query_only",
+    "expect_activities": ["sleep"],
+    "expect_max_lufs_db": -15.0,
+    "expect_exclude_versions": ["live", "sped-up"]
+  },
+  {
+    "name": "instrumental only",
+    "prompt": "instrumental only",
+    "active_track_key": null,
+    "expect_action": "query_only",
+    "expect_vocal_types": ["instrumental"]
+  },
+  {
+    "name": "queue 10 songs like what's playing",
+    "prompt": "queue 10 songs like what's playing",
+    "active_track_key": "iu|lilac|214",
+    "expect_action": "add_to_queue",
+    "expect_limit": 10,
+    "expect_seed_track_key": "iu|lilac|214"
+  },
+  {
+    "name": "k-pop 90's not loud",
+    "prompt": "k-pop 90's not loud",
+    "active_track_key": null,
+    "expect_action": "query_only",
+    "expect_genres": ["k-pop"],
+    "expect_year_min": 1990,
+    "expect_year_max": 1999,
+    "expect_max_lufs_db": -15.0
+  },
+  {
+    "name": "sleep timer 30 minutes",
+    "prompt": "set a sleep timer for 30 minutes",
+    "active_track_key": null,
+    "expect_action": "set_sleep_timer",
+    "expect_sleep_minutes": 30
+  },
+  {
+    "name": "playback control skip",
+    "prompt": "skip this song",
+    "active_track_key": null,
+    "expect_action": "playback_control",
+    "expect_playback_cmd": "next"
+  },
+  {
+    "name": "save as playlist",
+    "prompt": "save as Late Night Drive",
+    "active_track_key": null,
+    "expect_action": "create_playlist",
+    "expect_playlist_name": "Late Night Drive"
+  },
+  {
+    "name": "play now action",
+    "prompt": "play chill lo-fi for coding",
+    "active_track_key": null,
+    "expect_action": "play_now",
+    "expect_genres": ["lo-fi"],
+    "expect_moods": ["chill"],
+    "expect_activities": ["coding"],
+    "expect_exclude_versions": ["live", "sped-up"]
+  },
+  {
+    "name": "multi-turn refine append, subtract, replace, duration, save",
+    "prompt": "upbeat kpop for gaming",
+    "active_track_key": null,
+    "turns": [
+      {
+        "message": "also add jpop",
+        "expect_genres": ["k-pop", "j-pop"],
+        "expect_moods": ["upbeat"],
+        "expect_activities": ["gaming"]
+      },
+      {
+        "message": "no ballads",
+        "expect_genres": ["k-pop", "j-pop"],
+        "expect_exclude_genres": ["ballad"]
+      },
+      {
+        "message": "30 mins",
+        "expect_genres": ["k-pop", "j-pop"],
+        "expect_target_duration_mins": 30
+      },
+      {
+        "message": "instead chill jazz",
+        "expect_genres": ["jazz"],
+        "expect_moods": ["chill"],
+        "expect_not_genres": ["k-pop", "j-pop"]
+      },
+      {
+        "message": "save as Jazz Study",
+        "expect_action": "create_playlist",
+        "expect_playlist_name": "Jazz Study",
+        "expect_genres": ["jazz"]
+      }
+    ]
+  }
+]

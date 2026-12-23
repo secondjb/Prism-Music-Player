@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = [".", "crates/prism_core"]
+members = [".", "crates/prism_core", "crates/prism_mcp"]
 default-members = ["."]
 [package]
 name = "prism_music_player"

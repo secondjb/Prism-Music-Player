@@ -381,7 +381,7 @@
     {
       "phrases": ["slow", "downtempo"],
       "bpm_max": 95,
-      "energy_max": 4
+      "energy_max": 5
     }
   ],
   "default_auto_excludes": {

@@ -95,6 +95,7 @@ pub struct DjRules {
 #[serde(default)]
 pub struct DjQuery {
     pub genres: Vec<String>,
+    pub genre_match_all: Option<bool>,
     pub exclude_genres: Vec<String>,
     pub moods: Vec<String>,
     pub exclude_moods: Vec<String>,
@@ -1179,9 +1180,17 @@ pub fn refine_query(
         return parsed;
     }
 
+    // Track whether this refinement explicitly appended peer genres (e.g. "also add jpop").
+    let appended_genres = has_append_or_subtract && !parsed.query.genres.is_empty();
+    let prev_had_genres = !prev.genres.is_empty();
+
     // Otherwise merge (append/subtract/duration/limit) onto `prev`.
     let mut merged = prev.clone();
     let delta = parsed.query;
+
+    if appended_genres && prev_had_genres {
+        merged.genre_match_all = Some(false);
+    }
 
     for g in delta.genres {
         remove_item(&mut merged.exclude_genres, &g);
@@ -1412,7 +1421,8 @@ fn score_and_filter(
             }
         }
 
-        // BPM bounds
+        // BPM bounds (handle double-time FFT BPM on calm/low-energy tracks when filtering bpm_max)
+        let eff_energy = curated.and_then(|c| c.energy);
         if let Some(bmin) = query.bpm_min {
             match eff_bpm {
                 Some(b) if b >= bmin => {}
@@ -1420,9 +1430,15 @@ fn score_and_filter(
             }
         }
         if let Some(bmax) = query.bpm_max {
-            match eff_bpm {
-                Some(b) if b <= bmax => {}
-                _ => continue,
+            let bpm_matches = match eff_bpm {
+                Some(b) if b <= bmax => true,
+                Some(b) if b >= 120 && eff_energy.is_some_and(|e| e <= 6) => {
+                    (b as f32 / 2.0) <= bmax as f32
+                }
+                _ => false,
+            };
+            if !bpm_matches {
+                continue;
             }
         }
 
@@ -1457,7 +1473,7 @@ fn score_and_filter(
             }
         }
 
-        // Genres (OR across included, NOR across excluded)
+        // Genres (AND when genre_match_all is enabled/default for multi-genre single prompts; OR when appended)
         let track_genres_lower: Vec<String> = {
             let mut v = Vec::new();
             if let Some(c) = curated {
@@ -1482,13 +1498,27 @@ fn score_and_filter(
         {
             continue;
         }
-        if !query.genres.is_empty()
-            && !track_genres_lower
+        let matched_genre_count = if !query.genres.is_empty() {
+            let count = query
+                .genres
                 .iter()
-                .any(|g| query.genres.iter().any(|inc| g == inc || g.contains(inc)))
-        {
-            continue;
-        }
+                .filter(|inc| {
+                    track_genres_lower
+                        .iter()
+                        .any(|g| g == *inc || g.contains(inc.as_str()))
+                })
+                .count();
+            let require_all = query.genre_match_all.unwrap_or(query.genres.len() > 1);
+            if require_all && count < query.genres.len() {
+                continue;
+            }
+            if !require_all && count == 0 {
+                continue;
+            }
+            count
+        } else {
+            0
+        };
 
         // Moods
         if !query.exclude_moods.is_empty() {
@@ -1622,7 +1652,7 @@ fn score_and_filter(
         }
 
         // Seed track harmonic + ±15% BPM filter
-        let mut score = 1.0f32;
+        let mut score = 1.0f32 + (matched_genre_count as f32) * 10.0;
         let mut match_reasons = Vec::new();
         if query.clean_only == Some(true) {
             match_reasons.push("clean lyrics".to_string());
@@ -1961,6 +1991,23 @@ pub fn execute_dj_query(app_data_path: &Path, query: &DjQuery) -> Result<DjQuery
         applied_query.year_min = None;
         applied_query.year_max = None;
         relaxed_filters.push("year".to_string());
+        matches = score_and_filter(
+            &tracks,
+            &curated_map,
+            &lyric_metrics_map,
+            &fts_hits,
+            seed_bpm,
+            seed_camelot,
+            &applied_query,
+            &mut fallback_notes,
+        );
+    }
+    if matches.is_empty()
+        && applied_query.genres.len() > 1
+        && applied_query.genre_match_all.unwrap_or(true)
+    {
+        applied_query.genre_match_all = Some(false);
+        relaxed_filters.push("genre (partial match)".to_string());
         matches = score_and_filter(
             &tracks,
             &curated_map,
@@ -2419,6 +2466,115 @@ mod tests {
         let seed_res = execute_dj_query(&dir, &seed_q).unwrap();
         // AESPA is 120 BPM vs IU 82 BPM (>15% diff), so it must be excluded.
         assert!(!seed_res.tracks.iter().any(|t| t.id == "2"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn slow_kpop_ballads_intersects_genres_and_handles_double_time_bpm() {
+        let dir = temp_dir("slow_kpop_ballad");
+        let mut t3 = mk_track("3", "Ed Sheeran", "Happier", 207.0, Some(-9.5), Some(90), Some("C"));
+        t3.genre = Some("Pop".into());
+        let tracks = vec![
+            // Double-time FFT ballad (154 BPM -> 77 BPM half-time, energy 5, k-pop + ballad): MUST match.
+            mk_track("1", "IU", "Love wins all", 271.0, Some(-9.0), Some(154), Some("C")),
+            // True slow k-pop ballad (88 BPM, energy 5, k-pop + ballad): MUST match.
+            mk_track("2", "LE SSERAFIM", "Crazier", 190.0, Some(-10.0), Some(88), Some("G")),
+            // Non-K-pop ballad (90 BPM, energy 3, ballad only): MUST NOT match.
+            t3,
+            // High-energy upbeat K-pop (154 BPM, energy 9, k-pop + ballad): MUST NOT match.
+            mk_track("4", "Group", "Loud Anthem", 200.0, Some(-12.0), Some(154), Some("A")),
+        ];
+        let k1 = compute_track_key("IU", "Love wins all", 271.0);
+        let k2 = compute_track_key("LE SSERAFIM", "Crazier", 190.0);
+        let k3 = compute_track_key("Ed Sheeran", "Happier", 207.0);
+        let k4 = compute_track_key("Group", "Loud Anthem", 200.0);
+
+        save_all_tracks(&dir, &tracks).unwrap();
+        upsert_curated_tags(
+            &dir,
+            &[
+                CuratedTrackTags {
+                    track_key: k1,
+                    genres: vec!["k-pop".into(), "ballad".into()],
+                    moods: vec!["calm".into(), "melancholic".into()],
+                    activities: vec!["relax".into()],
+                    language: Some("ko".into()),
+                    vocal_type: Some("vocal".into()),
+                    track_version: Some("original".into()),
+                    aliases: vec![],
+                    energy: Some(5),
+                    corrected_bpm: None,
+                    corrected_key: None,
+                    vibe_summary: "Tender piano ballad with soaring vocals.".into(),
+                    confidence: "high".into(),
+                    source: "ai_batch".into(),
+                    updated_at: 0,
+                },
+                CuratedTrackTags {
+                    track_key: k2,
+                    genres: vec!["k-pop".into(), "ballad".into()],
+                    moods: vec!["calm".into(), "nostalgic".into()],
+                    activities: vec!["relax".into()],
+                    language: Some("ko".into()),
+                    vocal_type: Some("vocal".into()),
+                    track_version: Some("original".into()),
+                    aliases: vec![],
+                    energy: Some(5),
+                    corrected_bpm: None,
+                    corrected_key: None,
+                    vibe_summary: "Warm slow ballad.".into(),
+                    confidence: "high".into(),
+                    source: "ai_batch".into(),
+                    updated_at: 0,
+                },
+                CuratedTrackTags {
+                    track_key: k3,
+                    genres: vec!["pop".into(), "ballad".into()],
+                    moods: vec!["calm".into(), "sad".into()],
+                    activities: vec!["relax".into()],
+                    language: Some("en".into()),
+                    vocal_type: Some("vocal".into()),
+                    track_version: Some("original".into()),
+                    aliases: vec![],
+                    energy: Some(3),
+                    corrected_bpm: None,
+                    corrected_key: None,
+                    vibe_summary: "Soft acoustic pop ballad.".into(),
+                    confidence: "high".into(),
+                    source: "ai_batch".into(),
+                    updated_at: 0,
+                },
+                CuratedTrackTags {
+                    track_key: k4,
+                    genres: vec!["k-pop".into(), "ballad".into()],
+                    moods: vec!["calm".into()],
+                    activities: vec![],
+                    language: Some("ko".into()),
+                    vocal_type: Some("vocal".into()),
+                    track_version: Some("original".into()),
+                    aliases: vec![],
+                    energy: Some(9),
+                    corrected_bpm: None,
+                    corrected_key: None,
+                    vibe_summary: "Intense energetic track.".into(),
+                    confidence: "high".into(),
+                    source: "ai_batch".into(),
+                    updated_at: 0,
+                },
+            ],
+            false,
+        )
+        .unwrap();
+
+        let parsed = parse_natural_prompt("slow kpop ballads", None);
+        let res = execute_dj_query(&dir, &parsed.query).unwrap();
+        let ids: Vec<&str> = res.tracks.iter().map(|t| t.id.as_str()).collect();
+        assert!(ids.contains(&"1"), "expected double-time IU ballad in {:?}", ids);
+        assert!(ids.contains(&"2"), "expected slow LE SSERAFIM ballad in {:?}", ids);
+        assert!(!ids.contains(&"3"), "non-kpop ballad must not match in {:?}", ids);
+        assert!(!ids.contains(&"4"), "high-energy track must not match in {:?}", ids);
+        assert!(res.relaxed_filters.is_empty());
 
         let _ = std::fs::remove_dir_all(&dir);
     }

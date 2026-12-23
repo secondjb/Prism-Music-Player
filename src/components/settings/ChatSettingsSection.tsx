@@ -625,7 +625,7 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
                         key={`${server.name}-${server.base_url}`}
                         type="button"
                         onClick={() => handleSelectServer(server)}
-                        className={`px-3 py-1.5 rounded-lg border text-[11px] leading-none inline-flex items-center gap-2 transition-colors cursor-pointer ${
+                        className={`h-7 px-3 rounded-lg border text-[11px] inline-flex items-center gap-2 transition-colors cursor-pointer ${
                           isSelected
                             ? 'text-white'
                             : 'border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10'
@@ -646,12 +646,12 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
                             server.reachable ? 'bg-emerald-400' : 'bg-zinc-500'
                           }`}
                         />
-                        <span className="font-semibold leading-none">{server.name}</span>
-                        <span className="font-mono text-[10px] leading-none text-zinc-400">
+                        <span className="font-semibold text-[11px] leading-none">{server.name}</span>
+                        <span className="font-mono text-[11px] leading-none text-zinc-400">
                           {server.base_url}
                         </span>
                         {server.models.length > 0 && (
-                          <span className="text-[10px] leading-none text-zinc-400">
+                          <span className="text-[11px] leading-none text-zinc-400">
                             ({server.models.length})
                           </span>
                         )}

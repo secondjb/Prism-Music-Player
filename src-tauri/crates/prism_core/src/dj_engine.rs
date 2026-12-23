@@ -508,18 +508,68 @@ fn parse_sleep_timer_minutes(lower: &str) -> Option<u32> {
     None
 }
 
-fn parse_target_duration_mins(lower: &str) -> Option<u32> {
+fn parse_compact_duration_token(tok: &str) -> Option<u32> {
+    if let Some(num) = tok.strip_suffix('m') {
+        if !num.is_empty() && num.chars().all(|c| c.is_ascii_digit()) {
+            let n = num.parse::<u32>().ok()?;
+            if (1..=600).contains(&n) {
+                return Some(n);
+            }
+        }
+    }
+    if let Some(num) = tok.strip_suffix('h') {
+        if !num.is_empty() && num.chars().all(|c| c.is_ascii_digit() || c == '.') {
+            let h = num.parse::<f32>().ok()?;
+            let mins = (h * 60.0).round() as u32;
+            if (1..=600).contains(&mins) {
+                return Some(mins);
+            }
+        }
+    }
+    None
+}
+
+fn parse_target_duration_mins(lower: &str, consumed: &mut [bool]) -> Option<u32> {
     if lower.contains("half an hour") || lower.contains("half hour") {
+        mark_phrase_consumed(lower, "half an hour", consumed);
+        mark_phrase_consumed(lower, "half hour", consumed);
         return Some(30);
     }
-    let tokens: Vec<&str> = lower
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|t| !t.is_empty())
-        .collect();
-    for (i, tok) in tokens.iter().enumerate() {
-        if *tok == "an" || *tok == "a" || *tok == "one" {
-            if let Some(next) = tokens.get(i + 1) {
-                if *next == "hour" || *next == "hr" {
+    let mut tokens: Vec<(usize, usize, &str)> = Vec::new();
+    let mut idx = 0;
+    while idx < lower.len() {
+        let ch = lower[idx..].chars().next().unwrap();
+        if ch.is_alphanumeric() {
+            let start = idx;
+            while idx < lower.len() {
+                let c = lower[idx..].chars().next().unwrap();
+                if c.is_alphanumeric() || c == '.' {
+                    idx += c.len_utf8();
+                } else {
+                    break;
+                }
+            }
+            tokens.push((start, idx, &lower[start..idx]));
+        } else {
+            idx += ch.len_utf8();
+        }
+    }
+    for (i, &(start, end, tok)) in tokens.iter().enumerate() {
+        if let Some(mins) = parse_compact_duration_token(tok) {
+            for flag in &mut consumed[start..end] {
+                *flag = true;
+            }
+            return Some(mins);
+        }
+        if tok == "an" || tok == "a" || tok == "one" {
+            if let Some(&(n_start, n_end, next)) = tokens.get(i + 1) {
+                if next == "hour" || next == "hr" {
+                    for flag in &mut consumed[start..end] {
+                        *flag = true;
+                    }
+                    for flag in &mut consumed[n_start..n_end] {
+                        *flag = true;
+                    }
                     return Some(60);
                 }
             }
@@ -528,11 +578,23 @@ fn parse_target_duration_mins(lower: &str) -> Option<u32> {
             if n == 0 || n > 600 {
                 continue;
             }
-            if let Some(next) = tokens.get(i + 1) {
+            if let Some(&(n_start, n_end, next)) = tokens.get(i + 1) {
                 if next.starts_with("min") {
+                    for flag in &mut consumed[start..end] {
+                        *flag = true;
+                    }
+                    for flag in &mut consumed[n_start..n_end] {
+                        *flag = true;
+                    }
                     return Some(n);
                 }
                 if next.starts_with("hr") || next.starts_with("hour") {
+                    for flag in &mut consumed[start..end] {
+                        *flag = true;
+                    }
+                    for flag in &mut consumed[n_start..n_end] {
+                        *flag = true;
+                    }
                     return Some(n.saturating_mul(60));
                 }
             }
@@ -794,8 +856,8 @@ pub fn parse_natural_prompt(prompt: &str, active_track_key: Option<&str>) -> DjR
         query.year_max = Some(ymax);
     }
 
-    // 4. Target duration ("30 mins", "an hour")
-    if let Some(mins) = parse_target_duration_mins(&lower) {
+    // 4. Target duration ("30 mins", "30m", "an hour", "1.5h")
+    if let Some(mins) = parse_target_duration_mins(&lower, &mut consumed) {
         query.target_duration_mins = Some(mins);
     }
 
@@ -1000,6 +1062,46 @@ pub fn refine_query(
         .any(|trig| contains_phrase_bounded(&lower, trig));
 
     if is_replace {
+        return parsed;
+    }
+
+    // Detect whether this message is actually a refinement vs. a brand-new standalone query.
+    // A message is treated as a refinement if it uses append/subtract triggers, starts with
+    // a comparative modifier ("shorter", "longer", "quieter", "louder", "more", "less"),
+    // or sets only duration/limit/exclusions without introducing a completely new genre/activity set.
+    let has_append_or_subtract = rules
+        .append_triggers
+        .iter()
+        .any(|trig| contains_phrase_bounded(&lower, trig))
+        || rules
+            .subtract_triggers
+            .iter()
+            .any(|trig| contains_phrase_bounded(&lower, trig.trim()))
+        || matches!(
+            lower.split_whitespace().next(),
+            Some("shorter" | "longer" | "quieter" | "louder" | "faster" | "slower" | "more" | "less" | "and" | "also" | "plus")
+        );
+
+    let delta = &parsed.query;
+    let has_only_constraints = delta.genres.is_empty()
+        && delta.activities.is_empty()
+        && delta.languages.is_empty()
+        && delta.seed_track_key.is_none()
+        && delta.fts_terms.is_empty()
+        && (delta.target_duration_mins.is_some()
+            || delta.limit.is_some()
+            || !delta.exclude_genres.is_empty()
+            || !delta.exclude_moods.is_empty()
+            || !delta.exclude_languages.is_empty()
+            || !delta.exclude_versions.is_empty()
+            || delta.max_lufs_db.is_some()
+            || delta.min_lufs_db.is_some()
+            || delta.bpm_min.is_some()
+            || delta.bpm_max.is_some()
+            || delta.energy_min.is_some()
+            || delta.energy_max.is_some());
+
+    if !has_append_or_subtract && !has_only_constraints {
         return parsed;
     }
 
@@ -1650,8 +1752,8 @@ pub fn execute_dj_query(app_data_path: &Path, query: &DjQuery) -> Result<DjQuery
         matches = selected;
     }
 
-    // Apply explicit limit (default 50).
-    let limit = query.limit.unwrap_or(50).min(200);
+    // Apply explicit limit (default 50, cap raised to 5000 so "Save all" works on large libraries).
+    let limit = query.limit.unwrap_or(50).min(5000);
     if matches.len() > limit {
         matches.truncate(limit);
     }

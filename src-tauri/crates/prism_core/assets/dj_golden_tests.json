@@ -109,5 +109,49 @@
         "expect_genres": ["jazz"]
       }
     ]
+  },
+  {
+    "name": "quiet piano ballads",
+    "prompt": "quiet piano ballads",
+    "active_track_key": null,
+    "expect_action": "query_only",
+    "expect_genres": ["ballad"],
+    "expect_max_lufs_db": -15.0,
+    "expect_unrecognized_empty": true
+  },
+  {
+    "name": "quiet songs for homework",
+    "prompt": "quiet songs for homework",
+    "active_track_key": null,
+    "expect_action": "query_only",
+    "expect_activities": ["study"],
+    "expect_max_lufs_db": -15.0,
+    "expect_exclude_versions": ["live", "sped-up"],
+    "expect_unrecognized_empty": true
+  },
+  {
+    "name": "night drive in Tokyo",
+    "prompt": "night drive in Tokyo",
+    "active_track_key": null,
+    "expect_action": "query_only",
+    "expect_unrecognized_empty": true
+  },
+  {
+    "name": "shorter (30m) follow-up refinement",
+    "prompt": "upbeat pop for workout",
+    "active_track_key": null,
+    "turns": [
+      {
+        "message": "shorter (30m)",
+        "expect_genres": ["pop"],
+        "expect_target_duration_mins": 30
+      },
+      {
+        "message": "quiet piano ballads",
+        "expect_genres": ["ballad"],
+        "expect_not_genres": ["pop"],
+        "expect_max_lufs_db": -15.0
+      }
+    ]
   }
 ]

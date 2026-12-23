@@ -302,6 +302,53 @@
   },
   "open_ended_presets": [
     {
+      "phrases": ["night drive in tokyo", "tokyo night", "tokyo"],
+      "moods": ["atmospheric", "dreamy"],
+      "fts_terms": ["tokyo", "night", "city", "neon", "synth"]
+    },
+    {
+      "phrases": ["night drive", "late night drive"],
+      "moods": ["atmospheric", "dreamy"],
+      "energy_max": 7,
+      "fts_terms": ["night", "driving", "nocturnal"]
+    },
+    {
+      "phrases": ["piano"],
+      "fts_terms": ["piano", "keys"]
+    },
+    {
+      "phrases": ["guitar"],
+      "fts_terms": ["guitar"]
+    },
+    {
+      "phrases": ["synth", "synthesizer", "synths"],
+      "fts_terms": ["synth", "synthesizer"]
+    },
+    {
+      "phrases": ["strings", "orchestral", "violin", "cello"],
+      "fts_terms": ["strings", "orchestral"]
+    },
+    {
+      "phrases": ["saxophone", "sax"],
+      "fts_terms": ["sax", "saxophone", "jazz"]
+    },
+    {
+      "phrases": ["flute"],
+      "fts_terms": ["flute"]
+    },
+    {
+      "phrases": ["drums", "percussion"],
+      "fts_terms": ["drums", "percussion"]
+    },
+    {
+      "phrases": ["bass", "bassline"],
+      "fts_terms": ["bass", "bassline"]
+    },
+    {
+      "phrases": ["choir", "choral"],
+      "fts_terms": ["choir", "choral"]
+    },
+    {
       "phrases": ["rainy", "rain", "stormy"],
       "moods": ["melancholic", "cozy"],
       "energy_max": 5,
@@ -424,7 +471,8 @@
     "about", "around", "mins", "min", "minutes", "minute", "hour", "hours",
     "hr", "hrs", "half", "an", "as", "it", "up", "next", "only", "just",
     "actually", "instead", "switch", "change", "no", "not", "without", "exclude",
-    "except", "remove", "drop", "avoid", "minus", "less", "save"
+    "except", "remove", "drop", "avoid", "minus", "less", "save",
+    "shorter", "longer", "quieter", "louder", "faster", "slower"
   ],
   "similar_to_active_phrases": [
     "like what's playing",

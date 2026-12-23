@@ -14,6 +14,9 @@ import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
 import DialogActions from '@mui/material/DialogActions';
+import Menu from '@mui/material/Menu';
+import MenuItem from '@mui/material/MenuItem';
+import Divider from '@mui/material/Divider';
 import {
   Sparkles,
   Send,
@@ -24,6 +27,8 @@ import {
   RotateCcw,
   AlertTriangle,
   Info,
+  Bookmark,
+  History,
   X,
 } from 'lucide-react';
 import { usePlayerStore } from '../../store/usePlayerStore';
@@ -70,11 +75,86 @@ interface SnackbarState {
 }
 
 const STARTER_PROMPTS = [
-  'upbeat kpop for gaming, no ballads',
-  'quiet songs to help me sleep',
+  'quiet songs for homework',
+  'night drive in Tokyo',
+  'high-energy workout, no ballads',
+  'rainy Sunday coffee shop',
   'instrumental only',
   "queue 10 songs like what's playing",
 ];
+
+type ChatRetention = 'off' | 'on_close' | '1d' | '7d' | '30d';
+
+interface SavedConversation {
+  id: string;
+  title: string;
+  savedAt: number;
+  messages: ChatMessage[];
+}
+
+const SAVED_CHATS_KEY = 'prism-chat-dj-saved';
+const RETENTION_KEY = 'prism-chat-dj-retention';
+
+const RETENTION_LABELS: Record<ChatRetention, string> = {
+  off: 'Keep forever',
+  on_close: 'Clear on close',
+  '1d': 'After 1 day',
+  '7d': 'After 7 days',
+  '30d': 'After 30 days',
+};
+
+function retentionMaxAgeMs(retention: ChatRetention): number | null {
+  switch (retention) {
+    case '1d':
+      return 24 * 60 * 60 * 1000;
+    case '7d':
+      return 7 * 24 * 60 * 60 * 1000;
+    case '30d':
+      return 30 * 24 * 60 * 60 * 1000;
+    default:
+      return null;
+  }
+}
+
+function loadRetention(): ChatRetention {
+  try {
+    const raw = localStorage.getItem(RETENTION_KEY);
+    if (raw === 'off' || raw === 'on_close' || raw === '1d' || raw === '7d' || raw === '30d') {
+      return raw;
+    }
+  } catch {
+    // ignore
+  }
+  return 'off';
+}
+
+function loadSavedConversations(retention: ChatRetention): SavedConversation[] {
+  if (retention === 'on_close') return [];
+  try {
+    const raw = localStorage.getItem(SAVED_CHATS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const maxAge = retentionMaxAgeMs(retention);
+    const now = Date.now();
+    return parsed.filter(
+      (c): c is SavedConversation =>
+        Boolean(c && typeof c.id === 'string' && typeof c.title === 'string' && Array.isArray(c.messages)) &&
+        (maxAge == null || now - (c.savedAt ?? now) <= maxAge)
+    );
+  } catch {
+    return [];
+  }
+}
+
+function persistSavedConversations(list: SavedConversation[]) {
+  try {
+    // Store compact copy (track keys + query/text only) to protect the ~5 MB localStorage quota.
+    localStorage.setItem(SAVED_CHATS_KEY, JSON.stringify(list.slice(0, 25)));
+  } catch {
+    // ignore quota errors
+  }
+}
 
 function createMessageId(): string {
   return `msg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -138,11 +218,77 @@ export const ChatView: React.FC = () => {
   const [savePlaylistName, setSavePlaylistName] = useState('');
   const [pendingPlaylistTracks, setPendingPlaylistTracks] = useState<Track[]>([]);
 
+  // Saved/pinned conversations & auto-delete retention
+  const [retention, setRetention] = useState<ChatRetention>(() => loadRetention());
+  const [savedChats, setSavedChats] = useState<SavedConversation[]>(() =>
+    loadSavedConversations(loadRetention())
+  );
+  const [historyAnchor, setHistoryAnchor] = useState<HTMLElement | null>(null);
+
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
 
   useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages.length, isLoading]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(RETENTION_KEY, retention);
+    } catch {
+      // ignore
+    }
+    if (retention === 'on_close') {
+      try {
+        localStorage.removeItem(SAVED_CHATS_KEY);
+      } catch {
+        // ignore
+      }
+    } else {
+      const pruned = loadSavedConversations(retention);
+      setSavedChats(pruned);
+      persistSavedConversations(pruned);
+    }
+  }, [retention]);
+
+  const handleSaveCurrentConversation = useCallback(() => {
+    if (messages.length === 0) return;
+    const firstUser = messages.find((m) => m.role === 'user')?.text ?? 'Chat DJ session';
+    const title = firstUser.length > 42 ? `${firstUser.slice(0, 42)}…` : firstUser;
+    const entry: SavedConversation = {
+      id: `chat-${Date.now()}`,
+      title,
+      savedAt: Date.now(),
+      messages,
+    };
+    setSavedChats((prev) => {
+      const next = [entry, ...prev].slice(0, 25);
+      persistSavedConversations(next);
+      return next;
+    });
+    showToast(`Pinned "${title}"`);
+  }, [messages]);
+
+  const handleDeleteSavedConversation = useCallback((id: string) => {
+    setSavedChats((prev) => {
+      const next = prev.filter((c) => c.id !== id);
+      persistSavedConversations(next);
+      return next;
+    });
+  }, []);
+
+  const handleDeleteTurn = useCallback((assistantMsgId: string) => {
+    setMessages((prev) => {
+      const idx = prev.findIndex((m) => m.id === assistantMsgId);
+      if (idx < 0) return prev;
+      const dropStart = idx > 0 && prev[idx - 1].role === 'user' ? idx - 1 : idx;
+      return [...prev.slice(0, dropStart), ...prev.slice(idx + 1)];
+    });
+  }, []);
 
   const showToast = useCallback((message: string, canUndo = false) => {
     setSnackbar({ open: true, message, canUndo });
@@ -200,8 +346,21 @@ export const ChatView: React.FC = () => {
   );
 
   const openSavePlaylistDialog = useCallback(
-    (matches: DjTrackMatch[]) => {
-      const resolved = mapMatchesToTracks(matches, tracks);
+    async (matches: DjTrackMatch[], query?: DjQuery, totalMatched?: number) => {
+      let sourceMatches = matches;
+      if (query && totalMatched != null && totalMatched > matches.length) {
+        try {
+          const fullResult = await invoke<DjQueryResult>('dj_requery', {
+            query: { ...query, limit: totalMatched },
+          });
+          if (Array.isArray(fullResult?.tracks) && fullResult.tracks.length > matches.length) {
+            sourceMatches = fullResult.tracks;
+          }
+        } catch {
+          // Fall back to visible matches
+        }
+      }
+      const resolved = mapMatchesToTracks(sourceMatches, tracks);
       if (resolved.length === 0) {
         showToast('No matching tracks to save.');
         return;
@@ -435,17 +594,12 @@ export const ChatView: React.FC = () => {
           >
             <Sparkles size={18} />
           </Box>
-          <Box>
-            <Typography variant="subtitle1" sx={{ fontWeight: 700, fontSize: '15px', lineHeight: 1.2 }}>
-              Chat DJ
-            </Typography>
-            <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '11px' }}>
-              Offline-first playlist builder, filters &amp; playback control
-            </Typography>
-          </Box>
+          <Typography variant="subtitle1" sx={{ fontWeight: 700, fontSize: '15px', lineHeight: 1.2 }}>
+            Chat DJ
+          </Typography>
         </Box>
 
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
           <Tooltip
             title={
               lastFallbackReason
@@ -471,28 +625,137 @@ export const ChatView: React.FC = () => {
               }}
             />
           </Tooltip>
+          <Tooltip title="Saved chats & auto-delete">
+            <IconButton
+              size="small"
+              onClick={(e) => setHistoryAnchor(e.currentTarget)}
+              sx={{
+                color: '#a1a1aa',
+                '&:hover': { color: '#ffffff', bgcolor: 'rgba(255,255,255,0.08)' },
+              }}
+            >
+              <History size={16} />
+            </IconButton>
+          </Tooltip>
           {messages.length > 0 && (
-            <Tooltip title="Clear conversation">
-              <IconButton
-                size="small"
-                onClick={() => {
-                  setMessages([]);
-                  setLastFallbackReason(null);
-                }}
-                sx={{
-                  color: '#a1a1aa',
-                  '&:hover': { color: '#ffffff', bgcolor: 'rgba(255,255,255,0.08)' },
-                }}
-              >
-                <Trash2 size={16} />
-              </IconButton>
-            </Tooltip>
+            <>
+              <Tooltip title="Pin / save conversation">
+                <IconButton
+                  size="small"
+                  onClick={handleSaveCurrentConversation}
+                  sx={{
+                    color: '#a1a1aa',
+                    '&:hover': { color: '#ffffff', bgcolor: 'rgba(255,255,255,0.08)' },
+                  }}
+                >
+                  <Bookmark size={16} />
+                </IconButton>
+              </Tooltip>
+              <Tooltip title="Clear conversation">
+                <IconButton
+                  size="small"
+                  onClick={() => {
+                    setMessages([]);
+                    setLastFallbackReason(null);
+                    setTimeout(() => inputRef.current?.focus(), 0);
+                  }}
+                  sx={{
+                    color: '#a1a1aa',
+                    '&:hover': { color: '#ffffff', bgcolor: 'rgba(255,255,255,0.08)' },
+                  }}
+                >
+                  <Trash2 size={16} />
+                </IconButton>
+              </Tooltip>
+            </>
           )}
         </Box>
       </Box>
 
+      {/* Saved Chats & Auto-Delete Menu */}
+      <Menu
+        anchorEl={historyAnchor}
+        open={Boolean(historyAnchor)}
+        onClose={() => setHistoryAnchor(null)}
+        slotProps={{
+          paper: {
+            sx: {
+              bgcolor: '#18181b',
+              border: '1px solid rgba(255,255,255,0.12)',
+              borderRadius: '14px',
+              minWidth: 260,
+              maxWidth: 320,
+              mt: 0.75,
+            },
+          },
+        }}
+      >
+        <Box sx={{ px: 2, py: 0.75 }}>
+          <Typography variant="caption" sx={{ color: '#a1a1aa', fontWeight: 700, fontSize: '10.5px', textTransform: 'uppercase' }}>
+            Auto-delete saved chats
+          </Typography>
+        </Box>
+        {(['off', 'on_close', '1d', '7d', '30d'] as ChatRetention[]).map((opt) => (
+          <MenuItem
+            key={opt}
+            selected={retention === opt}
+            onClick={() => setRetention(opt)}
+            sx={{ fontSize: '12.5px', py: 0.6 }}
+          >
+            {RETENTION_LABELS[opt]}
+          </MenuItem>
+        ))}
+        <Divider sx={{ borderColor: 'rgba(255,255,255,0.08)', my: 0.5 }} />
+        <Box sx={{ px: 2, py: 0.5 }}>
+          <Typography variant="caption" sx={{ color: '#a1a1aa', fontWeight: 700, fontSize: '10.5px', textTransform: 'uppercase' }}>
+            Saved ({savedChats.length})
+          </Typography>
+        </Box>
+        {savedChats.length === 0 ? (
+          <Box sx={{ px: 2, py: 1 }}>
+            <Typography variant="caption" sx={{ color: '#71717a', fontSize: '12px' }}>
+              No saved chats yet.
+            </Typography>
+          </Box>
+        ) : (
+          savedChats.map((chat) => (
+            <MenuItem
+              key={chat.id}
+              onClick={() => {
+                setMessages(chat.messages);
+                setHistoryAnchor(null);
+              }}
+              sx={{
+                fontSize: '12.5px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                gap: 1,
+              }}
+            >
+              <Typography noWrap sx={{ fontSize: '12.5px', flex: 1 }}>
+                {chat.title}
+              </Typography>
+              <IconButton
+                size="small"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleDeleteSavedConversation(chat.id);
+                }}
+                sx={{ color: '#71717a', '&:hover': { color: '#f87171' }, p: 0.25 }}
+              >
+                <Trash2 size={13} />
+              </IconButton>
+            </MenuItem>
+          ))
+        )}
+      </Menu>
+
       {/* Scrollable Conversation Area */}
       <Box
+        className="custom-scrollbar"
+        onClick={() => {
+          if (messages.length === 0) inputRef.current?.focus();
+        }}
         sx={{
           flex: 1,
           minHeight: 0,
@@ -512,15 +775,16 @@ export const ChatView: React.FC = () => {
               alignItems: 'center',
               justifyContent: 'center',
               textAlign: 'center',
-              gap: 2,
+              gap: 2.5,
+              px: 2,
               py: 6,
             }}
           >
             <Box
               sx={{
-                width: 52,
-                height: 52,
-                borderRadius: '16px',
+                width: 48,
+                height: 48,
+                borderRadius: '14px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -529,18 +793,77 @@ export const ChatView: React.FC = () => {
                 border: '1px solid color-mix(in srgb, var(--color-stop-1, #6366f1) 30%, transparent)',
               }}
             >
-              <Sparkles size={26} />
+              <Sparkles size={24} />
             </Box>
-            <Box sx={{ maxWidth: 460 }}>
-              <Typography variant="h6" sx={{ fontWeight: 700, fontSize: '18px', mb: 0.5 }}>
-                Ask for any vibe, filter, or queue
-              </Typography>
-              <Typography variant="body2" sx={{ color: 'text.secondary', fontSize: '13px' }}>
-                Try multi-turn refinements like &ldquo;no ballads&rdquo;, &ldquo;shorter (30m)&rdquo;,
-                &ldquo;quiet only&rdquo;, or playback controls like &ldquo;sleep timer 30m&rdquo;.
-              </Typography>
+            <Typography variant="h6" sx={{ fontWeight: 700, fontSize: '20px' }}>
+              What do you want to hear?
+            </Typography>
+
+            {/* Centered Landing Input Box */}
+            <Box
+              component="form"
+              onSubmit={(e: React.FormEvent) => {
+                e.preventDefault();
+                sendMessage(inputValue);
+              }}
+              sx={{
+                width: '100%',
+                maxWidth: 640,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 1,
+                px: 1.75,
+                py: 0.9,
+                borderRadius: '18px',
+                bgcolor: 'rgba(24, 24, 27, 0.78)',
+                border: '1px solid rgba(255, 255, 255, 0.14)',
+                backdropFilter: 'blur(20px)',
+                boxShadow: '0 10px 30px rgba(0,0,0,0.28)',
+              }}
+            >
+              <TextField
+                inputRef={inputRef}
+                autoFocus
+                fullWidth
+                size="small"
+                variant="standard"
+                placeholder="Ask for a vibe, playlist, or queue…"
+                value={inputValue}
+                onChange={(e) => setInputValue(e.target.value)}
+                disabled={isLoading}
+                slotProps={{
+                  input: {
+                    disableUnderline: true,
+                    sx: {
+                      fontSize: '14px',
+                      color: '#ffffff',
+                      px: 0.75,
+                      py: 0.5,
+                    },
+                  },
+                }}
+              />
+              <IconButton
+                type="submit"
+                disabled={isLoading || !inputValue.trim()}
+                sx={{
+                  bgcolor: inputValue.trim() ? 'var(--color-stop-1, #6366f1)' : 'rgba(255,255,255,0.06)',
+                  color: inputValue.trim() ? '#ffffff' : '#71717a',
+                  borderRadius: '12px',
+                  width: 36,
+                  height: 36,
+                  '&:hover': {
+                    bgcolor: inputValue.trim()
+                      ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 85%, #ffffff)'
+                      : 'rgba(255,255,255,0.1)',
+                  },
+                }}
+              >
+                <Send size={16} />
+              </IconButton>
             </Box>
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, justifyContent: 'center', maxWidth: 620 }}>
+
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, justifyContent: 'center', maxWidth: 640 }}>
               {STARTER_PROMPTS.map((prompt) => (
                 <Chip
                   key={prompt}
@@ -768,6 +1091,7 @@ export const ChatView: React.FC = () => {
                 {/* Track Result List */}
                 {matches.length > 0 && (
                   <Box
+                    className="custom-scrollbar"
                     sx={{
                       maxHeight: 280,
                       overflowY: 'auto',
@@ -924,7 +1248,9 @@ export const ChatView: React.FC = () => {
                       size="small"
                       variant="outlined"
                       startIcon={<FolderPlus size={14} />}
-                      onClick={() => openSavePlaylistDialog(matches)}
+                      onClick={() =>
+                        void openSavePlaylistDialog(matches, msg.query, msg.result?.total_matched)
+                      }
                       sx={{
                         textTransform: 'none',
                         borderRadius: '10px',
@@ -938,8 +1264,23 @@ export const ChatView: React.FC = () => {
                         },
                       }}
                     >
-                      Save as playlist
+                      {(msg.result?.total_matched ?? 0) > matches.length
+                        ? `Save all (${msg.result!.total_matched})`
+                        : 'Save as playlist'}
                     </Button>
+                    <Tooltip title="Delete this turn">
+                      <IconButton
+                        size="small"
+                        onClick={() => handleDeleteTurn(msg.id)}
+                        sx={{
+                          ml: 'auto',
+                          color: '#71717a',
+                          '&:hover': { color: '#f87171', bgcolor: 'rgba(239,68,68,0.1)' },
+                        }}
+                      >
+                        <Trash2 size={14} />
+                      </IconButton>
+                    </Tooltip>
                   </Box>
                 )}
 
@@ -998,64 +1339,67 @@ export const ChatView: React.FC = () => {
         <div ref={scrollEndRef} />
       </Box>
 
-      {/* Input Bar */}
-      <Box
-        component="form"
-        onSubmit={(e: React.FormEvent) => {
-          e.preventDefault();
-          sendMessage(inputValue);
-        }}
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 1,
-          px: 1.5,
-          py: 0.75,
-          borderRadius: '16px',
-          bgcolor: 'rgba(24, 24, 27, 0.72)',
-          border: '1px solid rgba(255, 255, 255, 0.1)',
-          backdropFilter: 'blur(20px)',
-        }}
-      >
-        <TextField
-          fullWidth
-          size="small"
-          variant="standard"
-          placeholder='Ask for a vibe, e.g. "upbeat kpop for gaming, no ballads"'
-          value={inputValue}
-          onChange={(e) => setInputValue(e.target.value)}
-          disabled={isLoading}
-          slotProps={{
-            input: {
-              disableUnderline: true,
-              sx: {
-                fontSize: '13.5px',
-                color: '#ffffff',
-                px: 0.75,
-                py: 0.5,
-              },
-            },
+      {/* Input Bar (moves to bottom once conversation starts) */}
+      {messages.length > 0 && (
+        <Box
+          component="form"
+          onSubmit={(e: React.FormEvent) => {
+            e.preventDefault();
+            sendMessage(inputValue);
           }}
-        />
-        <IconButton
-          type="submit"
-          disabled={isLoading || !inputValue.trim()}
           sx={{
-            bgcolor: inputValue.trim() ? 'var(--color-stop-1, #6366f1)' : 'rgba(255,255,255,0.06)',
-            color: inputValue.trim() ? '#ffffff' : '#71717a',
-            borderRadius: '12px',
-            width: 36,
-            height: 36,
-            '&:hover': {
-              bgcolor: inputValue.trim()
-                ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 85%, #ffffff)'
-                : 'rgba(255,255,255,0.1)',
-            },
+            display: 'flex',
+            alignItems: 'center',
+            gap: 1,
+            px: 1.5,
+            py: 0.75,
+            borderRadius: '16px',
+            bgcolor: 'rgba(24, 24, 27, 0.72)',
+            border: '1px solid rgba(255, 255, 255, 0.1)',
+            backdropFilter: 'blur(20px)',
           }}
         >
-          <Send size={16} />
-        </IconButton>
-      </Box>
+          <TextField
+            inputRef={inputRef}
+            fullWidth
+            size="small"
+            variant="standard"
+            placeholder="Ask for a vibe, playlist, or queue…"
+            value={inputValue}
+            onChange={(e) => setInputValue(e.target.value)}
+            disabled={isLoading}
+            slotProps={{
+              input: {
+                disableUnderline: true,
+                sx: {
+                  fontSize: '13.5px',
+                  color: '#ffffff',
+                  px: 0.75,
+                  py: 0.5,
+                },
+              },
+            }}
+          />
+          <IconButton
+            type="submit"
+            disabled={isLoading || !inputValue.trim()}
+            sx={{
+              bgcolor: inputValue.trim() ? 'var(--color-stop-1, #6366f1)' : 'rgba(255,255,255,0.06)',
+              color: inputValue.trim() ? '#ffffff' : '#71717a',
+              borderRadius: '12px',
+              width: 36,
+              height: 36,
+              '&:hover': {
+                bgcolor: inputValue.trim()
+                  ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 85%, #ffffff)'
+                  : 'rgba(255,255,255,0.1)',
+              },
+            }}
+          >
+            <Send size={16} />
+          </IconButton>
+        </Box>
+      )}
 
       {/* Queue Undo Snackbar */}
       <Snackbar

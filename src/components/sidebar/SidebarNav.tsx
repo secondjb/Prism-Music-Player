@@ -14,6 +14,7 @@ import {
   SlidersHorizontal,
   BarChart2,
   User,
+  Sparkles,
 } from 'lucide-react';
 import { ActiveTab } from '../../types/player';
 import { usePlayerStore } from '../../store/usePlayerStore';
@@ -33,6 +34,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({ onOpenContextMenu }) => 
 
   const navItems: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
     { id: 'library', label: 'All Tracks', icon: <Library size={18} /> },
+    { id: 'chat', label: 'Chat DJ', icon: <Sparkles size={18} /> },
     { id: 'filter', label: 'Advanced Filter', icon: <SlidersHorizontal size={18} /> },
     { id: 'artists', label: 'Artists', icon: <User size={18} /> },
     { id: 'albums', label: 'Albums', icon: <Disc size={18} /> },

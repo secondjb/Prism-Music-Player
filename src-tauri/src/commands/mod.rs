@@ -1,4 +1,5 @@
 pub mod analysis;
+pub mod dj;
 pub mod filter;
 pub mod library;
 pub mod loudness;
@@ -9,6 +10,7 @@ pub mod stats;
 pub mod sync;
 
 pub use analysis::*;
+pub use dj::*;
 pub use filter::*;
 pub use library::*;
 pub use loudness::*;

@@ -259,6 +259,8 @@ pub fn run() {
             commands::get_audio_output_details,
             commands::set_audio_output_device,
             commands::filter_tracks,
+            commands::dj_chat_turn,
+            commands::dj_requery,
             commands::analyze_library_audio,
             commands::clear_library_audio_analysis,
             commands::analyze_library_batch_turbo,

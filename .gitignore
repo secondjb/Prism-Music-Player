@@ -73,3 +73,6 @@ desktop.ini
 
 # Maintenance / Temporary Scripts
 filter.sh
+# Local Worktrees & AI Planning Docs
+.worktrees/
+docs/superpowers/

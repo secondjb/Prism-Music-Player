@@ -44,13 +44,19 @@ Prism Music Player is built on **Tauri v2**, combining a high-performance, low-l
 |  Core Crate ([src-tauri/crates/prism_core], zero `tauri` deps):                   |
 |     ├── [events.rs] CoreEvent + CoreEventSink                                     |
 |     ├── [audio.rs] GlobalAudioEngine (CPAL + Symphonia + Rubato + AtomicU64)      |
-|     ├── [library_db.rs] SQLite Library, Lyrics Search & Palette Cache             |
+|     ├── [library_db.rs] SQLite Library, Curated Tags, FTS5 & Palette Cache          |
+|     ├── [dj_engine.rs] Shared DJ Rules, Golden Tests & SQLite/Camelot Query Engine|
+|     ├── [local_ai.rs] Loopback-Only OpenAI-Compat Local AI Probe & Validator      |
+|     ├── [semantic_index.rs] Opt-In ONNX Smart Match Embeddings & WordPiece        |
 |     ├── [playback_state.rs] SQLite Queue & Position Persistence                   |
 |     ├── [metadata.rs] ID3 / Vorbis / MP4 Parser & Lyric Embedding                 |
 |     ├── [loudness.rs] EBU R128 ReplayGain 2.0 Scanner (BS.1770 LUFS)              |
 |     ├── [audio_analysis.rs] BPM & Key Analysis Engine                             |
-|     ├── [stats.rs] SQLite Listening History (`listening_history.db`)              |
-|     └── [sync/mod.rs] P2P LAN WebSocket Sync Server & mDNS Beacon                 |
+|     ├── [stats.rs] SQLite Listening History (`listening_stats.db`)                |
+|     └── [sync/{mod.rs,bridge.rs}] LAN Sync (:9876) & Loopback Bridge (:9877)      |
+|                                                                                   |
+|  MCP Server ([src-tauri/crates/prism_mcp], `rmcp` stdio transport):               |
+|     └── 11 tools (`--mode curate` exposes taxonomy/uncurated/upsert only)         |
 +-----------------------------------------------------------------------------------+
 ```
 
@@ -319,7 +325,31 @@ Prism features a native LAN peer-to-peer synchronization engine enabling bi-dire
 
 ---
 
-## 9. Common Maintenance Workflows for AI Agents
+## 9. Chat DJ, Curated Tags, Pluggable Brains & `prism_mcp`
+
+### 9.1 Portable Curated Tags & FTS5 (`prism_core::library_db`)
+- **`track_curated_tags`**: Rescan-safe sidecar table keyed by portable `NFC artist|title|round_2s(duration_secs)` computed from original `tracks` columns, with `bucket ± 2s` fallback lookup for VBR jitter. Stores controlled `genres`, `moods`, `activities`, `language`, `vocal_type`, `track_version`, `aliases`, `energy` (`1..=10`), optional non-LLM `corrected_bpm`/`corrected_key`, English `vibe_summary`, `confidence`, and `source` (`user_edited` rows are never overwritten unless `force = true`).
+- **Incremental FTS5 (`tracks_fts` + `tracks_fts_map`)**: `unicode61 remove_diacritics 2` virtual table updated O(1) by rowid during batch upserts and rebuilt with `bucket ± 2s` tag joins on library rescans.
+- **Atomic Backup & Keyset Pagination**: Writes `curated_tags_backup.json` atomically once per batch when rows change. `build_compact_curation_page` uses keyset pagination (`after_track_key`), computes `integrated_lufs = -18.0 - replay_gain_db`, derives `script_hint`, and strips lyrics, art, file paths, and nulls.
+- **Tauri Commands (`src-tauri/src/commands/library.rs`)**: `export_tracks_for_curation`, `import_curated_tags`, `get_curation_stats`.
+
+### 9.2 DJ Engine & Tiered Pluggable Brains
+- **Rules & Engine (`prism_core::dj_engine`)**: Embeds `assets/dj_rules.json` (verified by `assets/dj_golden_tests.json`). Supports `parse_natural_prompt`, multi-turn `refine_query` (append, subtract, replace, duration, save), sanitized double-quoted FTS5 `MATCH`, ReplayGain inversion (`max_lufs_db: -15.0` → `replay_gain_db >= -3.0`), Camelot wheel adjacency + `±15%` BPM, auto-exclude `live`/`sped-up` on sleep/focus queries, duplicate-recording dedup, and graceful constraint relaxation (`relaxed_filters`).
+- **Local AI (`prism_core::local_ai`)**: Loopback-only (`127.0.0.1` / `localhost` / `[::1]`) auto-probe for Ollama (`:11434`), LM Studio (`:1234`), llama.cpp (`:8080`), Jan (`:1337`), and optional custom URL. Sends only the user message, previous `DjQuery`, and controlled tag vocabulary with flat `json_schema` output, `enable_thinking: false`, fence/`<think>` stripping, strict validation/clamping, single retry, and Rules fallback.
+- **Smart Match ONNX (`prism_core::semantic_index`)**: Uses `ort` (`load-dynamic`) with `ort::init_from(&dylib_path)` and hardcoded SHA-256 verification before loading model files, plus a pure-Rust WordPiece tokenizer. Embeds semantic prose only (never raw numbers) into `track_embeddings(track_key, model_id, vector_blob)` and gracefully defers `onnxruntime.dll` deletion on Windows sharing violations.
+- **Tiered Routing (`src-tauri/src/commands/dj.rs`)**: `dj_chat_turn` routes Tier 0 Rules short-circuit → Tier 1 Local AI → Tier 2 Smart Match rerank → Tier 3 Rules fallback. Also exposes `dj_requery`, `detect_local_ai_servers`, `get_smart_match_status`, `delete_smart_match_model`, and `rebuild_smart_match_index`.
+
+### 9.3 Frontend Chat UI & Settings
+- **`ChatView.tsx` (`src/components/chat/`)**: Added `'chat'` tab to `ActiveTab` and `SidebarNav.tsx`. Renders active brain badge, removable filter chips (`dj_requery`), track list with BPM/Key/LUFS pills, `[Play]` with in-memory `previousQueueSnapshot` + MUI `Snackbar` Undo, `[Queue]`, `[Save as playlist]`, and quick follow-up chips. `chatHistory` is kept in-memory only to protect `localStorage`'s ~5 MB quota.
+- **`ChatSettingsSection.tsx` (`src/components/settings/`)**: Brain selector, Local AI auto-detect, Smart Match status/controls, curation stats & JSON backup/import, and a one-click copyable MCP-only external AI tagging prompt enforcing `25–40` track batches, `force: false`, verbatim `track_key`, and zero file/shell/`sqlite3` access.
+
+### 9.4 Loopback Bridge (`127.0.0.1:9877`) & `prism_mcp`
+- **Loopback Bridge (`prism_core::sync::bridge`)**: Completely isolated from the `:9876` LAN sync server. Binds strictly to `127.0.0.1:9877` (`PRISM_BRIDGE_PORT`), uses a dedicated `%APPDATA%\com.prism.musicplayer\bridge_token` authenticated via `X-Prism-Auth-Token` header (never query param), validates `Origin`, and uses UUID-keyed `oneshot::Sender` RPC with a 3-second timeout.
+- **MCP Server (`src-tauri/crates/prism_mcp`)**: `rmcp` stdio server with all logs on `stderr` and runtime discovery via `PRISM_DATA_DIR`, `PRISM_BRIDGE_PORT`, and `PRISM_AUTH_TOKEN`. Exposes 11 tools in full mode (`prism_search_library`, `prism_get_library_taxonomy`, `prism_get_uncurated_tracks` hard-capped at `40`, `prism_upsert_track_tags`, `prism_get_listening_stats`, `prism_list_playlists`, `prism_get_playlist_tracks`, `prism_get_playback_state`, `prism_queue_tracks`, `prism_create_playlist`, `prism_control_playback`) and exactly the 3 curation tools under `--mode curate`. Skill rules live in `.agent/skills/prism-tag-curator/SKILL.md`.
+
+---
+
+## 10. Common Maintenance Workflows for AI Agents
 
 ### Adding a New Setting
 1. Add property and setter to `usePlayerStore.ts` state interface.

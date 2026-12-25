@@ -199,5 +199,24 @@ describe('Core UI Primitives', () => {
       await user.keyboard('{ArrowRight}');
       expect(gridBtn).toHaveFocus();
     });
+
+    it('applies size classes to ToggleGroupItem and includes base border class', () => {
+      render(
+        <ToggleGroup
+          value="a"
+          onValueChange={() => {}}
+          size="xs"
+          aria-label="Density"
+        >
+          <ToggleGroupItem value="a">A</ToggleGroupItem>
+        </ToggleGroup>
+      );
+
+      const item = screen.getByRole('button', { name: 'A' });
+      expect(item.className).toContain('px-2');
+      expect(item.className).toContain('py-0.5');
+      expect(item.className).toContain('text-[11px]');
+      expect(item.className).toContain('border-transparent');
+    });
   });
 });

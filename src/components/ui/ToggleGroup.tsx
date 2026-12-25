@@ -1,9 +1,17 @@
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { ToggleGroup as BaseToggleGroup } from '@base-ui/react/toggle-group';
 import { Toggle as BaseToggle } from '@base-ui/react/toggle';
 import { cn } from '../../utils/cn';
 
 export type ToggleGroupSize = 'xs' | 'sm' | 'md';
+
+const ToggleGroupSizeContext = createContext<ToggleGroupSize>('sm');
+
+const TOGGLE_ITEM_SIZES: Record<ToggleGroupSize, string> = {
+  xs: 'px-2 py-0.5 text-[11px]',
+  sm: 'px-2.5 py-1 text-xs',
+  md: 'px-3 py-1.5 text-sm',
+};
 
 export interface ToggleGroupProps {
   value: string | string[];
@@ -31,26 +39,28 @@ export function ToggleGroup({
       : [];
 
   return (
-    <BaseToggleGroup
-      multiple={!exclusive}
-      value={arrayValue}
-      aria-label={ariaLabel}
-      data-size={size}
-      onValueChange={(nextValue: string[]) => {
-        if (exclusive) {
-          if (nextValue.length === 0) return;
-          onValueChange(nextValue[nextValue.length - 1]);
-        } else {
-          onValueChange(nextValue);
-        }
-      }}
-      className={cn(
-        'inline-flex items-center gap-0.5 rounded-lg border border-white/10 bg-white/5 p-0.5',
-        className
-      )}
-    >
-      {children}
-    </BaseToggleGroup>
+    <ToggleGroupSizeContext.Provider value={size}>
+      <BaseToggleGroup
+        multiple={!exclusive}
+        value={arrayValue}
+        aria-label={ariaLabel}
+        data-size={size}
+        onValueChange={(nextValue: string[]) => {
+          if (exclusive) {
+            if (nextValue.length === 0) return;
+            onValueChange(nextValue[nextValue.length - 1]);
+          } else {
+            onValueChange(nextValue);
+          }
+        }}
+        className={cn(
+          'inline-flex items-center gap-0.5 rounded-lg border border-white/10 bg-white/5 p-0.5',
+          className
+        )}
+      >
+        {children}
+      </BaseToggleGroup>
+    </ToggleGroupSizeContext.Provider>
   );
 }
 
@@ -69,13 +79,16 @@ export function ToggleGroupItem({
   children,
   'aria-label': ariaLabel,
 }: ToggleGroupItemProps) {
+  const size = useContext(ToggleGroupSizeContext);
+
   return (
     <BaseToggle
       value={value}
       disabled={disabled}
       aria-label={ariaLabel}
       className={cn(
-        'inline-flex items-center justify-center rounded-md px-2.5 py-1 text-xs font-medium text-white/75 transition-colors select-none cursor-pointer',
+        'inline-flex items-center justify-center rounded-md border border-transparent font-medium text-white/75 transition-colors select-none cursor-pointer',
+        TOGGLE_ITEM_SIZES[size],
         'hover:text-white hover:bg-white/10',
         'data-[pressed]:bg-accent/20 data-[pressed]:text-accent data-[pressed]:border-accent/30',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60',

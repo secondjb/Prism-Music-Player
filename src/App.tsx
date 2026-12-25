@@ -13,8 +13,6 @@ import { TrackList } from './components/TrackList';
 import { BottomBar } from './components/BottomBar';
 import { BatchActionPill } from './components/BatchActionPill';
 import { QueueDrawer } from './components/QueueDrawer';
-import { ThemeProvider } from '@mui/material/styles';
-import { prismDarkTheme } from './theme/prismTheme';
 import { invoke } from '@tauri-apps/api/core';
 import { logListeningEvent } from './utils/stats';
 import { fetchP2pSyncInfo, setP2pStatsOnlySync } from './utils/p2pSync';
@@ -543,7 +541,6 @@ export const App: React.FC = () => {
   };
 
   return (
-    <ThemeProvider theme={prismDarkTheme}>
       <div className="w-screen h-screen flex flex-col bg-zinc-950 text-zinc-100 overflow-hidden relative">
         {/* Dynamic Ambient Background Glows (prebaked offscreen & unmounted when minimized to save GPU) */}
         {!isLyricsActive && !isMinimized && (
@@ -625,7 +622,6 @@ export const App: React.FC = () => {
           </Suspense>
         )}
       </div>
-    </ThemeProvider>
   );
 };
 

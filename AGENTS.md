@@ -28,7 +28,7 @@
   * [`src/utils/lrclibFetcher.ts`](src/utils/lrclibFetcher.ts): LRCLIB API client for online synced/plain lyrics retrieval.
   * [`src/utils/japaneseRomanizer.ts`](src/utils/japaneseRomanizer.ts) & [`src/workers/romanizer.worker.ts`](src/workers/romanizer.worker.ts): Compact overlay (`CompactRomanizationV1`) SQLite-cached romanization coordinator and ephemeral self-destructing Web Worker for Japanese / Korean / Chinese lyrics.
 * **Settings & Stats**:
-  * [`src/components/SettingsView.tsx`](src/components/SettingsView.tsx): Categorized settings (Library, Audio, Lyrics Typography & Background, Stats, System Reset). Uses custom dark MUI controls.
+  * [`src/components/SettingsView.tsx`](src/components/SettingsView.tsx): Categorized settings (Library, Audio, Lyrics Typography & Background, Stats, System Reset) built with `src/components/ui` primitives and Tailwind CSS v4.
   * [`src/components/StatsView.tsx`](src/components/StatsView.tsx): Listening analytics, top artists/albums, play count charts.
   * [`src/utils/stats.ts`](src/utils/stats.ts): IPC calls to Rust SQLite stats database.
 * **P2P Companion Sync & Multi-Device Protocol**:
@@ -68,9 +68,9 @@
    * Tauri v2 deserializes camelCase frontend args to snake_case Rust args. Double check parameter names in `src-tauri/src/commands/` when adding or altering `invoke('command_name', { ... })`.
 5. **Theme Colors & Gradient Bleed**:
    * Prism dynamically derives CSS variables (`--color-stop-1` through `--color-stop-6`) from the album art using `updateLogoGradientFromImage` in `src/utils/colorExtractor.ts`. Elements using ambient art colors should refer to these CSS variables or `glass-card` styling.
-6. **UI System: Material 3 Preferred Over Native CSS**:
-   * Always prefer **Material 3 (MUI / Material Design 3)** UI components, controls, and scaffolding over raw/native custom CSS implementations wherever feasible.
-   * Maintain high performance, snappy responsiveness, and minimal resource usage: keep them lightweight, avoid unnecessary DOM nesting, and integrate smoothly with the player's dark glassmorphism aesthetic (`muiDarkTheme` in `SettingsView.tsx`, `M3Selector.tsx`).
+6. **UI System: Tailwind CSS v4 + Owned Base UI Primitives (`src/components/ui/`)**:
+   * All UI controls, dialogs, drawers, menus, tooltips, popovers, toasts, sliders, switches, checkboxes, inputs, buttons, and badges live in `src/components/ui/` (built on `@base-ui/react` + Tailwind CSS v4 + `@theme inline` `--color-accent`).
+   * Do **not** re-introduce `@mui/*` or `@emotion/*`. Keep components lightweight, accessible, and aligned with Prism's dark glassmorphism aesthetic (`glass-card`, `glass-panel`, and dynamic `--color-stop-1`..`--color-stop-6` album-art CSS variables).
 
 ---
 

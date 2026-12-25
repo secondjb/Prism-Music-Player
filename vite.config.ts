@@ -85,9 +85,6 @@ export default defineConfig(async () => ({
       output: {
         manualChunks(id) {
           if (id.includes('node_modules')) {
-            if (id.includes('@mui') || id.includes('@emotion')) {
-              return 'vendor-mui';
-            }
             if (id.includes('@revolist')) {
               return 'vendor-grid';
             }

@@ -16,9 +16,6 @@
   },
   "dependencies": {
     "@base-ui/react": "1.10.0",
-    "@emotion/react": "^11.14.0",
-    "@emotion/styled": "^11.14.1",
-    "@mui/material": "^9.3.1",
     "@revolist/react-datagrid": "^4.27.6",
     "@revolist/revogrid": "^4.27.6",
     "@tailwindcss/vite": "^4.3.3",

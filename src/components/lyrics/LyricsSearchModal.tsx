@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { Search, X, Check, Music2, Sparkles, Globe, ChevronDown, ChevronUp } from 'lucide-react';
 import { searchAllLyricSources, LyricSearchResultItem, LYRIC_PROVIDERS } from '../../utils/lrclibFetcher';
 import { Track } from '../../types/player';
@@ -291,21 +290,14 @@ export const LyricsSearchModal: React.FC<LyricsSearchModalProps> = ({
                     </div>
 
                     {/* Expandable Preview */}
-                    <AnimatePresence>
-                      {isExpanded && (
-                        <motion.div
-                          initial={{ opacity: 0, height: 0 }}
-                          animate={{ opacity: 1, height: 'auto' }}
-                          exit={{ opacity: 0, height: 0 }}
-                          transition={{ duration: 0.2 }}
-                        >
-                          <div className="mt-3 pt-3 border-t border-white/8 max-h-[180px] overflow-y-auto font-mono text-xs text-zinc-400 leading-relaxed whitespace-pre-wrap bg-black/25 p-3 rounded-lg">
-                            {item.lyrics.slice(0, 1000)}
-                            {item.lyrics.length > 1000 ? '\n... (truncated for preview)' : ''}
-                          </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
+                    {isExpanded && (
+                      <div className="transition-opacity duration-200">
+                        <div className="mt-3 pt-3 border-t border-white/8 max-h-[180px] overflow-y-auto font-mono text-xs text-zinc-400 leading-relaxed whitespace-pre-wrap bg-black/25 p-3 rounded-lg">
+                          {item.lyrics.slice(0, 1000)}
+                          {item.lyrics.length > 1000 ? '\n... (truncated for preview)' : ''}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })}

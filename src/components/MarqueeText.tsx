@@ -1,5 +1,4 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { motion, useAnimationControls } from 'framer-motion';
 
 interface MarqueeTextProps {
   text: string;
@@ -20,8 +19,8 @@ export const MarqueeText: React.FC<MarqueeTextProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLSpanElement>(null);
+  const animationRef = useRef<Animation | null>(null);
   const [overflow, setOverflow] = useState(0);
-  const controls = useAnimationControls();
   const [isPaused, setIsPaused] = useState(false);
 
   useEffect(() => {
@@ -50,14 +49,23 @@ export const MarqueeText: React.FC<MarqueeTextProps> = ({
   }, [text]);
 
   useEffect(() => {
+    const el = textRef.current;
+    if (!el) return;
+
     if (overflow <= 0) {
-      controls.stop();
-      controls.set({ x: 0 });
+      animationRef.current?.cancel();
+      animationRef.current = null;
+      el.style.transform = 'translateX(0px)';
       return;
     }
 
     if (isPaused) {
-      controls.stop();
+      animationRef.current?.pause();
+      return;
+    }
+
+    if (animationRef.current && animationRef.current.playState === 'paused') {
+      animationRef.current.play();
       return;
     }
 
@@ -65,27 +73,34 @@ export const MarqueeText: React.FC<MarqueeTextProps> = ({
     const returnDuration = Math.min(2, Math.max(0.8, overflow / (speed * 1.8)));
     const totalDuration = startDelay + scrollDuration + endDelay + returnDuration;
 
-    const t0 = 0;
     const t1 = startDelay / totalDuration;
     const t2 = (startDelay + scrollDuration) / totalDuration;
     const t3 = (startDelay + scrollDuration + endDelay) / totalDuration;
-    const t4 = 1;
 
-    controls.start({
-      x: [0, 0, -overflow, -overflow, 0],
-      transition: {
-        duration: totalDuration,
-        times: [t0, t1, t2, t3, t4],
-        ease: ['linear', 'easeInOut', 'linear', 'easeInOut'],
-        repeat: Infinity,
-        repeatType: 'loop',
+    if (typeof el.animate !== 'function') return;
+
+    const anim = el.animate(
+      [
+        { transform: 'translateX(0px)', offset: 0, easing: 'linear' },
+        { transform: 'translateX(0px)', offset: t1, easing: 'ease-in-out' },
+        { transform: `translateX(${-overflow}px)`, offset: t2, easing: 'linear' },
+        { transform: `translateX(${-overflow}px)`, offset: t3, easing: 'ease-in-out' },
+        { transform: 'translateX(0px)', offset: 1 },
+      ],
+      {
+        duration: totalDuration * 1000,
+        iterations: Infinity,
       },
-    });
+    );
+    animationRef.current = anim;
 
     return () => {
-      controls.stop();
+      anim.cancel();
+      if (animationRef.current === anim) {
+        animationRef.current = null;
+      }
     };
-  }, [overflow, speed, startDelay, endDelay, text, controls, isPaused]);
+  }, [overflow, speed, startDelay, endDelay, text, isPaused]);
 
   return (
     <div
@@ -113,9 +128,8 @@ export const MarqueeText: React.FC<MarqueeTextProps> = ({
             : undefined,
       }}
     >
-      <motion.span
+      <span
         ref={textRef}
-        animate={controls}
         style={{
           display: 'inline-block',
           whiteSpace: 'nowrap',
@@ -124,7 +138,7 @@ export const MarqueeText: React.FC<MarqueeTextProps> = ({
         className={className}
       >
         {text}
-      </motion.span>
+      </span>
     </div>
   );
 };

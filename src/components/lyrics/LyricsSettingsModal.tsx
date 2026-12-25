@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   Settings2,
   X,
@@ -135,12 +134,9 @@ export const LyricsSettingsModal: React.FC<LyricsSettingsModalProps> = ({
   const currentTranslationState = !isTranslationEnabled ? 'off' : translationMode;
 
   return (
-    <AnimatePresence>
+    <>
       {isOpen && (
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95, y: -10 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: -10 }}
+        <div
           className="absolute right-8 top-20 w-[360px] max-h-[82vh] overflow-y-auto custom-scrollbar glass-panel border border-white/15 rounded-2xl shadow-2xl p-3 z-50 flex flex-col gap-2.5 text-xs text-zinc-200"
         >
           {/* Header */}
@@ -634,8 +630,8 @@ export const LyricsSettingsModal: React.FC<LyricsSettingsModalProps> = ({
               </div>
             </div>
           )}
-        </motion.div>
+        </div>
       )}
-    </AnimatePresence>
+    </>
   );
 };

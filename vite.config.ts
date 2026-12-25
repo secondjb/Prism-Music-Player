@@ -91,9 +91,6 @@ export default defineConfig(async () => ({
             if (id.includes('chart.js') || id.includes('react-chartjs-2')) {
               return 'vendor-charts';
             }
-            if (id.includes('framer-motion')) {
-              return 'vendor-motion';
-            }
             if (id.includes('@tauri-apps')) {
               return 'vendor-tauri';
             }

@@ -1,6 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ChevronDown, Check } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 
 export interface M3SelectorOption<T extends string = string> {
   id: T;
@@ -105,17 +104,12 @@ export const M3Selector = <T extends string>({
       </button>
 
       {/* M3 Floating Menu */}
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: openUpwards ? 6 : -6, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: openUpwards ? 6 : -6, scale: 0.98 }}
-            transition={{ duration: 0.15, ease: 'easeOut' }}
-            className={`absolute left-0 right-0 z-[60] max-h-60 overflow-y-auto custom-scrollbar glass-panel bg-zinc-950/95 backdrop-blur-2xl border border-white/15 rounded-2xl shadow-2xl p-1.5 flex flex-col gap-1 ${
-              openUpwards ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
-            }`}
-          >
+      {isOpen && (
+        <div
+          className={`absolute left-0 right-0 z-[60] max-h-60 overflow-y-auto custom-scrollbar glass-panel bg-zinc-950/95 backdrop-blur-2xl border border-white/15 rounded-2xl shadow-2xl p-1.5 flex flex-col gap-1 transition-all duration-150 ease-out ${
+            openUpwards ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
+          }`}
+        >
             {options.map((opt) => {
               const isSelected = opt.id === value;
               return (
@@ -163,9 +157,8 @@ export const M3Selector = <T extends string>({
                 </button>
               );
             })}
-          </motion.div>
-        )}
-      </AnimatePresence>
+        </div>
+      )}
     </div>
   );
 };

@@ -1,5 +1,4 @@
 import React, { useState, useMemo } from 'react';
-import { motion } from 'framer-motion';
 import {
   Mic2,
   Columns2,
@@ -402,14 +401,9 @@ export const LyricsCenteredLayout: React.FC<LyricsCenteredLayoutProps> = ({
       )}
 
       {/* Floating Glass Transport Controls (Bottom-Center, Responsive) */}
-      <motion.div
-        animate={{
-          opacity: controlsVisible ? 1 : 0,
-          y: controlsVisible ? 0 : 20,
-        }}
-        transition={{ duration: 0.3 }}
-        className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-40 glass-panel border border-white/10 rounded-full px-5 py-2 shadow-2xl flex items-center justify-center gap-3 sm:gap-4 md:gap-5 overflow-visible ${
-          controlsVisible ? 'pointer-events-auto' : 'pointer-events-none'
+      <div
+        className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-40 glass-panel border border-white/10 rounded-full px-5 py-2 shadow-2xl flex items-center justify-center gap-3 sm:gap-4 md:gap-5 overflow-visible transition-[opacity,transform] duration-300 ease-out ${
+          controlsVisible ? 'opacity-100 translate-y-0 pointer-events-auto' : 'opacity-0 translate-y-5 pointer-events-none'
         } ${isCompact ? 'max-w-[94vw] overflow-x-auto custom-scrollbar' : 'max-w-[min(72rem,calc(100vw-4rem))]'}`}
       >
         <PlayerControls
@@ -470,18 +464,13 @@ export const LyricsCenteredLayout: React.FC<LyricsCenteredLayoutProps> = ({
             </button>
           </div>
         )}
-      </motion.div>
+      </div>
 
       {/* Floating Glass Volume & Lyrics Toggle Pill (Bottom-Right) */}
       {!isCompact && (
-        <motion.div
-          animate={{
-            opacity: controlsVisible ? 1 : 0,
-            y: controlsVisible ? 0 : 20,
-          }}
-          transition={{ duration: 0.3 }}
-          className={`fixed bottom-6 right-8 z-40 glass-panel border border-white/10 rounded-full px-4 py-2 shadow-2xl flex items-center gap-2.5 ${
-            controlsVisible ? 'pointer-events-auto' : 'pointer-events-none'
+        <div
+          className={`fixed bottom-6 right-8 z-40 glass-panel border border-white/10 rounded-full px-4 py-2 shadow-2xl flex items-center gap-2.5 transition-[opacity,transform] duration-300 ease-out ${
+            controlsVisible ? 'opacity-100 translate-y-0 pointer-events-auto' : 'opacity-0 translate-y-5 pointer-events-none'
           }`}
         >
           <LyricsCenteredVolume
@@ -510,7 +499,7 @@ export const LyricsCenteredLayout: React.FC<LyricsCenteredLayoutProps> = ({
           >
             <Mic2 className="w-5 h-5" />
           </button>
-        </motion.div>
+        </div>
       )}
     </>
   );

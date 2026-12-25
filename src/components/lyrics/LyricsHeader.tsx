@@ -1,5 +1,4 @@
 import React from 'react';
-import { motion } from 'framer-motion';
 import {
   Mic2,
   Settings2,
@@ -59,14 +58,9 @@ export const LyricsHeader: React.FC<LyricsHeaderProps> = ({
     );
 
   return (
-    <motion.div
-      animate={{
-        opacity: controlsVisible ? 1 : 0,
-        y: controlsVisible ? 0 : -20,
-      }}
-      transition={{ duration: 0.3 }}
-      className={`flex items-center justify-between z-10 ${
-        controlsVisible ? 'pointer-events-auto' : 'pointer-events-none'
+    <div
+      className={`flex items-center justify-between z-10 transition-[opacity,transform] duration-300 ease-out ${
+        controlsVisible ? 'opacity-100 translate-y-0 pointer-events-auto' : 'opacity-0 -translate-y-5 pointer-events-none'
       }`}
     >
       <div className="flex flex-row items-center gap-3">
@@ -175,6 +169,6 @@ export const LyricsHeader: React.FC<LyricsHeaderProps> = ({
           </IconButton>
         </Tooltip>
       </div>
-    </motion.div>
+    </div>
   );
 };

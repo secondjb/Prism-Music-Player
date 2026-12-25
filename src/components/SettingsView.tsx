@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore } from '../store/usePlayerStore';
 import {
   Folder,
@@ -439,20 +438,15 @@ export const SettingsView: React.FC = () => {
         />
 
         {/* Floating ReplayGain Toast Notification */}
-        <AnimatePresence>
-          {rgToastMessage && (
-            <motion.div
-              initial={{ opacity: 0, y: 16, scale: 0.95 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 16, scale: 0.95 }}
-              transition={{ duration: 0.2 }}
-              className="fixed bottom-24 right-8 z-50 max-w-sm p-4 rounded-2xl glass-panel border shadow-2xl flex items-start justify-between gap-3 text-xs pointer-events-auto"
-              style={{
-                backgroundColor: 'rgba(18, 18, 24, 0.96)',
-                borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 40%, transparent)',
-                boxShadow: '0 12px 36px -4px rgba(0, 0, 0, 0.6), 0 0 20px -2px color-mix(in srgb, var(--color-stop-1, #6366f1) 25%, transparent)',
-              }}
-            >
+        {rgToastMessage && (
+          <div
+            className="fixed bottom-24 right-8 z-50 max-w-sm p-4 rounded-2xl glass-panel border shadow-2xl flex items-start justify-between gap-3 text-xs pointer-events-auto transition-all duration-200 ease-out"
+            style={{
+              backgroundColor: 'rgba(18, 18, 24, 0.96)',
+              borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 40%, transparent)',
+              boxShadow: '0 12px 36px -4px rgba(0, 0, 0, 0.6), 0 0 20px -2px color-mix(in srgb, var(--color-stop-1, #6366f1) 25%, transparent)',
+            }}
+          >
               <div className="flex items-start gap-2.5 min-w-0">
                 <Volume2 className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--color-stop-1, #6366f1)' }} />
                 <div className="flex flex-col gap-1.5 min-w-0">
@@ -480,10 +474,9 @@ export const SettingsView: React.FC = () => {
                 className="text-zinc-500 hover:text-white px-1.5 py-0.5 rounded text-xs shrink-0 cursor-pointer"
               >
                 ✕
-              </button>
-            </motion.div>
-          )}
-        </AnimatePresence>
+            </button>
+          </div>
+        )}
       </div>
   );
 };

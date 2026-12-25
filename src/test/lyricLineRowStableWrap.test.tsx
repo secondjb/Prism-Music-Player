@@ -227,4 +227,52 @@ describe('LyricLineRow stable wrapping', () => {
     expect(subTransSpans[1]).not.toContain('margin-right:0');
     expect(subTransSpans[2]).toContain('margin-right:0');
   });
+
+  it('distributes line.romanized words in below mode for inferred word-sync lines lacking per-syllable romanizedText', () => {
+    const inferredCjkLine: ParsedLyricLine = {
+      id: 'line-cjk-inferred',
+      timeMs: 1000,
+      startSecs: 1,
+      durationMs: 3000,
+      durationSecs: 3,
+      content: '夢を見ていた',
+      hasSyllables: true,
+      hasExplicitSyllables: false,
+      romanized: 'yume wo mite ita',
+      syllables: [
+        { timeMs: 1000, durationMs: 1000, text: '夢を', hasTrailingSpace: true },
+        { timeMs: 2000, durationMs: 1000, text: '見て', hasTrailingSpace: true },
+        { timeMs: 3000, durationMs: 1000, text: 'いた', hasTrailingSpace: false },
+      ],
+    };
+
+    const html = renderToStaticMarkup(
+      <LyricLineRow
+        {...makeProps({
+          line: inferredCjkLine,
+          isActive: false,
+          isRomanizationEnabled: true,
+          romanizationMode: 'below',
+        })}
+      />
+    );
+
+    const subRomMatches = extractMatches(
+      html,
+      /<span class="prism-syl-sub\s*"[^>]*>[^<]*<\/span>/g
+    );
+    expect(subRomMatches).toHaveLength(4);
+    expect(subRomMatches.map((s) => s.replace(/<[^>]+>/g, ''))).toEqual([
+      'yume',
+      'wo',
+      'mite',
+      'ita',
+    ]);
+    // Must NOT fall back to original CJK inside sub-romanization spans
+    expect(subRomMatches.join('')).not.toContain('夢を');
+    expect(subRomMatches.join('')).not.toContain('見て');
+    // Omit trailing margin only on last word
+    expect(subRomMatches[0]).toContain('margin-right:0.28em');
+    expect(subRomMatches[3]).toContain('margin-right:0');
+  });
 });

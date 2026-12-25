@@ -5,6 +5,7 @@ import { P2pSyncInfo, SavedRemoteHost } from '../types/sync';
 import { invoke } from '@tauri-apps/api/core';
 import { fetchLatestRelease, UpdateCheckResult } from '../utils/updateChecker';
 import { invalidateTrackArtCache } from '../utils/useTrackArt';
+import { terminateRomanizerWorker } from '../utils/japaneseRomanizer';
 import {
   VerifiedCommaArtistEntry,
   normalizeArtistKey,
@@ -2710,7 +2711,14 @@ export const usePlayerStore = create<PlayerState>()(
       setLrclibAutoFetch: (enabled) => set({ lrclibAutoFetch: enabled }),
       setPreferOnlineLyrics: (enabled) => set({ preferOnlineLyrics: enabled }),
 
-      toggleRomanization: () => set((state) => ({ isRomanizationEnabled: !state.isRomanizationEnabled })),
+      toggleRomanization: () =>
+        set((state) => {
+          const next = !state.isRomanizationEnabled;
+          if (!next) {
+            terminateRomanizerWorker();
+          }
+          return { isRomanizationEnabled: next };
+        }),
       setRomanizationMode: (mode) => set({ romanizationMode: mode }),
 
       toggleTranslation: () => set((state) => ({ isTranslationEnabled: !state.isTranslationEnabled })),

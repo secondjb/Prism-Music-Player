@@ -76,6 +76,7 @@ fn open_connection(app_data_path: &Path) -> Result<Connection, String> {
              payload_json TEXT NOT NULL,
              updated_at INTEGER NOT NULL
          );
+         DELETE FROM lyrics_romanization_cache WHERE cache_key NOT LIKE 'v2:%';
          CREATE TABLE IF NOT EXISTS album_palette_cache (
              album_key TEXT PRIMARY KEY,
              stops_json TEXT NOT NULL,
@@ -2095,10 +2096,10 @@ mod tests {
         let dir = temp_dir("caches");
         save_all_tracks(&dir, &[sample_track("1", "C:/Music/1.flac")]).unwrap();
 
-        assert!(get_romanized_lyrics(&dir, "k1").unwrap().is_none());
-        save_romanized_lyrics(&dir, "k1", "[{\"content\":\"夢\",\"romanized\":\"yume\"}]").unwrap();
+        assert!(get_romanized_lyrics(&dir, "v2:k1").unwrap().is_none());
+        save_romanized_lyrics(&dir, "v2:k1", "[{\"content\":\"夢\",\"romanized\":\"yume\"}]").unwrap();
         assert_eq!(
-            get_romanized_lyrics(&dir, "k1").unwrap().as_deref(),
+            get_romanized_lyrics(&dir, "v2:k1").unwrap().as_deref(),
             Some("[{\"content\":\"夢\",\"romanized\":\"yume\"}]")
         );
 
@@ -2128,6 +2129,61 @@ mod tests {
             reloaded[0].artists,
             Some(vec!["Tyler, The Creator".to_string(), "Kali Uchis".to_string()])
         );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_legacy_romanization_cache_eviction_on_init() {
+        let dir = temp_dir("romanization_evict");
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join(DB_FILE_NAME);
+
+        {
+            let conn = Connection::open(&db_path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE IF NOT EXISTS lyrics_romanization_cache (
+                     cache_key TEXT PRIMARY KEY,
+                     payload_json TEXT NOT NULL,
+                     updated_at INTEGER NOT NULL
+                 );",
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO lyrics_romanization_cache (cache_key, payload_json, updated_at) VALUES (?1, ?2, ?3)",
+                params!["track-1:0:12:abcd1234", "[{\"content\":\"old\"}]", 100i64],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO lyrics_romanization_cache (cache_key, payload_json, updated_at) VALUES (?1, ?2, ?3)",
+                params!["v2:track-1:0:12:abcd1234", "[{\"content\":\"new\"}]", 200i64],
+            )
+            .unwrap();
+        }
+
+        let conn = open_connection(&dir).unwrap();
+        let legacy: Option<String> = match conn.query_row(
+            "SELECT payload_json FROM lyrics_romanization_cache WHERE cache_key = ?1",
+            params!["track-1:0:12:abcd1234"],
+            |r| r.get(0),
+        ) {
+            Ok(v) => Some(v),
+            Err(rusqlite::Error::QueryReturnedNoRows) => None,
+            Err(e) => panic!("unexpected error: {e}"),
+        };
+        let current: Option<String> = match conn.query_row(
+            "SELECT payload_json FROM lyrics_romanization_cache WHERE cache_key = ?1",
+            params!["v2:track-1:0:12:abcd1234"],
+            |r| r.get(0),
+        ) {
+            Ok(v) => Some(v),
+            Err(rusqlite::Error::QueryReturnedNoRows) => None,
+            Err(e) => panic!("unexpected error: {e}"),
+        };
+
+        assert!(legacy.is_none());
+        assert_eq!(current.as_deref(), Some("[{\"content\":\"new\"}]"));
+        drop(conn);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

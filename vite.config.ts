@@ -54,6 +54,9 @@ export default defineConfig(async () => ({
   // 1. prevent Vite from obscuring rust errors
   clearScreen: false,
   // 2. tauri expects a fixed port, fail if that port is not available
+  worker: {
+    format: 'es',
+  },
   server: {
     port: 1420,
     strictPort: true,
@@ -93,14 +96,6 @@ export default defineConfig(async () => ({
             }
             if (id.includes('framer-motion')) {
               return 'vendor-motion';
-            }
-            if (
-              id.includes('kuroshiro') ||
-              id.includes('pinyin-pro') ||
-              id.includes('lyric-romanizer') ||
-              id.includes('@romanize')
-            ) {
-              return 'vendor-romanize';
             }
             if (id.includes('@tauri-apps')) {
               return 'vendor-tauri';

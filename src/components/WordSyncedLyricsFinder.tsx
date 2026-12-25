@@ -40,7 +40,11 @@ import {
   Server,
 } from 'lucide-react';
 
-import { enrichLyricsWithCache, setRomanizerBatchMode } from '../utils/japaneseRomanizer';
+import {
+  enrichLyricsWithCache,
+  hasNonLatinScript,
+  setRomanizerBatchMode,
+} from '../utils/japaneseRomanizer';
 
 export interface WordSyncCandidate {
   track: Track;
@@ -487,11 +491,17 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
   const currentTime = activeTimeSecs;
   const activeTimeMs = activeTimeSecs * 1000;
 
-  // Pause preview audition if user leaves the lyrics finder while auditioning
+  // Pause preview audition and clean up active scan / batch mode if user leaves the lyrics finder
   const isAuditioningRef = useRef(false);
   isAuditioningRef.current = Boolean(isCandidatePlayingThis && isPlaying);
   useEffect(() => {
     return () => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+        abortControllerRef.current = null;
+      }
+      isScanningRef.current = false;
+      setRomanizerBatchMode(false);
       if (isAuditioningRef.current) {
         usePlayerStore.getState().pause();
       }
@@ -587,6 +597,18 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
         });
       }
 
+      if (usePlayerStore.getState().isRomanizationEnabled) {
+        const parsedForCache = parseRichLyrics(candidate.lyrics, { inferWordSync: false });
+        if (hasNonLatinScript(parsedForCache.map((l) => l.content))) {
+          enrichLyricsWithCache(
+            candidate.track.id || candidate.track.path,
+            candidate.lyrics,
+            parsedForCache,
+            false
+          ).catch(() => {});
+        }
+      }
+
       // Update in-memory track library
       const updatedTracks = usePlayerStore
         .getState()
@@ -639,6 +661,18 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
                 path: candidate.track.path,
                 lyrics: candidate.lyrics,
               });
+            }
+
+            if (usePlayerStore.getState().isRomanizationEnabled) {
+              const parsedForCache = parseRichLyrics(candidate.lyrics, { inferWordSync: false });
+              if (hasNonLatinScript(parsedForCache.map((l) => l.content))) {
+                enrichLyricsWithCache(
+                  candidate.track.id || candidate.track.path,
+                  candidate.lyrics,
+                  parsedForCache,
+                  false
+                ).catch(() => {});
+              }
             }
 
             currentStoreTracks = currentStoreTracks.map((t) =>
@@ -2428,38 +2462,77 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
                         {subRom && (
                           line.hasSyllables && isLineActive ? (
                             <div className="w-full flex flex-wrap justify-center items-center gap-1 font-mono mt-1.5 select-none">
-                              {line.syllables.map((syl, sIdx) => {
-                                const sylStart = syl.timeMs;
-                                const sylEnd = syl.timeMs + syl.durationMs;
-                                const isSylActive =
-                                  isCandidatePlayingThis && activeTimeMs >= sylStart && activeTimeMs < sylEnd;
-                                const isSylPast = isCandidatePlayingThis && activeTimeMs >= sylEnd;
-                                const romText = syl.romanizedText || syl.text;
+                              {(() => {
+                                const hasSylRom = line.syllables.some((syl) => syl.romanizedText);
+                                if (!hasSylRom && line.romanized) {
+                                  const romWords = line.romanized.trim().split(/\s+/).filter(Boolean);
+                                  const wordDur = line.durationMs / Math.max(1, romWords.length);
+                                  return romWords.map((word, wIdx) => {
+                                    const sylStart = line.timeMs + wIdx * wordDur;
+                                    const sylEnd = sylStart + wordDur;
+                                    const isSylActive =
+                                      isCandidatePlayingThis && activeTimeMs >= sylStart && activeTimeMs < sylEnd;
+                                    const isSylPast = isCandidatePlayingThis && activeTimeMs >= sylEnd;
 
-                                return (
-                                  <span
-                                    key={`syl-rom-${sIdx}`}
-                                    className={`inline-block transition-all duration-150 ${
-                                      syl.hasTrailingSpace ? 'mr-[0.28em]' : ''
-                                    }`}
-                                    style={{
-                                      fontSize: '11px',
-                                      color: isSylActive
-                                        ? '#ffffff'
-                                        : isSylPast
-                                        ? 'rgba(255, 255, 255, 0.85)'
-                                        : 'rgba(255, 255, 255, 0.45)',
-                                      fontWeight: isSylActive ? 700 : 400,
-                                      transform: isSylActive ? 'scale(1.06) translateY(-1px)' : 'scale(1)',
-                                      textShadow: isSylActive
-                                        ? '0 0 10px rgba(255, 255, 255, 0.6), 0 0 18px var(--color-stop-1, #6366f1)'
-                                        : undefined,
-                                    }}
-                                  >
-                                    {romText}
-                                  </span>
-                                );
-                              })}
+                                    return (
+                                      <span
+                                        key={`syl-rom-split-${wIdx}`}
+                                        className={`inline-block transition-all duration-150 ${
+                                          wIdx < romWords.length - 1 ? 'mr-[0.28em]' : ''
+                                        }`}
+                                        style={{
+                                          fontSize: '11px',
+                                          color: isSylActive
+                                            ? '#ffffff'
+                                            : isSylPast
+                                            ? 'rgba(255, 255, 255, 0.85)'
+                                            : 'rgba(255, 255, 255, 0.45)',
+                                          fontWeight: isSylActive ? 700 : 400,
+                                          transform: isSylActive ? 'scale(1.06) translateY(-1px)' : 'scale(1)',
+                                          textShadow: isSylActive
+                                            ? '0 0 10px rgba(255, 255, 255, 0.6), 0 0 18px var(--color-stop-1, #6366f1)'
+                                            : undefined,
+                                        }}
+                                      >
+                                        {word}
+                                      </span>
+                                    );
+                                  });
+                                }
+
+                                return line.syllables.map((syl, sIdx) => {
+                                  const sylStart = syl.timeMs;
+                                  const sylEnd = syl.timeMs + syl.durationMs;
+                                  const isSylActive =
+                                    isCandidatePlayingThis && activeTimeMs >= sylStart && activeTimeMs < sylEnd;
+                                  const isSylPast = isCandidatePlayingThis && activeTimeMs >= sylEnd;
+                                  const romText = syl.romanizedText || syl.text;
+
+                                  return (
+                                    <span
+                                      key={`syl-rom-${sIdx}`}
+                                      className={`inline-block transition-all duration-150 ${
+                                        syl.hasTrailingSpace ? 'mr-[0.28em]' : ''
+                                      }`}
+                                      style={{
+                                        fontSize: '11px',
+                                        color: isSylActive
+                                          ? '#ffffff'
+                                          : isSylPast
+                                          ? 'rgba(255, 255, 255, 0.85)'
+                                          : 'rgba(255, 255, 255, 0.45)',
+                                        fontWeight: isSylActive ? 700 : 400,
+                                        transform: isSylActive ? 'scale(1.06) translateY(-1px)' : 'scale(1)',
+                                        textShadow: isSylActive
+                                          ? '0 0 10px rgba(255, 255, 255, 0.6), 0 0 18px var(--color-stop-1, #6366f1)'
+                                          : undefined,
+                                      }}
+                                    >
+                                      {romText}
+                                    </span>
+                                  );
+                                });
+                              })()}
                             </div>
                           ) : (
                             <div

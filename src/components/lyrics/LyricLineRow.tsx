@@ -205,6 +205,29 @@ const renderSubRomGroups = (
   inactiveFontSize: number
 ) => {
   const subFontSize = `${Math.max(12, inactiveFontSize * 0.65)}px`;
+  const hasSylRom = wordGroups.some((g) => g.syllables.some(({ syl }) => syl.romanizedText));
+  if (!hasSylRom && line.romanized) {
+    const romWords = line.romanized.trim().split(/\s+/).filter(Boolean);
+    const wordDur = line.durationMs / Math.max(1, romWords.length);
+    return romWords.map((word, wIdx) => {
+      const sylStart = line.timeMs + wIdx * wordDur;
+      const sylEnd = sylStart + wordDur;
+      const isLast = wIdx === romWords.length - 1;
+
+      return (
+        <span
+          key={`${line.id}-rom-word-split-${wIdx}`}
+          className={`prism-syl-sub ${isPast ? 'prism-syl-sub--dim' : ''}`}
+          data-syl-start={sylStart}
+          data-syl-end={sylEnd}
+          data-syl-state={isPast ? 'past' : 'idle'}
+          style={{ fontSize: subFontSize, marginRight: isLast ? 0 : '0.28em' }}
+        >
+          {word}
+        </span>
+      );
+    });
+  }
   return wordGroups.map((group) => (
     <span
       key={`${line.id}-rom-word-${group.wordIndex}`}
@@ -267,7 +290,7 @@ const ActiveSubRomWords: React.FC<Omit<SubRomWordsContentProps, 'containerRef'>>
       getBaseClock: getSharedPlaybackClock,
       subscribeClockChange: subscribeSharedClockChange,
     });
-  }, [isPlaying, props.isPast, props.line.id]);
+  }, [isPlaying, props.isPast, props.line.id, props.line.romanized]);
 
   return <SubRomWordsContent {...props} containerRef={containerRef} />;
 };

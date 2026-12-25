@@ -36,7 +36,7 @@ import {
   Pencil,
   RotateCcw,
 } from 'lucide-react';
-import Checkbox from '@mui/material/Checkbox';
+import { Checkbox } from './ui';
 import { fetchListeningEvents } from '../utils/stats';
 
 const LinkedTrackThumbnail: React.FC<{ track: Track }> = ({ track }) => {
@@ -680,9 +680,8 @@ export const SongInfoModal: React.FC = () => {
                 <label className="flex items-center gap-2 text-[11px] text-zinc-300 cursor-pointer select-none">
                   <Checkbox
                     checked={applyArtistToMatchingRaw}
-                    onChange={(e) => setApplyArtistToMatchingRaw(e.target.checked)}
-                    size="small"
-                    sx={{ p: 0, color: 'var(--color-stop-1, #6366f1)', '&.Mui-checked': { color: 'var(--color-stop-1, #6366f1)' } }}
+                    onChange={(checked) => setApplyArtistToMatchingRaw(checked)}
+                    size="sm"
                   />
                   <span>Apply to all tracks with this artist tag</span>
                 </label>
@@ -894,12 +893,7 @@ export const SongInfoModal: React.FC = () => {
                       const id = (activeTrack || infoModalTrack)?.id;
                       if (id) toggleSongAlwaysGapless(id);
                     }}
-                    size="small"
-                    sx={{
-                      color: 'var(--color-stop-1, #6366f1)',
-                      '&.Mui-checked': { color: 'var(--color-stop-1, #6366f1)' },
-                      p: 0,
-                    }}
+                    size="sm"
                   />
                 </div>
                 <span

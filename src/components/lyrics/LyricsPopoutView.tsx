@@ -50,11 +50,8 @@ import {
   Columns2,
   Rows,
 } from 'lucide-react';
-import Slider from '@mui/material/Slider';
-import Tooltip from '@mui/material/Tooltip';
-import IconButton from '@mui/material/IconButton';
-import Switch from '@mui/material/Switch';
-import Box from '@mui/material/Box';
+import { IconButton, Slider, Switch, Tooltip } from '../ui';
+import { cn } from '../../utils/cn';
 
 
 const formatTime = (secs: number) => {
@@ -78,36 +75,18 @@ const PopoutSeekbar: React.FC<{
         {formatTime(displayVal)}
       </span>
       <Slider
-        size="small"
         value={displayVal}
         min={0}
         max={duration || 1}
         step={0.5}
-        onChange={(_e, val) => {
+        onChange={(val) => {
           setDragSeekVal(val as number);
         }}
-        onChangeCommitted={(_e, val) => {
+        onChangeCommitted={(val) => {
           const target = val as number;
           setDragSeekVal(null);
           usePlayerStore.setState({ currentTime: target });
           onSeek(target);
-        }}
-        sx={{
-          p: '4px 0',
-          color: 'var(--color-stop-1, #6366f1)',
-          '& .MuiSlider-thumb': {
-            width: 10,
-            height: 10,
-            transition: '0.2s cubic-bezier(.47,1.64,.41,.8)',
-            '&:before': { boxShadow: '0 2px 8px 0 rgba(0,0,0,0.4)' },
-            '&:hover, &.Mui-focusVisible': {
-              boxShadow:
-                '0px 0px 0px 6px color-mix(in srgb, var(--color-stop-1, #6366f1) 25%, transparent)',
-            },
-          },
-          '& .MuiSlider-rail': {
-            opacity: 0.25,
-          },
         }}
       />
       <span className="text-xs font-mono font-medium text-white/90 drop-shadow w-8 shrink-0">
@@ -705,67 +684,56 @@ export const LyricsPopoutView: React.FC = () => {
         {/* Right: Window Controls */}
         <div className="flex items-center gap-0.5 pointer-events-auto">
           {/* Always on top Pin Toggle */}
-          <Tooltip title={isPinned ? 'Unpin from Top' : 'Pin Always on Top'} arrow>
+          <Tooltip title={isPinned ? 'Unpin from Top' : 'Pin Always on Top'}>
             <IconButton
-              size="small"
+              size="xs"
               onClick={togglePin}
-              sx={{
-                p: 0.5,
-                color: isPinned ? 'var(--color-stop-1, #6366f1)' : 'rgba(255,255,255,0.4)',
-                bgcolor: isPinned ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)' : 'transparent',
-                '&:hover': {
-                  color: '#ffffff',
-                  bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 30%, transparent)',
-                },
-              }}
+              className={cn(
+                'p-1',
+                isPinned
+                  ? 'text-accent bg-accent/20 hover:text-white hover:bg-accent/30'
+                  : 'text-white/40 bg-transparent hover:text-white hover:bg-accent/30'
+              )}
             >
               {isPinned ? <Pin size={13} className="rotate-45" /> : <PinOff size={13} />}
             </IconButton>
           </Tooltip>
 
           {/* Settings Drawer Toggle */}
-          <Tooltip title="Configure Mini Player" arrow>
+          <Tooltip title="Configure Mini Player">
             <IconButton
-              size="small"
+              size="xs"
               onClick={() => setShowSettingsDrawer((p) => !p)}
-              sx={{
-                p: 0.5,
-                color: showSettingsDrawer ? 'var(--color-stop-1, #6366f1)' : 'rgba(255,255,255,0.6)',
-                bgcolor: showSettingsDrawer
-                  ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)'
-                  : 'transparent',
-                '&:hover': { color: '#ffffff', bgcolor: 'rgba(255,255,255,0.1)' },
-              }}
+              className={cn(
+                'p-1',
+                showSettingsDrawer
+                  ? 'text-accent bg-accent/20 hover:text-white hover:bg-white/10'
+                  : 'text-white/60 bg-transparent hover:text-white hover:bg-white/10'
+              )}
             >
               <Settings size={13} />
             </IconButton>
           </Tooltip>
 
           {/* Minimize */}
-          <Tooltip title="Minimize" arrow>
+          <Tooltip title="Minimize">
             <IconButton
-              size="small"
+              size="xs"
+              aria-label="Minimize"
               onClick={handleMinimize}
-              sx={{
-                p: 0.5,
-                color: 'rgba(255,255,255,0.6)',
-                '&:hover': { color: '#ffffff', bgcolor: 'rgba(255,255,255,0.1)' },
-              }}
+              className="p-1 text-white/60 hover:text-white hover:bg-white/10"
             >
               <Minus size={13} />
             </IconButton>
           </Tooltip>
 
           {/* Close */}
-          <Tooltip title="Close Pop-Out" arrow>
+          <Tooltip title="Close Pop-Out">
             <IconButton
-              size="small"
+              size="xs"
+              aria-label="Close Pop-Out"
               onClick={handleClose}
-              sx={{
-                p: 0.5,
-                color: 'rgba(255,255,255,0.6)',
-                '&:hover': { color: '#f87171', bgcolor: 'rgba(239,68,68,0.15)' },
-              }}
+              className="p-1 text-white/60 hover:text-red-400 hover:bg-red-500/15"
             >
               <X size={13} />
             </IconButton>
@@ -822,72 +790,20 @@ export const LyricsPopoutView: React.FC = () => {
 
         {/* LAYOUT B & C: SPLIT VIEW (Art Left or Art Right) with 50/50 1:1 ratio matching main app */}
         {(popoutSettings.layoutMode === 'split_left' || popoutSettings.layoutMode === 'split_right') && (
-          <Box
-            sx={{
-              flex: 1,
-              minHeight: 0,
-              minWidth: 0,
-              width: '100%',
-              height: '100%',
-              display: 'flex',
-              flexDirection: popoutSettings.layoutMode === 'split_right' ? 'row-reverse' : 'row',
-              alignItems: 'stretch',
-              gap: { xs: 1.5, sm: 2.5 },
-              px: { xs: 1, sm: 2 },
-              py: 1,
-              overflow: 'hidden',
-            }}
+          <div
+            className={
+              `flex-1 min-h-0 min-w-0 w-full h-full flex items-stretch gap-3 sm:gap-5 px-2 sm:px-4 py-2 overflow-hidden ` +
+              (popoutSettings.layoutMode === 'split_right' ? 'flex-row-reverse' : 'flex-row')
+            }
           >
             {/* Split Column 1: Album Art (Strict 1:1 aspect ratio, taking up to 50% width and full column height) + Track Info */}
-            <Box
-              sx={{
-                flex: '1 1 50%',
-                width: '50%',
-                maxWidth: '50%',
-                height: '100%',
-                minWidth: 0,
-                minHeight: 0,
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                p: { xs: 0.5, sm: 1 },
-                overflow: 'hidden',
-              }}
-            >
+            <div className="flex-[1_1_50%] w-1/2 max-w-[50%] h-full min-w-0 min-h-0 flex flex-col items-center justify-between p-1 sm:p-2 overflow-hidden">
               {/* Centered Artwork Container: strictly 1:1 square that dynamically scales as space grows */}
-              <Box
-                sx={{
-                  flex: 1,
-                  minHeight: 0,
-                  minWidth: 0,
-                  width: '100%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  p: { xs: 0.5, sm: 1 },
-                  overflow: 'hidden',
-                }}
-              >
-                <Box
-                  className="group"
-                  sx={{
-                    position: 'relative',
+              <div className="flex-1 min-h-0 min-w-0 w-full flex items-center justify-center p-1 sm:p-2 overflow-hidden">
+                <div
+                  className="group relative max-h-full max-w-full h-full w-auto rounded-2xl overflow-hidden shadow-none border-0 outline-none flex items-center justify-center bg-transparent shrink"
+                  style={{
                     aspectRatio: artAspectRatio ? `${artAspectRatio}` : '1 / 1',
-                    maxHeight: '100%',
-                    maxWidth: '100%',
-                    height: '100%',
-                    width: 'auto',
-                    borderRadius: '1rem',
-                    overflow: 'hidden',
-                    boxShadow: 'none',
-                    border: 'none',
-                    outline: 'none',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    bgcolor: 'transparent',
-                    flexShrink: 1,
                   }}
                 >
                   {trackArt ? (
@@ -912,29 +828,17 @@ export const LyricsPopoutView: React.FC = () => {
                       }}
                     />
                   ) : (
-                    <Box
-                      sx={{
-                        width: '100%',
-                        height: '100%',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        color: 'rgb(113, 113, 122)',
-                      }}
+                    <div
+                      
                     >
                       <Music style={{ width: '3rem', height: '3rem' }} />
-                    </Box>
+                    </div>
                   )}
 
                   {/* Swap Left / Right Quick Button on Hover */}
-                  <Box
+                  <div
                     className="opacity-0 group-hover:opacity-100 transition-opacity"
-                    sx={{
-                      position: 'absolute',
-                      top: 6,
-                      right: 6,
-                      zIndex: 10,
-                    }}
+                    
                   >
                     <button
                       type="button"
@@ -950,67 +854,30 @@ export const LyricsPopoutView: React.FC = () => {
                     >
                       <ArrowLeftRight size={13} />
                     </button>
-                  </Box>
-                </Box>
-              </Box>
+                  </div>
+                </div>
+              </div>
 
               {/* Title & Artist Underneath with Responsive Typography */}
-              <Box
-                sx={{
-                  flexShrink: 0,
-                  width: '100%',
-                  maxWidth: '100%',
-                  textAlign: 'center',
-                  pt: 0.75,
-                  pb: 0.25,
-                  px: 1,
-                  minWidth: 0,
-                }}
+              <div
+                
               >
-                <Box
-                  sx={{
-                    fontWeight: 800,
-                    color: '#ffffff',
-                    fontSize: 'clamp(0.85rem, 1.8vw, 1.25rem)',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                    lineHeight: 1.2,
-                  }}
+                <div
+                  
                 >
                   {currentTrack?.title || 'No track playing'}
-                </Box>
-                <Box
-                  sx={{
-                    fontWeight: 500,
-                    color: 'rgba(255, 255, 255, 0.65)',
-                    fontSize: 'clamp(0.75rem, 1.4vw, 0.95rem)',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                    lineHeight: 1.2,
-                    mt: 0.5,
-                  }}
+                </div>
+                <div
+                  
                 >
                   {currentTrack?.artist || 'Prism Music Player'}
-                </Box>
-              </Box>
-            </Box>
+                </div>
+              </div>
+            </div>
 
             {/* Split Column 2: Scrolling Lyrics (50% width) */}
-            <Box
-              sx={{
-                flex: '1 1 50%',
-                width: '50%',
-                maxWidth: '50%',
-                height: '100%',
-                minWidth: 0,
-                minHeight: 0,
-                display: 'flex',
-                flexDirection: 'column',
-                overflow: 'hidden',
-                position: 'relative',
-              }}
+            <div
+              
             >
               <div
                 ref={lyricsScrollRef}
@@ -1023,8 +890,8 @@ export const LyricsPopoutView: React.FC = () => {
                 {renderLyricsContent()}
                 <div style={{ height: `${Math.max(60, Math.round(contentSize.height / 2 - (computedFontSize.active * 0.7)))}px`, flexShrink: 0 }} />
               </div>
-            </Box>
-          </Box>
+            </div>
+          </div>
         )}
 
         {/* Floating Re-sync to Music Button */}
@@ -1057,69 +924,34 @@ export const LyricsPopoutView: React.FC = () => {
           <div className="relative shrink-0 flex items-center justify-center w-full h-11 z-10">
             {/* Playback Transport Buttons - centered horizontally & vertically on the bottom bar */}
             <div className="flex items-center gap-1.5 my-auto">
-              <Tooltip title="Previous Track" arrow>
+              <Tooltip title="Previous Track">
                 <IconButton
-                  size="small"
+                  size="sm"
                   onClick={() => sendCommand('previousTrack')}
-                  sx={{
-                    p: 0.8,
-                    color: '#a1a1aa',
-                    '&:hover': { color: '#ffffff' },
-                  }}
+                  className="p-1.5 text-zinc-400 hover:text-white"
                 >
                   <SkipBack size={18} />
                 </IconButton>
               </Tooltip>
 
-              <Box
-                component="button"
+              <button
+                type="button"
                 onClick={() => sendCommand('togglePlay')}
-                sx={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: '50%',
-                  bgcolor: 'var(--color-stop-1, #6366f1)',
-                  color: '#ffffff',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  p: 0,
-                  boxShadow:
-                    '0 4px 16px color-mix(in srgb, var(--color-stop-1, #6366f1) 40%, transparent)',
-                  cursor: 'pointer',
-                  border: 'none',
-                  outline: 'none',
-                  transform: 'scale(1)',
-                  transformOrigin: 'center center',
-                  willChange: 'transform',
-                  backfaceVisibility: 'hidden',
-                  transition: 'transform 0.15s ease, filter 0.15s ease',
-                  '&:hover': {
-                    transform: 'scale(1.05)',
-                    filter: 'brightness(1.12)',
-                  },
-                  '&:active': {
-                    transform: 'scale(0.95)',
-                  },
-                }}
+                className="w-9 h-9 rounded-full bg-accent text-white flex items-center justify-center p-0 shadow-[0_4px_16px_color-mix(in_srgb,var(--color-stop-1,#6366f1)_40%,transparent)] cursor-pointer border-0 outline-none transition-all duration-150 hover:scale-105 hover:brightness-112 active:scale-95"
                 title={isPlaying ? 'Pause' : 'Play'}
               >
                 {isPlaying ? (
-                  <Pause size={18} fill="#ffffff" style={{ flexShrink: 0 }} />
+                  <Pause size={18} fill="#ffffff" className="shrink-0" />
                 ) : (
-                  <Play size={18} fill="#ffffff" style={{ marginLeft: 2, flexShrink: 0 }} />
+                  <Play size={18} fill="#ffffff" className="ml-0.5 shrink-0" />
                 )}
-              </Box>
+              </button>
 
-              <Tooltip title="Next Track" arrow>
+              <Tooltip title="Next Track">
                 <IconButton
-                  size="small"
+                  size="sm"
                   onClick={() => sendCommand('nextTrack')}
-                  sx={{
-                    p: 0.8,
-                    color: '#a1a1aa',
-                    '&:hover': { color: '#ffffff' },
-                  }}
+                  className="p-1.5 text-zinc-400 hover:text-white"
                 >
                   <SkipForward size={18} />
                 </IconButton>
@@ -1133,24 +965,18 @@ export const LyricsPopoutView: React.FC = () => {
               title="Scroll to change volume"
             >
               <IconButton
-                size="small"
+                size="xs"
                 onClick={() => sendCommand('setVolume', volume > 0 ? 0 : 0.7)}
-                sx={{ p: 0.5, color: 'rgba(255,255,255,0.6)' }}
+                className="p-1 text-white/60"
               >
                 {volume > 0 ? <Volume2 size={13} /> : <VolumeX size={13} />}
               </IconButton>
               <Slider
-                size="small"
                 value={volume}
                 min={0}
                 max={1}
                 step={0.02}
-                onChange={(_e, val) => sendCommand('setVolume', val as number)}
-                sx={{
-                  color: 'var(--color-stop-1, #6366f1)',
-                  p: '4px 0',
-                  '& .MuiSlider-thumb': { width: 8, height: 8 },
-                }}
+                onChange={(val) => sendCommand('setVolume', val as number)}
               />
             </div>
           </div>
@@ -1169,9 +995,9 @@ export const LyricsPopoutView: React.FC = () => {
               Mini Player Settings
             </span>
             <IconButton
-              size="small"
+              size="xs"
               onClick={() => setShowSettingsDrawer(false)}
-              sx={{ p: 0.5, color: 'rgba(255,255,255,0.6)' }}
+              className="p-1 text-white/60"
             >
               <X size={15} />
             </IconButton>
@@ -1420,17 +1246,11 @@ export const LyricsPopoutView: React.FC = () => {
                     <span className="font-mono">{popoutSettings.bgBlurAmount ?? 80}px</span>
                   </div>
                   <Slider
-                    size="small"
                     value={popoutSettings.bgBlurAmount ?? 80}
                     min={0}
                     max={200}
                     step={1}
-                    onChange={(_e, val) => updateSettings({ bgBlurAmount: val as number })}
-                    sx={{
-                      color: 'var(--color-stop-1, #6366f1)',
-                      p: '4px 0',
-                      '& .MuiSlider-thumb': { width: 10, height: 10 },
-                    }}
+                    onChange={(val) => updateSettings({ bgBlurAmount: val as number })}
                   />
                 </div>
                 <div className="space-y-1">
@@ -1439,17 +1259,11 @@ export const LyricsPopoutView: React.FC = () => {
                     <span className="font-mono">{popoutSettings.bgDimOverlay ?? 75}%</span>
                   </div>
                   <Slider
-                    size="small"
                     value={popoutSettings.bgDimOverlay ?? 75}
                     min={0}
                     max={100}
                     step={1}
-                    onChange={(_e, val) => updateSettings({ bgDimOverlay: val as number })}
-                    sx={{
-                      color: 'var(--color-stop-1, #6366f1)',
-                      p: '4px 0',
-                      '& .MuiSlider-thumb': { width: 10, height: 10 },
-                    }}
+                    onChange={(val) => updateSettings({ bgDimOverlay: val as number })}
                   />
                 </div>
               </div>
@@ -1462,21 +1276,11 @@ export const LyricsPopoutView: React.FC = () => {
                 <span>{Math.round((popoutSettings.opacity ?? 0.85) * 100)}%</span>
               </div>
               <Slider
-                size="small"
                 value={popoutSettings.opacity ?? 0.85}
                 min={0.2}
                 max={1.0}
                 step={0.05}
-                onChange={(_e, val) => updateSettings({ opacity: val as number })}
-                sx={{
-                  color: 'var(--color-stop-1, #6366f1)',
-                  '& .MuiSlider-thumb': {
-                    '&:hover, &.Mui-focusVisible': {
-                      boxShadow:
-                        '0px 0px 0px 6px color-mix(in srgb, var(--color-stop-1, #6366f1) 25%, transparent)',
-                    },
-                  },
-                }}
+                onChange={(val) => updateSettings({ opacity: val as number })}
               />
             </div>
 
@@ -1625,21 +1429,10 @@ const ThemeSwitch: React.FC<{
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
 }> = ({ checked, onChange }) => (
   <Switch
-    size="small"
+    size="sm"
     checked={checked}
-    onChange={onChange}
-    sx={{
-      '& .MuiSwitch-switchBase.Mui-checked': {
-        color: 'var(--color-stop-1, #6366f1)',
-        '&:hover': {
-          backgroundColor:
-            'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
-        },
-      },
-      '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': {
-        backgroundColor: 'var(--color-stop-1, #6366f1) !important',
-        opacity: 0.65,
-      },
-    }}
+    onChange={(nextChecked) =>
+      onChange({ target: { checked: nextChecked } } as React.ChangeEvent<HTMLInputElement>)
+    }
   />
 );

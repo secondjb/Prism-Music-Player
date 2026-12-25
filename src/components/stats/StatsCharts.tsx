@@ -1,6 +1,4 @@
 import React from 'react';
-import Box from '@mui/material/Box';
-import Typography from '@mui/material/Typography';
 import { Doughnut, Bar } from 'react-chartjs-2';
 
 export interface StatsChartsProps {
@@ -17,54 +15,26 @@ export const StatsCharts: React.FC<StatsChartsProps> = ({
   habitsOptions,
 }) => {
   return (
-    <Box
-      sx={{
-        display: 'grid',
-        gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' },
-        gap: 2,
-      }}
-    >
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
       {/* Top Genres Doughnut Chart */}
-      <Box
-        sx={{
-          borderRadius: '16px',
-          p: 2,
-          border: '1px solid rgba(255, 255, 255, 0.08)',
-          bgcolor: 'rgba(22, 22, 28, 0.5)',
-          backdropFilter: 'blur(16px)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 1.5,
-        }}
-      >
-        <Typography variant="caption" sx={{ fontWeight: 700, color: '#ffffff', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+      <div className="rounded-2xl p-4 border border-white/8 bg-[rgba(22,22,28,0.5)] backdrop-blur-2xl flex flex-col gap-3">
+        <span className="text-xs font-bold text-white uppercase tracking-wider">
           Top Genres Breakdown
-        </Typography>
-        <Box sx={{ height: 190, width: '100%' }}>
+        </span>
+        <div className="h-[190px] w-full">
           <Doughnut data={genresData} options={genresOptions} />
-        </Box>
-      </Box>
+        </div>
+      </div>
 
       {/* Listening Habits by Hour */}
-      <Box
-        sx={{
-          borderRadius: '16px',
-          p: 2,
-          border: '1px solid rgba(255, 255, 255, 0.08)',
-          bgcolor: 'rgba(22, 22, 28, 0.5)',
-          backdropFilter: 'blur(16px)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 1.5,
-        }}
-      >
-        <Typography variant="caption" sx={{ fontWeight: 700, color: '#ffffff', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+      <div className="rounded-2xl p-4 border border-white/8 bg-[rgba(22,22,28,0.5)] backdrop-blur-2xl flex flex-col gap-3">
+        <span className="text-xs font-bold text-white uppercase tracking-wider">
           Listening Habits (Time of Day)
-        </Typography>
-        <Box sx={{ height: 190, width: '100%' }}>
+        </span>
+        <div className="h-[190px] w-full">
           <Bar data={habitsData} options={habitsOptions} />
-        </Box>
-      </Box>
-    </Box>
+        </div>
+      </div>
+    </div>
   );
 };

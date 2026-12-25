@@ -1,23 +1,27 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { useShallow } from 'zustand/react/shallow';
-import Box from '@mui/material/Box';
-import Typography from '@mui/material/Typography';
-import Chip from '@mui/material/Chip';
-import Button from '@mui/material/Button';
-import IconButton from '@mui/material/IconButton';
-import TextField from '@mui/material/TextField';
-import Tooltip from '@mui/material/Tooltip';
-import Snackbar from '@mui/material/Snackbar';
-import CircularProgress from '@mui/material/CircularProgress';
-import Dialog from '@mui/material/Dialog';
-import DialogTitle from '@mui/material/DialogTitle';
-import DialogContent from '@mui/material/DialogContent';
-import DialogActions from '@mui/material/DialogActions';
-import Menu from '@mui/material/Menu';
-import MenuItem from '@mui/material/MenuItem';
-import Divider from '@mui/material/Divider';
-import Popover from '@mui/material/Popover';
+import {
+  Button,
+  Chip,
+  Dialog,
+  DialogBody,
+  DialogFooter,
+  DialogHeader,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  IconButton,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  Spinner,
+  TextField,
+  Toast,
+  Tooltip,
+} from '../ui';
 import {
   Sparkles,
   Send,
@@ -36,7 +40,6 @@ import {
   Plus,
   Settings,
   Shuffle,
-  X,
 } from 'lucide-react';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import {
@@ -285,8 +288,7 @@ export const ChatView: React.FC = () => {
   const [pendingPlaylistTurnId, setPendingPlaylistTurnId] = useState<string | null>(null);
 
   // Add-filter popover state
-  const [addFilterAnchor, setAddFilterAnchor] = useState<HTMLElement | null>(null);
-  const [addFilterMsgId, setAddFilterMsgId] = useState<string | null>(null);
+  const [openFilterMsgId, setOpenFilterMsgId] = useState<string | null>(null);
   const [addFilterField, setAddFilterField] = useState<AddFilterField>('genres');
   const [addFilterCustomValue, setAddFilterCustomValue] = useState('');
 
@@ -326,7 +328,6 @@ export const ChatView: React.FC = () => {
   const [savedChats, setSavedChats] = useState<SavedConversation[]>(() =>
     loadSavedConversations(loadRetention())
   );
-  const [historyAnchor, setHistoryAnchor] = useState<HTMLElement | null>(null);
 
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -703,7 +704,7 @@ export const ChatView: React.FC = () => {
       if (!targetMsg?.query) return;
       const existing = targetMsg.query[field] ?? [];
       if (existing.includes(value)) {
-        setAddFilterAnchor(null);
+        setOpenFilterMsgId(null);
         setAddFilterCustomValue('');
         return;
       }
@@ -711,7 +712,7 @@ export const ChatView: React.FC = () => {
         ...targetMsg.query,
         [field]: [...existing, value],
       };
-      setAddFilterAnchor(null);
+      setOpenFilterMsgId(null);
       setAddFilterCustomValue('');
       await runRequeryForMessage(msgId, nextQuery);
     },
@@ -730,55 +731,24 @@ export const ChatView: React.FC = () => {
   const lastAssistantId = [...messages].reverse().find((m) => m.role === 'assistant')?.id;
 
   return (
-    <Box
-      sx={{
-        flex: 1,
-        minHeight: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 1.5,
-        pb: 1.5,
-        maxWidth: '980px',
-        width: '100%',
-        mx: 'auto',
-      }}
-    >
+    <div className="flex-1 min-h-0 flex flex-col gap-3 pb-3 max-w-[980px] w-full mx-auto">
       {/* Header */}
-      <Box
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          px: 2,
-          py: 1.25,
-          borderRadius: '16px',
-          bgcolor: 'rgba(24, 24, 27, 0.55)',
-          border: '1px solid rgba(255, 255, 255, 0.08)',
-          backdropFilter: 'blur(18px)',
-        }}
-      >
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
-          <Box
-            sx={{
-              width: 34,
-              height: 34,
-              borderRadius: '10px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 24%, transparent)',
+      <div className="flex items-center justify-between px-4 py-2.5 rounded-2xl bg-zinc-900/55 border border-white/8 backdrop-blur-lg">
+        <div className="flex items-center gap-2.5">
+          <div
+            className="w-[34px] h-[34px] rounded-[10px] flex items-center justify-center border"
+            style={{
+              backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 24%, transparent)',
               color: 'var(--color-stop-1, #818cf8)',
-              border: '1px solid color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, transparent)',
+              borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, transparent)',
             }}
           >
             <Sparkles size={18} />
-          </Box>
-          <Typography variant="subtitle1" sx={{ fontWeight: 700, fontSize: '15px', lineHeight: 1.2 }}>
-            Ray
-          </Typography>
-        </Box>
+          </div>
+          <span className="font-bold text-[15px] leading-[1.2] text-white">Ray</span>
+        </div>
 
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+        <div className="flex items-center gap-1.5">
           <Tooltip
             title={
               lastFallbackReason
@@ -787,26 +757,19 @@ export const ChatView: React.FC = () => {
             }
           >
             <Chip
-              size="small"
+              size="sm"
               icon={lastFallbackReason ? <Info size={13} /> : <Sparkles size={13} />}
               label={activeBrainLabel}
-              sx={{
-                fontSize: '11px',
-                fontWeight: 600,
-                bgcolor: lastFallbackReason
-                  ? 'rgba(245, 158, 11, 0.16)'
-                  : 'color-mix(in srgb, var(--color-stop-1, #6366f1) 18%, rgba(255,255,255,0.06))',
-                color: lastFallbackReason ? '#fcd34d' : '#e4e4e7',
-                border: '1px solid',
-                borderColor: lastFallbackReason
-                  ? 'rgba(245, 158, 11, 0.35)'
-                  : 'rgba(255, 255, 255, 0.12)',
-              }}
+              className={
+                lastFallbackReason
+                  ? 'text-[11px] font-semibold bg-amber-500/16 text-amber-300 border-amber-500/35'
+                  : 'text-[11px] font-semibold bg-accent/18 text-zinc-200 border-white/12'
+              }
             />
           </Tooltip>
           <Tooltip title="Ray settings">
             <IconButton
-              size="small"
+              size="sm"
               onClick={() => {
                 try {
                   sessionStorage.setItem('prism_settings_initial_category', 'chat');
@@ -815,51 +778,95 @@ export const ChatView: React.FC = () => {
                 }
                 setActiveTab('settings');
               }}
-              sx={{
-                color: '#a1a1aa',
-                '&:hover': { color: '#ffffff', bgcolor: 'rgba(255,255,255,0.08)' },
-              }}
+              className="text-zinc-400 hover:text-white hover:bg-white/8"
             >
               <Settings size={16} />
             </IconButton>
           </Tooltip>
-          <Tooltip title="Saved chats & auto-delete">
-            <IconButton
-              size="small"
-              onClick={(e) => setHistoryAnchor(e.currentTarget)}
-              sx={{
-                color: '#a1a1aa',
-                '&:hover': { color: '#ffffff', bgcolor: 'rgba(255,255,255,0.08)' },
-              }}
-            >
-              <History size={16} />
-            </IconButton>
-          </Tooltip>
+
+          {/* Saved Chats & Auto-Delete Menu */}
+          <DropdownMenu>
+            <Tooltip title="Saved chats & auto-delete">
+              <DropdownMenuTrigger
+                render={
+                  <IconButton size="sm" className="text-zinc-400 hover:text-white hover:bg-white/8">
+                    <History size={16} />
+                  </IconButton>
+                }
+              />
+            </Tooltip>
+            <DropdownMenuContent align="end" className="min-w-[260px] max-w-[320px]">
+              <div className="px-3 py-1.5">
+                <span className="text-zinc-400 font-bold text-[10.5px] uppercase tracking-wider">
+                  Auto-delete saved chats
+                </span>
+              </div>
+              {(['off', 'on_close', '1d', '7d', '30d'] as ChatRetention[]).map((opt) => (
+                <DropdownMenuItem
+                  key={opt}
+                  closeOnClick={false}
+                  onClick={() => setRetention(opt)}
+                  className={
+                    retention === opt
+                      ? 'text-[12.5px] py-1.5 bg-accent/20 text-white font-semibold'
+                      : 'text-[12.5px] py-1.5'
+                  }
+                >
+                  {RETENTION_LABELS[opt]}
+                </DropdownMenuItem>
+              ))}
+              <DropdownMenuSeparator />
+              <div className="px-3 py-1">
+                <span className="text-zinc-400 font-bold text-[10.5px] uppercase tracking-wider">
+                  Saved ({savedChats.length})
+                </span>
+              </div>
+              {savedChats.length === 0 ? (
+                <div className="px-3 py-2">
+                  <span className="text-zinc-500 text-xs">No saved chats yet.</span>
+                </div>
+              ) : (
+                savedChats.map((chat) => (
+                  <DropdownMenuItem
+                    key={chat.id}
+                    onClick={() => setMessages(chat.messages)}
+                    className="text-[12.5px] flex justify-between gap-2"
+                  >
+                    <span className="text-[12.5px] flex-1 truncate">{chat.title}</span>
+                    <IconButton
+                      size="sm"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeleteSavedConversation(chat.id);
+                      }}
+                      className="text-zinc-500 hover:text-red-400 p-0.5 h-6 w-6"
+                    >
+                      <Trash2 size={13} />
+                    </IconButton>
+                  </DropdownMenuItem>
+                ))
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+
           {messages.length > 0 && (
             <>
               <Tooltip title={isCurrentPinned ? 'Conversation pinned' : 'Pin / save conversation'}>
                 <IconButton
-                  size="small"
+                  size="sm"
                   onClick={handleSaveCurrentConversation}
-                  sx={{
-                    color: isCurrentPinned ? 'var(--color-stop-1, #818cf8)' : '#a1a1aa',
-                    bgcolor: isCurrentPinned
-                      ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 18%, transparent)'
-                      : 'transparent',
-                    '&:hover': {
-                      color: '#ffffff',
-                      bgcolor: isCurrentPinned
-                        ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 28%, transparent)'
-                        : 'rgba(255,255,255,0.08)',
-                    },
-                  }}
+                  className={
+                    isCurrentPinned
+                      ? 'text-accent bg-accent/18 hover:text-white hover:bg-accent/28'
+                      : 'text-zinc-400 hover:text-white hover:bg-white/8'
+                  }
                 >
                   {isCurrentPinned ? <BookmarkCheck size={16} /> : <Bookmark size={16} />}
                 </IconButton>
               </Tooltip>
               <Tooltip title="Clear conversation">
                 <IconButton
-                  size="small"
+                  size="sm"
                   onClick={() => {
                     setMessages([]);
                     setLastFallbackReason(null);
@@ -870,264 +877,101 @@ export const ChatView: React.FC = () => {
                     showToast('Cleared conversation');
                     setTimeout(() => inputRef.current?.focus(), 0);
                   }}
-                  sx={{
-                    color: '#a1a1aa',
-                    '&:hover': { color: '#f87171', bgcolor: 'rgba(239,68,68,0.12)' },
-                  }}
+                  className="text-zinc-400 hover:text-red-400 hover:bg-red-500/12"
                 >
                   <Trash2 size={16} />
                 </IconButton>
               </Tooltip>
             </>
           )}
-        </Box>
-      </Box>
-
-      {/* Saved Chats & Auto-Delete Menu */}
-      <Menu
-        anchorEl={historyAnchor}
-        open={Boolean(historyAnchor)}
-        onClose={() => setHistoryAnchor(null)}
-        slotProps={{
-          paper: {
-            sx: {
-              bgcolor: '#18181b',
-              border: '1px solid rgba(255,255,255,0.12)',
-              borderRadius: '14px',
-              minWidth: 260,
-              maxWidth: 320,
-              mt: 0.75,
-            },
-          },
-        }}
-      >
-        <Box sx={{ px: 2, py: 0.75 }}>
-          <Typography variant="caption" sx={{ color: '#a1a1aa', fontWeight: 700, fontSize: '10.5px', textTransform: 'uppercase' }}>
-            Auto-delete saved chats
-          </Typography>
-        </Box>
-        {(['off', 'on_close', '1d', '7d', '30d'] as ChatRetention[]).map((opt) => (
-          <MenuItem
-            key={opt}
-            selected={retention === opt}
-            onClick={() => setRetention(opt)}
-            sx={{ fontSize: '12.5px', py: 0.6 }}
-          >
-            {RETENTION_LABELS[opt]}
-          </MenuItem>
-        ))}
-        <Divider sx={{ borderColor: 'rgba(255,255,255,0.08)', my: 0.5 }} />
-        <Box sx={{ px: 2, py: 0.5 }}>
-          <Typography variant="caption" sx={{ color: '#a1a1aa', fontWeight: 700, fontSize: '10.5px', textTransform: 'uppercase' }}>
-            Saved ({savedChats.length})
-          </Typography>
-        </Box>
-        {savedChats.length === 0 ? (
-          <Box sx={{ px: 2, py: 1 }}>
-            <Typography variant="caption" sx={{ color: '#71717a', fontSize: '12px' }}>
-              No saved chats yet.
-            </Typography>
-          </Box>
-        ) : (
-          savedChats.map((chat) => (
-            <MenuItem
-              key={chat.id}
-              onClick={() => {
-                setMessages(chat.messages);
-                setHistoryAnchor(null);
-              }}
-              sx={{
-                fontSize: '12.5px',
-                display: 'flex',
-                justifyContent: 'space-between',
-                gap: 1,
-              }}
-            >
-              <Typography noWrap sx={{ fontSize: '12.5px', flex: 1 }}>
-                {chat.title}
-              </Typography>
-              <IconButton
-                size="small"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleDeleteSavedConversation(chat.id);
-                }}
-                sx={{ color: '#71717a', '&:hover': { color: '#f87171' }, p: 0.25 }}
-              >
-                <Trash2 size={13} />
-              </IconButton>
-            </MenuItem>
-          ))
-        )}
-      </Menu>
+        </div>
+      </div>
 
       {/* Scrollable Conversation Area */}
-      <Box
-        className="custom-scrollbar"
+      <div
+        className="custom-scrollbar flex-1 min-h-0 overflow-y-auto flex flex-col gap-3 pr-1"
         onClick={() => {
           if (messages.length === 0) inputRef.current?.focus();
         }}
-        sx={{
-          flex: 1,
-          minHeight: 0,
-          overflowY: 'auto',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 1.5,
-          pr: 0.5,
-        }}
       >
         {messages.length === 0 ? (
-          <Box
-            sx={{
-              flex: 1,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              textAlign: 'center',
-              gap: 2.5,
-              px: 2,
-              py: 6,
-            }}
-          >
-            <Box
-              sx={{
-                width: 48,
-                height: 48,
-                borderRadius: '14px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 18%, transparent)',
+          <div className="flex-1 flex flex-col items-center justify-center text-center gap-5 px-4 py-12">
+            <div
+              className="w-12 h-12 rounded-[14px] flex items-center justify-center border"
+              style={{
+                backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 18%, transparent)',
                 color: 'var(--color-stop-1, #818cf8)',
-                border: '1px solid color-mix(in srgb, var(--color-stop-1, #6366f1) 30%, transparent)',
+                borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 30%, transparent)',
               }}
             >
               <Sparkles size={24} />
-            </Box>
-            <Typography variant="h6" sx={{ fontWeight: 700, fontSize: '20px' }}>
-              Ask Ray, your Prism Music curator
-            </Typography>
+            </div>
+            <h2 className="font-bold text-xl text-white">Ask Ray, your Prism Music curator</h2>
 
             {/* Centered Landing Input Box */}
-            <Box
-              component="form"
+            <form
               autoComplete="off"
               onSubmit={(e: React.FormEvent) => {
                 e.preventDefault();
                 sendMessage(inputValue);
               }}
-              sx={{
-                width: '100%',
-                maxWidth: 640,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 1,
-                px: 1.75,
-                py: 0.9,
-                borderRadius: '18px',
-                bgcolor: 'rgba(24, 24, 27, 0.78)',
-                border: '1px solid rgba(255, 255, 255, 0.14)',
-                backdropFilter: 'blur(20px)',
-                boxShadow: '0 10px 30px rgba(0,0,0,0.28)',
-              }}
+              className="w-full max-w-[640px] flex items-center gap-2 px-3.5 py-2 rounded-[18px] bg-zinc-900/78 border border-white/14 backdrop-blur-xl shadow-[0_10px_30px_rgba(0,0,0,0.28)]"
             >
-              <TextField
-                inputRef={inputRef}
+              <input
+                ref={inputRef}
                 autoFocus
-                fullWidth
-                size="small"
-                variant="standard"
+                type="text"
                 autoComplete="off"
+                data-lpignore="true"
+                data-form-type="other"
+                spellCheck={false}
                 placeholder="Ask Ray for a vibe, playlist, or queue…"
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
                 disabled={isLoading}
-                slotProps={{
-                  htmlInput: {
-                    autoComplete: 'off',
-                    'data-lpignore': 'true',
-                    'data-form-type': 'other',
-                    spellCheck: false,
-                  },
-                  input: {
-                    disableUnderline: true,
-                    sx: {
-                      fontSize: '14px',
-                      color: '#ffffff',
-                      px: 0.75,
-                      py: 0.5,
-                      '& input:-webkit-autofill': {
-                        WebkitBoxShadow: '0 0 0 100px #18181b inset',
-                        WebkitTextFillColor: '#ffffff',
-                      },
-                    },
-                  },
-                }}
+                className="w-full bg-transparent text-sm text-white placeholder:text-zinc-500 px-1.5 py-1 focus:outline-none disabled:opacity-50"
               />
               <IconButton
                 type="submit"
                 disabled={isLoading || !inputValue.trim()}
-                sx={{
-                  bgcolor: inputValue.trim() ? 'var(--color-stop-1, #6366f1)' : 'rgba(255,255,255,0.06)',
-                  color: inputValue.trim() ? '#ffffff' : '#71717a',
-                  borderRadius: '12px',
-                  width: 36,
-                  height: 36,
-                  '&:hover': {
-                    bgcolor: inputValue.trim()
-                      ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 85%, #ffffff)'
-                      : 'rgba(255,255,255,0.1)',
-                  },
-                }}
+                className={
+                  inputValue.trim()
+                    ? 'bg-accent text-white rounded-xl w-9 h-9 hover:brightness-110'
+                    : 'bg-white/6 text-zinc-500 rounded-xl w-9 h-9 hover:bg-white/10'
+                }
               >
                 <Send size={16} />
               </IconButton>
-            </Box>
+            </form>
 
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, justifyContent: 'center', maxWidth: 640 }}>
+            <div className="flex flex-wrap gap-2 justify-center max-w-[640px]">
               {STARTER_PROMPTS.map((prompt) => (
                 <Chip
                   key={prompt}
                   label={prompt}
-                  clickable
                   onClick={() => sendMessage(prompt)}
-                  sx={{
-                    fontSize: '12px',
-                    fontWeight: 500,
-                    bgcolor: 'rgba(255, 255, 255, 0.06)',
-                    color: '#e4e4e7',
-                    border: '1px solid rgba(255, 255, 255, 0.1)',
-                    '&:hover': {
-                      bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 24%, transparent)',
-                      borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 45%, transparent)',
-                    },
-                  }}
+                  className="text-xs font-medium bg-white/6 text-zinc-200 border-white/10 hover:bg-accent/24 hover:border-accent/45"
                 />
               ))}
-            </Box>
-          </Box>
+            </div>
+          </div>
         ) : (
           messages.map((msg) => {
             if (msg.role === 'user') {
               return (
-                <Box key={msg.id} sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-                  <Box
-                    sx={{
-                      maxWidth: '75%',
-                      px: 2,
-                      py: 1.1,
-                      borderRadius: '16px 16px 4px 16px',
-                      bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 28%, rgba(24,24,27,0.85))',
-                      border: '1px solid color-mix(in srgb, var(--color-stop-1, #6366f1) 40%, rgba(255,255,255,0.08))',
+                <div key={msg.id} className="flex justify-end">
+                  <div
+                    className="max-w-[75%] px-4 py-2 rounded-[16px_16px_4px_16px] border"
+                    style={{
+                      backgroundColor:
+                        'color-mix(in srgb, var(--color-stop-1, #6366f1) 28%, rgba(24,24,27,0.85))',
+                      borderColor:
+                        'color-mix(in srgb, var(--color-stop-1, #6366f1) 40%, rgba(255,255,255,0.08))',
                     }}
                   >
-                    <Typography variant="body2" sx={{ fontSize: '13.5px', color: '#ffffff' }}>
-                      {msg.text}
-                    </Typography>
-                  </Box>
-                </Box>
+                    <p className="text-[13.5px] text-white">{msg.text}</p>
+                  </div>
+                </div>
               );
             }
 
@@ -1143,85 +987,48 @@ export const ChatView: React.FC = () => {
             const isRequerying = requeryingId === msg.id;
 
             return (
-              <Box
+              <div
                 key={msg.id}
-                sx={{
-                  p: 2,
-                  borderRadius: '16px',
-                  bgcolor: 'rgba(24, 24, 27, 0.62)',
-                  border: '1px solid rgba(255, 255, 255, 0.08)',
-                  backdropFilter: 'blur(18px)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 1.25,
-                }}
+                className="p-4 rounded-2xl bg-zinc-900/62 border border-white/8 backdrop-blur-lg flex flex-col gap-2.5"
               >
                 {/* Assistant Header Row */}
-                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                    <Typography variant="body2" sx={{ fontWeight: 600, fontSize: '13.5px', color: '#ffffff' }}>
-                      {msg.text}
-                    </Typography>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-semibold text-[13.5px] text-white">{msg.text}</span>
                     {matches.length > 0 && (
-                      <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '11.5px' }}>
+                      <span className="text-zinc-400 text-[11.5px]">
                         ({formatTotalDuration(matches)})
-                      </Typography>
+                      </span>
                     )}
-                    {isRequerying && <CircularProgress size={14} sx={{ color: 'var(--color-stop-1, #818cf8)' }} />}
-                  </Box>
+                    {isRequerying && <Spinner size={14} className="text-accent" />}
+                  </div>
 
                   {msg.brainUsed && (
                     <Tooltip title={msg.fallbackReason ?? `Handled by ${msg.brainUsed}`}>
                       <Chip
-                        size="small"
+                        size="xs"
                         label={formatBrainLabel(chatBrainMode, msg.brainUsed)}
-                        sx={{
-                          height: 22,
-                          fontSize: '10.5px',
-                          fontWeight: 600,
-                          bgcolor: 'rgba(255,255,255,0.06)',
-                          color: '#a1a1aa',
-                          border: '1px solid rgba(255,255,255,0.08)',
-                        }}
+                        className="h-[22px] text-[10.5px] font-semibold bg-white/6 text-zinc-400 border-white/8"
                       />
                     </Tooltip>
                   )}
-                </Box>
+                </div>
 
-                {msg.error && (
-                  <Typography variant="caption" sx={{ color: '#fca5a5', fontSize: '12px' }}>
-                    {msg.error}
-                  </Typography>
-                )}
+                {msg.error && <span className="text-red-300 text-xs">{msg.error}</span>}
 
                 {/* Removable Filter Chips + AND/OR Match Toggles + Add Filter */}
                 {msg.query && (
-                  <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75 }}>
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {chips.map((chip) => (
                       <Chip
                         key={chip.id}
-                        size="small"
+                        size="sm"
                         label={chip.label}
-                        deleteIcon={<X size={12} />}
-                        onDelete={() => handleRemoveChip(msg.id, msg.query!, chip)}
-                        disabled={isRequerying}
-                        sx={{
-                          height: 24,
-                          fontSize: '11.5px',
-                          fontWeight: 500,
-                          bgcolor: chip.excluded
-                            ? 'rgba(239, 68, 68, 0.14)'
-                            : 'color-mix(in srgb, var(--color-stop-1, #6366f1) 18%, rgba(255,255,255,0.06))',
-                          color: chip.excluded ? '#fca5a5' : '#e4e4e7',
-                          border: '1px solid',
-                          borderColor: chip.excluded
-                            ? 'rgba(239, 68, 68, 0.3)'
-                            : 'rgba(255, 255, 255, 0.12)',
-                          '& .MuiChip-deleteIcon': {
-                            color: chip.excluded ? '#fca5a5' : '#a1a1aa',
-                            '&:hover': { color: '#ffffff' },
-                          },
-                        }}
+                        variant={chip.excluded ? 'danger' : 'accent'}
+                        onDelete={
+                          isRequerying ? undefined : () => handleRemoveChip(msg.id, msg.query!, chip)
+                        }
+                        className={`h-6 text-[11.5px] font-medium ${isRequerying ? 'opacity-50 pointer-events-none' : ''}`}
                       />
                     ))}
                     {msg.query.genres.length > 1 && (
@@ -1233,28 +1040,18 @@ export const ChatView: React.FC = () => {
                         }
                       >
                         <Chip
-                          size="small"
-                          clickable
-                          disabled={isRequerying}
+                          size="sm"
                           label={(msg.query.genre_match_all ?? true) ? 'Genres: All' : 'Genres: Any'}
-                          onClick={() =>
-                            void runRequeryForMessage(msg.id, {
-                              ...msg.query!,
-                              genre_match_all: !(msg.query!.genre_match_all ?? true),
-                            })
+                          onClick={
+                            isRequerying
+                              ? undefined
+                              : () =>
+                                  void runRequeryForMessage(msg.id, {
+                                    ...msg.query!,
+                                    genre_match_all: !(msg.query!.genre_match_all ?? true),
+                                  })
                           }
-                          sx={{
-                            height: 24,
-                            fontSize: '11px',
-                            fontWeight: 600,
-                            bgcolor: 'rgba(255,255,255,0.06)',
-                            color: '#d4d4d8',
-                            border: '1px solid rgba(255,255,255,0.16)',
-                            '&:hover': {
-                              bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
-                              color: '#ffffff',
-                            },
-                          }}
+                          className={`h-6 text-[11px] font-semibold bg-white/6 text-zinc-300 border-white/16 hover:bg-accent/20 hover:text-white ${isRequerying ? 'opacity-50 pointer-events-none' : ''}`}
                         />
                       </Tooltip>
                     )}
@@ -1267,28 +1064,18 @@ export const ChatView: React.FC = () => {
                         }
                       >
                         <Chip
-                          size="small"
-                          clickable
-                          disabled={isRequerying}
+                          size="sm"
                           label={(msg.query.lang_match_all ?? false) ? 'Lang: All' : 'Lang: Any'}
-                          onClick={() =>
-                            void runRequeryForMessage(msg.id, {
-                              ...msg.query!,
-                              lang_match_all: !(msg.query!.lang_match_all ?? false),
-                            })
+                          onClick={
+                            isRequerying
+                              ? undefined
+                              : () =>
+                                  void runRequeryForMessage(msg.id, {
+                                    ...msg.query!,
+                                    lang_match_all: !(msg.query!.lang_match_all ?? false),
+                                  })
                           }
-                          sx={{
-                            height: 24,
-                            fontSize: '11px',
-                            fontWeight: 600,
-                            bgcolor: 'rgba(255,255,255,0.06)',
-                            color: '#d4d4d8',
-                            border: '1px solid rgba(255,255,255,0.16)',
-                            '&:hover': {
-                              bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
-                              color: '#ffffff',
-                            },
-                          }}
+                          className={`h-6 text-[11px] font-semibold bg-white/6 text-zinc-300 border-white/16 hover:bg-accent/20 hover:text-white ${isRequerying ? 'opacity-50 pointer-events-none' : ''}`}
                         />
                       </Tooltip>
                     )}
@@ -1301,56 +1088,93 @@ export const ChatView: React.FC = () => {
                         }
                       >
                         <Chip
-                          size="small"
-                          clickable
-                          disabled={isRequerying}
+                          size="sm"
                           label={(msg.query.mood_match_all ?? false) ? 'Moods: All' : 'Moods: Any'}
-                          onClick={() =>
-                            void runRequeryForMessage(msg.id, {
-                              ...msg.query!,
-                              mood_match_all: !(msg.query!.mood_match_all ?? false),
-                            })
+                          onClick={
+                            isRequerying
+                              ? undefined
+                              : () =>
+                                  void runRequeryForMessage(msg.id, {
+                                    ...msg.query!,
+                                    mood_match_all: !(msg.query!.mood_match_all ?? false),
+                                  })
                           }
-                          sx={{
-                            height: 24,
-                            fontSize: '11px',
-                            fontWeight: 600,
-                            bgcolor: 'rgba(255,255,255,0.06)',
-                            color: '#d4d4d8',
-                            border: '1px solid rgba(255,255,255,0.16)',
-                            '&:hover': {
-                              bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
-                              color: '#ffffff',
-                            },
-                          }}
+                          className={`h-6 text-[11px] font-semibold bg-white/6 text-zinc-300 border-white/16 hover:bg-accent/20 hover:text-white ${isRequerying ? 'opacity-50 pointer-events-none' : ''}`}
                         />
                       </Tooltip>
                     )}
-                    <Chip
-                      size="small"
-                      clickable
-                      disabled={isRequerying}
-                      icon={<Plus size={12} />}
-                      label="Filter"
-                      onClick={(e) => {
-                        setAddFilterMsgId(msg.id);
-                        setAddFilterAnchor(e.currentTarget);
+
+                    <Popover
+                      open={openFilterMsgId === msg.id}
+                      onOpenChange={(nextOpen) => {
+                        if (nextOpen) {
+                          setOpenFilterMsgId(msg.id);
+                        } else {
+                          setOpenFilterMsgId(null);
+                          setAddFilterCustomValue('');
+                        }
                       }}
-                      sx={{
-                        height: 24,
-                        fontSize: '11px',
-                        fontWeight: 600,
-                        bgcolor: 'transparent',
-                        color: '#a1a1aa',
-                        border: '1px dashed rgba(255,255,255,0.2)',
-                        '&:hover': {
-                          color: '#ffffff',
-                          borderStyle: 'solid',
-                          bgcolor: 'rgba(255,255,255,0.06)',
-                        },
-                      }}
-                    />
-                  </Box>
+                    >
+                      <PopoverTrigger
+                        render={
+                          <button
+                            type="button"
+                            disabled={isRequerying}
+                            className="inline-flex items-center gap-1 h-6 px-2.5 rounded-full text-[11px] font-semibold bg-transparent text-zinc-400 border border-dashed border-white/20 hover:text-white hover:border-solid hover:bg-white/6 transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            <Plus size={12} />
+                            <span>Filter</span>
+                          </button>
+                        }
+                      />
+                      <PopoverContent align="start" className="w-[310px] p-3.5">
+                        <div className="flex flex-col gap-2.5">
+                          <span className="text-zinc-200 font-bold text-xs">Add filter</span>
+                          <div className="flex flex-wrap gap-1">
+                            {(Object.keys(ADD_FILTER_LABELS) as AddFilterField[]).map((field) => (
+                              <Chip
+                                key={field}
+                                size="xs"
+                                label={ADD_FILTER_LABELS[field]}
+                                onClick={() => setAddFilterField(field)}
+                                className={
+                                  addFilterField === field
+                                    ? 'h-[22px] text-[11px] font-bold bg-accent text-white border-transparent'
+                                    : 'h-[22px] text-[11px] font-medium bg-white/6 text-zinc-300 border-transparent'
+                                }
+                              />
+                            ))}
+                          </div>
+                          <TextField
+                            fullWidth
+                            autoComplete="off"
+                            placeholder={`Custom ${ADD_FILTER_LABELS[addFilterField].toLowerCase()}…`}
+                            value={addFilterCustomValue}
+                            onChange={(e) => setAddFilterCustomValue(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && addFilterCustomValue.trim()) {
+                                e.preventDefault();
+                                void handleAddFilterValue(msg.id, addFilterField, addFilterCustomValue);
+                              }
+                            }}
+                          />
+                          <div className="flex flex-wrap gap-1.5">
+                            {ADD_FILTER_PRESETS[addFilterField].map((preset) => (
+                              <Chip
+                                key={preset}
+                                size="xs"
+                                label={preset}
+                                onClick={() => {
+                                  void handleAddFilterValue(msg.id, addFilterField, preset);
+                                }}
+                                className="h-[22px] text-[11px] bg-white/6 text-zinc-200 border-white/10 hover:bg-accent/24 hover:border-accent/45"
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      </PopoverContent>
+                    </Popover>
+                  </div>
                 )}
 
                 {/* Honest Notes: Unrecognized, Relaxed, Fallbacks */}
@@ -1359,244 +1183,111 @@ export const ChatView: React.FC = () => {
                   fallbackNotes.length > 0 ||
                   fallbackChips.length > 0 ||
                   msg.fallbackReason) && (
-                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
+                  <div className="flex flex-wrap gap-1.5">
                     {msg.fallbackReason && (
                       <Chip
-                        size="small"
+                        size="xs"
                         icon={<Info size={12} />}
                         label={msg.fallbackReason}
-                        sx={{
-                          height: 22,
-                          fontSize: '11px',
-                          bgcolor: 'rgba(245, 158, 11, 0.14)',
-                          color: '#fcd34d',
-                          border: '1px solid rgba(245, 158, 11, 0.28)',
-                        }}
+                        className="h-[22px] text-[11px] bg-amber-500/14 text-amber-300 border-amber-500/28"
                       />
                     )}
                     {unrecognized.map((term) => (
                       <Chip
                         key={`unrec:${term}`}
-                        size="small"
+                        size="xs"
                         icon={<AlertTriangle size={12} />}
                         label={`Unrecognized: "${term}"`}
-                        sx={{
-                          height: 22,
-                          fontSize: '11px',
-                          bgcolor: 'rgba(245, 158, 11, 0.12)',
-                          color: '#fcd34d',
-                          border: '1px solid rgba(245, 158, 11, 0.25)',
-                        }}
+                        className="h-[22px] text-[11px] bg-amber-500/12 text-amber-300 border-amber-500/25"
                       />
                     ))}
                     {relaxed.map((rf) => (
                       <Chip
                         key={`relax:${rf}`}
-                        size="small"
+                        size="xs"
                         icon={<Info size={12} />}
                         label={`Relaxed: ${rf}`}
-                        sx={{
-                          height: 22,
-                          fontSize: '11px',
-                          bgcolor: 'rgba(56, 189, 248, 0.12)',
-                          color: '#7dd3fc',
-                          border: '1px solid rgba(56, 189, 248, 0.25)',
-                        }}
+                        className="h-[22px] text-[11px] bg-sky-400/12 text-sky-300 border-sky-400/25"
                       />
                     ))}
                     {fallbackChips.map((fc) => (
                       <Chip
                         key={`fbchip:${fc}`}
-                        size="small"
+                        size="xs"
                         icon={<Info size={12} />}
                         label={fc}
-                        sx={{
-                          height: 22,
-                          fontSize: '11px',
-                          bgcolor: 'rgba(168, 85, 247, 0.14)',
-                          color: '#d8b4fe',
-                          border: '1px solid rgba(168, 85, 247, 0.28)',
-                        }}
+                        className="h-[22px] text-[11px] bg-purple-500/14 text-purple-300 border-purple-500/28"
                       />
                     ))}
                     {fallbackNotes.map((note) => (
                       <Chip
                         key={`fbnote:${note}`}
-                        size="small"
+                        size="xs"
                         icon={<Info size={12} />}
                         label={note}
-                        sx={{
-                          height: 22,
-                          fontSize: '11px',
-                          bgcolor: 'rgba(255, 255, 255, 0.06)',
-                          color: '#d4d4d8',
-                          border: '1px solid rgba(255, 255, 255, 0.12)',
-                        }}
+                        className="h-[22px] text-[11px] bg-white/6 text-zinc-300 border-white/12"
                       />
                     ))}
-                  </Box>
+                  </div>
                 )}
 
                 {/* Track Result List */}
                 {matches.length > 0 && (
-                  <Box
-                    className="custom-scrollbar"
-                    sx={{
-                      maxHeight: 300,
-                      overflowY: 'auto',
-                      borderRadius: '12px',
-                      border: '1px solid rgba(255, 255, 255, 0.06)',
-                      bgcolor: 'rgba(9, 9, 11, 0.45)',
-                      scrollbarWidth: 'thin',
-                      scrollbarColor:
-                        'color-mix(in srgb, var(--color-stop-1, #6366f1) 55%, rgba(255,255,255,0.28)) transparent',
-                      '&::-webkit-scrollbar': {
-                        width: 6,
-                      },
-                      '&::-webkit-scrollbar-track': {
-                        background: 'transparent',
-                      },
-                      '&::-webkit-scrollbar-thumb': {
-                        background:
-                          'color-mix(in srgb, var(--color-stop-1, #6366f1) 55%, rgba(255,255,255,0.28))',
-                        borderRadius: '9999px',
-                      },
-                      '&::-webkit-scrollbar-thumb:hover': {
-                        background: 'var(--color-stop-1, #6366f1)',
-                        boxShadow: '0 0 8px var(--color-stop-1, #6366f1)',
-                      },
-                    }}
-                  >
+                  <div className="custom-scrollbar max-h-[300px] overflow-y-auto rounded-xl border border-white/6 bg-zinc-950/45">
                     {matches.map((match, idx) => (
-                      <Box
+                      <div
                         key={`${match.track_key}-${idx}`}
                         onClick={() => {
                           const resolved = mapMatchesToTracks([match], tracks);
                           handlePlayMatches(matches, resolved[0], msg.id);
                         }}
-                        sx={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 1.25,
-                          px: 1.5,
-                          py: 0.9,
-                          cursor: 'pointer',
-                          borderBottom:
-                            idx < matches.length - 1 ? '1px solid rgba(255, 255, 255, 0.04)' : 'none',
-                          transition: 'background-color 0.12s ease',
-                          '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.06)' },
-                        }}
+                        className={`flex items-center justify-between gap-2.5 px-3 py-1.5 cursor-pointer transition-colors hover:bg-white/6 ${
+                          idx < matches.length - 1 ? 'border-b border-white/4' : ''
+                        }`}
                       >
-                        <Typography
-                          variant="caption"
-                          sx={{
-                            fontSize: '11px',
-                            fontFamily: 'monospace',
-                            color: '#71717a',
-                            minWidth: 26,
-                            textAlign: 'right',
-                            flexShrink: 0,
-                          }}
-                        >
+                        <span className="text-[11px] font-mono text-zinc-500 min-w-[26px] text-right shrink-0">
                           {idx + 1}
-                        </Typography>
-                        <Box sx={{ minWidth: 0, flex: 1 }}>
-                          <Typography
-                            variant="body2"
-                            noWrap
-                            sx={{ fontSize: '13px', fontWeight: 500, color: '#ffffff' }}
-                          >
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[13px] font-medium text-white truncate">
                             {match.title}
-                          </Typography>
-                          <Typography
-                            variant="caption"
-                            noWrap
-                            sx={{ fontSize: '11.5px', color: 'text.secondary', display: 'block' }}
-                          >
+                          </div>
+                          <div className="text-[11.5px] text-zinc-400 truncate">
                             {match.artist}
                             {match.album ? ` · ${match.album}` : ''}
-                          </Typography>
-                        </Box>
+                          </div>
+                        </div>
 
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6, flexShrink: 0 }}>
+                        <div className="flex items-center gap-1.5 shrink-0">
                           {match.bpm != null && (
-                            <Box
-                              sx={{
-                                px: 0.7,
-                                py: 0.15,
-                                borderRadius: '6px',
-                                fontSize: '10px',
-                                fontFamily: 'monospace',
-                                bgcolor: 'rgba(255,255,255,0.06)',
-                                color: '#d4d4d8',
-                              }}
-                            >
+                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono bg-white/6 text-zinc-300">
                               {match.bpm} BPM
-                            </Box>
+                            </span>
                           )}
                           {match.key_sig && (
-                            <Box
-                              sx={{
-                                px: 0.7,
-                                py: 0.15,
-                                borderRadius: '6px',
-                                fontSize: '10px',
-                                fontFamily: 'monospace',
-                                bgcolor: 'rgba(255,255,255,0.06)',
-                                color: '#d4d4d8',
-                              }}
-                            >
+                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono bg-white/6 text-zinc-300">
                               {match.key_sig}
-                            </Box>
+                            </span>
                           )}
                           {match.integrated_lufs != null && (
-                            <Box
-                              sx={{
-                                px: 0.7,
-                                py: 0.15,
-                                borderRadius: '6px',
-                                fontSize: '10px',
-                                fontFamily: 'monospace',
-                                bgcolor: 'rgba(255,255,255,0.06)',
-                                color: '#a1a1aa',
-                              }}
-                            >
+                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono bg-white/6 text-zinc-400">
                               {match.integrated_lufs.toFixed(1)} LUFS
-                            </Box>
+                            </span>
                           )}
-                          <Typography
-                            variant="caption"
-                            sx={{
-                              fontSize: '11px',
-                              fontFamily: 'monospace',
-                              color: '#71717a',
-                              minWidth: 34,
-                              textAlign: 'right',
-                            }}
-                          >
+                          <span className="text-[11px] font-mono text-zinc-500 min-w-[34px] text-right">
                             {formatDuration(match.duration_secs)}
-                          </Typography>
-                        </Box>
-                      </Box>
+                          </span>
+                        </div>
+                      </div>
                     ))}
                     {msg.query && (msg.result?.total_matched ?? 0) > matches.length && (
-                      <Box
-                        sx={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: 1,
-                          py: 1,
-                          borderTop: '1px solid rgba(255, 255, 255, 0.06)',
-                          bgcolor: 'rgba(255, 255, 255, 0.02)',
-                        }}
-                      >
-                        <Typography variant="caption" sx={{ color: '#a1a1aa', fontSize: '11.5px' }}>
+                      <div className="flex items-center justify-center gap-2 py-2 border-t border-white/6 bg-white/[0.02]">
+                        <span className="text-zinc-400 text-[11.5px]">
                           Showing {matches.length} of {msg.result!.total_matched}
-                        </Typography>
+                        </span>
                         <Button
-                          size="small"
+                          size="sm"
+                          variant="ghost"
                           disabled={isRequerying}
                           onClick={() =>
                             void runRequeryForMessage(msg.id, {
@@ -1604,25 +1295,13 @@ export const ChatView: React.FC = () => {
                               limit: msg.result!.total_matched,
                             })
                           }
-                          sx={{
-                            textTransform: 'none',
-                            fontSize: '11.5px',
-                            fontWeight: 600,
-                            py: 0.15,
-                            px: 1,
-                            minWidth: 0,
-                            color: 'var(--color-stop-1, #818cf8)',
-                            '&:hover': {
-                              bgcolor:
-                                'color-mix(in srgb, var(--color-stop-1, #6366f1) 18%, transparent)',
-                            },
-                          }}
+                          className="text-[11.5px] font-semibold py-0.5 px-2 h-auto text-accent hover:bg-accent/18"
                         >
                           Show all {msg.result!.total_matched}
                         </Button>
-                      </Box>
+                      </div>
                     )}
-                  </Box>
+                  </div>
                 )}
 
                 {/* Action Buttons */}
@@ -1632,32 +1311,21 @@ export const ChatView: React.FC = () => {
                   const isTurnQueued = Boolean(queuedTurnIds[msg.id]);
                   const isTurnSaved = Boolean(savedTurnIds[msg.id]);
                   return (
-                    <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
+                    <div className="flex flex-wrap items-center gap-2">
                       <Button
-                        size="small"
-                        variant="contained"
+                        size="sm"
+                        variant="primary"
                         startIcon={isTurnPlaying ? <Check size={14} /> : <Play size={14} />}
                         onClick={() => handlePlayMatches(matches, undefined, msg.id)}
-                        sx={{
-                          textTransform: 'none',
-                          borderRadius: '10px',
-                          fontSize: '12px',
-                          fontWeight: 600,
-                          bgcolor: isTurnPlaying ? '#10b981' : 'var(--color-stop-1, #6366f1)',
-                          transition: 'background-color 150ms ease, transform 120ms ease',
-                          '&:active': { transform: 'scale(0.97)' },
-                          '&:hover': {
-                            bgcolor: isTurnPlaying
-                              ? '#059669'
-                              : 'color-mix(in srgb, var(--color-stop-1, #6366f1) 85%, #ffffff)',
-                          },
-                        }}
+                        className={`rounded-[10px] text-xs font-semibold active:scale-[0.97] ${
+                          isTurnPlaying ? 'bg-emerald-500 hover:bg-emerald-600' : ''
+                        }`}
                       >
                         {isTurnPlaying ? 'Playing' : 'Play'}
                       </Button>
                       <Button
-                        size="small"
-                        variant="outlined"
+                        size="sm"
+                        variant="outline"
                         startIcon={isTurnShuffled ? <Check size={14} /> : <Shuffle size={14} />}
                         onClick={() =>
                           void handleShufflePlayMatches(
@@ -1667,62 +1335,30 @@ export const ChatView: React.FC = () => {
                             msg.id
                           )
                         }
-                        sx={{
-                          textTransform: 'none',
-                          borderRadius: '10px',
-                          fontSize: '12px',
-                          fontWeight: 600,
-                          color: isTurnShuffled ? '#6ee7b7' : '#e4e4e7',
-                          borderColor: isTurnShuffled
-                            ? 'rgba(16,185,129,0.55)'
-                            : 'rgba(255,255,255,0.16)',
-                          bgcolor: isTurnShuffled ? 'rgba(16,185,129,0.14)' : 'transparent',
-                          transition: 'background-color 150ms ease, border-color 150ms ease, transform 120ms ease',
-                          '&:active': { transform: 'scale(0.97)' },
-                          '&:hover': {
-                            borderColor: isTurnShuffled
-                              ? 'rgba(16,185,129,0.75)'
-                              : 'rgba(255,255,255,0.32)',
-                            bgcolor: isTurnShuffled
-                              ? 'rgba(16,185,129,0.2)'
-                              : 'rgba(255,255,255,0.06)',
-                          },
-                        }}
+                        className={`rounded-[10px] text-xs font-semibold active:scale-[0.97] ${
+                          isTurnShuffled
+                            ? 'text-emerald-300 border-emerald-500/55 bg-emerald-500/14 hover:border-emerald-500/75 hover:bg-emerald-500/20'
+                            : 'text-zinc-200 border-white/16 hover:border-white/32 hover:bg-white/6'
+                        }`}
                       >
                         {isTurnShuffled ? 'Shuffled' : 'Shuffle'}
                       </Button>
                       <Button
-                        size="small"
-                        variant="outlined"
+                        size="sm"
+                        variant="outline"
                         startIcon={isTurnQueued ? <Check size={14} /> : <ListPlus size={14} />}
                         onClick={() => handleQueueMatches(matches, msg.id)}
-                        sx={{
-                          textTransform: 'none',
-                          borderRadius: '10px',
-                          fontSize: '12px',
-                          fontWeight: 600,
-                          color: isTurnQueued ? '#6ee7b7' : '#e4e4e7',
-                          borderColor: isTurnQueued
-                            ? 'rgba(16,185,129,0.55)'
-                            : 'rgba(255,255,255,0.16)',
-                          bgcolor: isTurnQueued ? 'rgba(16,185,129,0.14)' : 'transparent',
-                          transition: 'background-color 150ms ease, border-color 150ms ease, transform 120ms ease',
-                          '&:active': { transform: 'scale(0.97)' },
-                          '&:hover': {
-                            borderColor: isTurnQueued
-                              ? 'rgba(16,185,129,0.75)'
-                              : 'rgba(255,255,255,0.32)',
-                            bgcolor: isTurnQueued
-                              ? 'rgba(16,185,129,0.2)'
-                              : 'rgba(255,255,255,0.06)',
-                          },
-                        }}
+                        className={`rounded-[10px] text-xs font-semibold active:scale-[0.97] ${
+                          isTurnQueued
+                            ? 'text-emerald-300 border-emerald-500/55 bg-emerald-500/14 hover:border-emerald-500/75 hover:bg-emerald-500/20'
+                            : 'text-zinc-200 border-white/16 hover:border-white/32 hover:bg-white/6'
+                        }`}
                       >
                         {isTurnQueued ? 'Queued' : 'Queue'}
                       </Button>
                       <Button
-                        size="small"
-                        variant="outlined"
+                        size="sm"
+                        variant="outline"
                         startIcon={
                           isTurnSaved ? <CheckCircle2 size={14} /> : <FolderPlus size={14} />
                         }
@@ -1734,27 +1370,11 @@ export const ChatView: React.FC = () => {
                             msg.id
                           )
                         }
-                        sx={{
-                          textTransform: 'none',
-                          borderRadius: '10px',
-                          fontSize: '12px',
-                          fontWeight: 600,
-                          color: isTurnSaved ? '#6ee7b7' : '#e4e4e7',
-                          borderColor: isTurnSaved
-                            ? 'rgba(16,185,129,0.55)'
-                            : 'rgba(255,255,255,0.16)',
-                          bgcolor: isTurnSaved ? 'rgba(16,185,129,0.16)' : 'transparent',
-                          transition: 'background-color 150ms ease, border-color 150ms ease, transform 120ms ease',
-                          '&:active': { transform: 'scale(0.97)' },
-                          '&:hover': {
-                            borderColor: isTurnSaved
-                              ? 'rgba(16,185,129,0.75)'
-                              : 'rgba(255,255,255,0.32)',
-                            bgcolor: isTurnSaved
-                              ? 'rgba(16,185,129,0.22)'
-                              : 'rgba(255,255,255,0.06)',
-                          },
-                        }}
+                        className={`rounded-[10px] text-xs font-semibold active:scale-[0.97] ${
+                          isTurnSaved
+                            ? 'text-emerald-300 border-emerald-500/55 bg-emerald-500/16 hover:border-emerald-500/75 hover:bg-emerald-500/22'
+                            : 'text-zinc-200 border-white/16 hover:border-white/32 hover:bg-white/6'
+                        }`}
                       >
                         {isTurnSaved
                           ? 'Saved'
@@ -1764,311 +1384,114 @@ export const ChatView: React.FC = () => {
                       </Button>
                       <Tooltip title="Delete this turn">
                         <IconButton
-                          size="small"
+                          size="sm"
                           onClick={() => handleDeleteTurn(msg.id)}
-                          sx={{
-                            ml: 'auto',
-                            color: '#71717a',
-                            '&:hover': { color: '#f87171', bgcolor: 'rgba(239,68,68,0.1)' },
-                          }}
+                          className="ml-auto text-zinc-500 hover:text-red-400 hover:bg-red-500/10"
                         >
                           <Trash2 size={14} />
                         </IconButton>
                       </Tooltip>
-                    </Box>
+                    </div>
                   );
                 })()}
 
                 {/* Quick Follow-Up Suggestions */}
                 {suggestions.length > 0 && (
-                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, pt: 0.25 }}>
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
                     {suggestions.map((suggestion) => (
                       <Chip
                         key={suggestion}
-                        size="small"
+                        size="sm"
                         label={suggestion}
-                        clickable
                         onClick={() => sendMessage(suggestion)}
-                        sx={{
-                          height: 24,
-                          fontSize: '11.5px',
-                          bgcolor: 'rgba(255, 255, 255, 0.05)',
-                          color: '#d4d4d8',
-                          border: '1px dashed rgba(255, 255, 255, 0.16)',
-                          '&:hover': {
-                            bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
-                            borderStyle: 'solid',
-                            color: '#ffffff',
-                          },
-                        }}
+                        className="h-6 text-[11.5px] bg-white/5 text-zinc-300 border-dashed border-white/16 hover:bg-accent/20 hover:border-solid hover:text-white"
                       />
                     ))}
-                  </Box>
+                  </div>
                 )}
-              </Box>
+              </div>
             );
           })
         )}
 
         {isLoading && (
-          <Box
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 1.25,
-              px: 2,
-              py: 1.25,
-              borderRadius: '14px',
-              bgcolor: 'rgba(24, 24, 27, 0.5)',
-              border: '1px solid rgba(255, 255, 255, 0.06)',
-              width: 'fit-content',
-            }}
-          >
-            <CircularProgress size={16} sx={{ color: 'var(--color-stop-1, #818cf8)' }} />
-            <Typography variant="body2" sx={{ fontSize: '12.5px', color: 'text.secondary' }}>
-              Curating tracks...
-            </Typography>
-          </Box>
+          <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-[14px] bg-zinc-900/50 border border-white/6 w-fit">
+            <Spinner size={16} className="text-accent" />
+            <span className="text-[12.5px] text-zinc-400">Curating tracks...</span>
+          </div>
         )}
 
         <div ref={scrollEndRef} />
-      </Box>
+      </div>
 
       {/* Input Bar (moves to bottom once conversation starts) */}
       {messages.length > 0 && (
-        <Box
-          component="form"
+        <form
           autoComplete="off"
           onSubmit={(e: React.FormEvent) => {
             e.preventDefault();
             sendMessage(inputValue);
           }}
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 1,
-            px: 1.5,
-            py: 0.75,
-            borderRadius: '16px',
-            bgcolor: 'rgba(24, 24, 27, 0.72)',
-            border: '1px solid rgba(255, 255, 255, 0.1)',
-            backdropFilter: 'blur(20px)',
-          }}
+          className="flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-zinc-900/72 border border-white/10 backdrop-blur-xl"
         >
-          <TextField
-            inputRef={inputRef}
-            fullWidth
-            size="small"
-            variant="standard"
+          <input
+            ref={inputRef}
+            type="text"
             autoComplete="off"
+            data-lpignore="true"
+            data-form-type="other"
+            spellCheck={false}
             placeholder="Ask Ray for a vibe, playlist, or queue…"
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value)}
             disabled={isLoading}
-            slotProps={{
-              htmlInput: {
-                autoComplete: 'off',
-                'data-lpignore': 'true',
-                'data-form-type': 'other',
-                spellCheck: false,
-              },
-              input: {
-                disableUnderline: true,
-                sx: {
-                  fontSize: '13.5px',
-                  color: '#ffffff',
-                  px: 0.75,
-                  py: 0.5,
-                  '& input:-webkit-autofill': {
-                    WebkitBoxShadow: '0 0 0 100px #18181b inset',
-                    WebkitTextFillColor: '#ffffff',
-                  },
-                },
-              },
-            }}
+            className="w-full bg-transparent text-[13.5px] text-white placeholder:text-zinc-500 px-1.5 py-1 focus:outline-none disabled:opacity-50"
           />
           <IconButton
             type="submit"
             disabled={isLoading || !inputValue.trim()}
-            sx={{
-              bgcolor: inputValue.trim() ? 'var(--color-stop-1, #6366f1)' : 'rgba(255,255,255,0.06)',
-              color: inputValue.trim() ? '#ffffff' : '#71717a',
-              borderRadius: '12px',
-              width: 36,
-              height: 36,
-              '&:hover': {
-                bgcolor: inputValue.trim()
-                  ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 85%, #ffffff)'
-                  : 'rgba(255,255,255,0.1)',
-              },
-            }}
+            className={
+              inputValue.trim()
+                ? 'bg-accent text-white rounded-xl w-9 h-9 hover:brightness-110'
+                : 'bg-white/6 text-zinc-500 rounded-xl w-9 h-9 hover:bg-white/10'
+            }
           >
             <Send size={16} />
           </IconButton>
-        </Box>
+        </form>
       )}
 
-      {/* Add Filter Popover */}
-      <Popover
-        open={Boolean(addFilterAnchor && addFilterMsgId)}
-        anchorEl={addFilterAnchor}
-        onClose={() => {
-          setAddFilterAnchor(null);
-          setAddFilterCustomValue('');
-        }}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-        slotProps={{
-          paper: {
-            sx: {
-              bgcolor: '#18181b',
-              border: '1px solid rgba(255,255,255,0.14)',
-              borderRadius: '14px',
-              p: 1.75,
-              width: 310,
-              mt: 0.75,
-            },
-          },
-        }}
-      >
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
-          <Typography variant="caption" sx={{ color: '#e4e4e7', fontWeight: 700, fontSize: '12px' }}>
-            Add filter
-          </Typography>
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-            {(Object.keys(ADD_FILTER_LABELS) as AddFilterField[]).map((field) => (
-              <Chip
-                key={field}
-                size="small"
-                clickable
-                label={ADD_FILTER_LABELS[field]}
-                onClick={() => setAddFilterField(field)}
-                sx={{
-                  height: 22,
-                  fontSize: '11px',
-                  fontWeight: addFilterField === field ? 700 : 500,
-                  bgcolor:
-                    addFilterField === field
-                      ? 'var(--color-stop-1, #6366f1)'
-                      : 'rgba(255,255,255,0.06)',
-                  color: addFilterField === field ? '#ffffff' : '#d4d4d8',
-                }}
-              />
-            ))}
-          </Box>
-          <TextField
-            size="small"
-            fullWidth
-            autoComplete="off"
-            placeholder={`Custom ${ADD_FILTER_LABELS[addFilterField].toLowerCase()}…`}
-            value={addFilterCustomValue}
-            onChange={(e) => setAddFilterCustomValue(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && addFilterMsgId && addFilterCustomValue.trim()) {
-                e.preventDefault();
-                void handleAddFilterValue(addFilterMsgId, addFilterField, addFilterCustomValue);
-              }
-            }}
-            sx={{
-              '& .MuiOutlinedInput-root': {
-                color: '#f4f4f5',
-                fontSize: '12px',
-                borderRadius: '10px',
-                bgcolor: 'rgba(255,255,255,0.04)',
-                '& fieldset': { borderColor: 'rgba(255,255,255,0.14)' },
-                '&.Mui-focused fieldset': { borderColor: 'var(--color-stop-1, #6366f1)' },
-              },
-            }}
-          />
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.6 }}>
-            {ADD_FILTER_PRESETS[addFilterField].map((preset) => (
-              <Chip
-                key={preset}
-                size="small"
-                clickable
-                label={preset}
-                onClick={() => {
-                  if (addFilterMsgId) {
-                    void handleAddFilterValue(addFilterMsgId, addFilterField, preset);
-                  }
-                }}
-                sx={{
-                  height: 22,
-                  fontSize: '11px',
-                  bgcolor: 'rgba(255,255,255,0.06)',
-                  color: '#e4e4e7',
-                  border: '1px solid rgba(255,255,255,0.1)',
-                  '&:hover': {
-                    bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 24%, transparent)',
-                    borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 45%, transparent)',
-                  },
-                }}
-              />
-            ))}
-          </Box>
-        </Box>
-      </Popover>
-
-      {/* Queue Undo Snackbar */}
-      <Snackbar
+      {/* Queue Undo Toast */}
+      <Toast
         open={snackbar.open}
         autoHideDuration={6000}
         onClose={() => setSnackbar((s) => ({ ...s, open: false }))}
         message={snackbar.message}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
         action={
           snackbar.canUndo ? (
             <Button
-              size="small"
+              size="sm"
+              variant="ghost"
               startIcon={<RotateCcw size={13} />}
               onClick={handleUndoQueue}
-              sx={{
-                color: 'var(--color-stop-1, #818cf8)',
-                fontWeight: 700,
-                textTransform: 'none',
-              }}
+              className="text-accent font-bold"
             >
               Undo
             </Button>
           ) : undefined
         }
-        slotProps={{
-          content: {
-            sx: {
-              bgcolor: 'rgba(24, 24, 27, 0.96)',
-              color: '#ffffff',
-              border: '1px solid rgba(255, 255, 255, 0.14)',
-              borderRadius: '12px',
-              backdropFilter: 'blur(20px)',
-            },
-          },
-        }}
       />
 
       {/* Save Playlist Dialog */}
-      <Dialog
-        open={saveDialogOpen}
-        onClose={() => setSaveDialogOpen(false)}
-        slotProps={{
-          paper: {
-            sx: {
-              bgcolor: '#18181b',
-              border: '1px solid rgba(255,255,255,0.12)',
-              borderRadius: '16px',
-              minWidth: 360,
-            },
-          },
-        }}
-      >
-        <DialogTitle sx={{ fontSize: '16px', fontWeight: 700 }}>Save as playlist</DialogTitle>
-        <DialogContent>
+      <Dialog open={saveDialogOpen} onClose={() => setSaveDialogOpen(false)} maxWidth="sm">
+        <DialogHeader>Save as playlist</DialogHeader>
+        <DialogBody>
           <TextField
             autoFocus
             fullWidth
-            size="small"
             label="Playlist name"
             value={savePlaylistName}
             onChange={(e) => setSavePlaylistName(e.target.value)}
-            sx={{ mt: 1 }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && savePlaylistName.trim()) {
                 createAndPopulatePlaylist(savePlaylistName, pendingPlaylistTracks);
@@ -2079,16 +1502,13 @@ export const ChatView: React.FC = () => {
               }
             }}
           />
-        </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2 }}>
-          <Button
-            onClick={() => setSaveDialogOpen(false)}
-            sx={{ color: '#a1a1aa', textTransform: 'none' }}
-          >
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => setSaveDialogOpen(false)}>
             Cancel
           </Button>
           <Button
-            variant="contained"
+            variant="primary"
             disabled={!savePlaylistName.trim()}
             onClick={() => {
               createAndPopulatePlaylist(savePlaylistName, pendingPlaylistTracks);
@@ -2097,16 +1517,11 @@ export const ChatView: React.FC = () => {
               }
               setSaveDialogOpen(false);
             }}
-            sx={{
-              textTransform: 'none',
-              borderRadius: '10px',
-              bgcolor: 'var(--color-stop-1, #6366f1)',
-            }}
           >
             Save ({pendingPlaylistTracks.length})
           </Button>
-        </DialogActions>
+        </DialogFooter>
       </Dialog>
-    </Box>
+    </div>
   );
 };

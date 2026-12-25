@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
-import Checkbox from '@mui/material/Checkbox';
+import { Checkbox } from './ui';
 import { usePlayerStore, sanitizeTrackForStorage } from '../store/usePlayerStore';
 import { Track } from '../types/player';
 import {
@@ -1305,16 +1305,9 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
           </div>
           <Checkbox
             checked={onlyMissingWordSync}
-            onChange={(e) => setOnlyMissingWordSync(e.target.checked)}
+            onChange={(checked) => setOnlyMissingWordSync(checked)}
             disabled={isScanning}
-            size="small"
-            sx={{
-              color: 'var(--color-stop-1, #6366f1)',
-              '&.Mui-checked': {
-                color: 'var(--color-stop-1, #6366f1)',
-              },
-              p: 0.5,
-            }}
+            size="sm"
           />
         </div>
 
@@ -1330,16 +1323,9 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
           </div>
           <Checkbox
             checked={onlyMissingTranslation}
-            onChange={(e) => setOnlyMissingTranslation(e.target.checked)}
+            onChange={(checked) => setOnlyMissingTranslation(checked)}
             disabled={isScanning}
-            size="small"
-            sx={{
-              color: 'var(--color-stop-1, #6366f1)',
-              '&.Mui-checked': {
-                color: 'var(--color-stop-1, #6366f1)',
-              },
-              p: 0.5,
-            }}
+            size="sm"
           />
         </div>
 
@@ -1355,16 +1341,9 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
           </div>
           <Checkbox
             checked={strictWordSyncOnly}
-            onChange={(e) => setStrictWordSyncOnly(e.target.checked)}
+            onChange={(checked) => setStrictWordSyncOnly(checked)}
             disabled={isScanning}
-            size="small"
-            sx={{
-              color: 'var(--color-stop-1, #6366f1)',
-              '&.Mui-checked': {
-                color: 'var(--color-stop-1, #6366f1)',
-              },
-              p: 0.5,
-            }}
+            size="sm"
           />
         </div>
       </div>
@@ -1472,16 +1451,9 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
             </div>
             <Checkbox
               checked={circleBackAppleMusic}
-              onChange={(e) => setCircleBackAppleMusic(e.target.checked)}
+              onChange={(checked) => setCircleBackAppleMusic(checked)}
               disabled={isScanning}
-              size="small"
-              sx={{
-                color: 'var(--color-stop-1, #6366f1)',
-                '&.Mui-checked': {
-                  color: 'var(--color-stop-1, #6366f1)',
-                },
-                p: 0.5,
-              }}
+              size="sm"
             />
           </div>
         )}

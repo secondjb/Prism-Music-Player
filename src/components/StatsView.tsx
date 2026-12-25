@@ -1,12 +1,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { listen } from '@tauri-apps/api/event';
-import Box from '@mui/material/Box';
-import Stack from '@mui/material/Stack';
-import Typography from '@mui/material/Typography';
-import Button from '@mui/material/Button';
-import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
-import ToggleButton from '@mui/material/ToggleButton';
 import { BarChart2, AlertCircle, Sparkles, Calendar } from 'lucide-react';
+import { Button, ToggleGroup, ToggleGroupItem } from './ui';
 import { fetchListeningEvents, ListeningEvent } from '../utils/stats';
 import {
   getTopArtists,
@@ -319,186 +314,113 @@ export const StatsView: React.FC = () => {
 
   if (!isStatsCollectionEnabled && !showDemoStats) {
     return (
-      <Box sx={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', p: 4, textAlign: 'center', gap: 2 }}>
+      <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center gap-4">
         <AlertCircle size={48} className="text-zinc-500 mb-2" />
-        <Typography variant="h6" sx={{ fontWeight: 700, color: '#ffffff' }}>
-          Statistics Disabled
-        </Typography>
-        <Typography variant="body2" sx={{ color: 'text.secondary', maxWidth: 360 }}>
+        <h2 className="text-xl font-bold text-white">Statistics Disabled</h2>
+        <p className="text-sm text-zinc-400 max-w-[360px]">
           Listening statistics are currently disabled. You can enable them in settings or preview with demo data.
-        </Typography>
-        <Stack direction="row" spacing={2} sx={{ mt: 2 }}>
+        </p>
+        <div className="flex flex-row items-center gap-4 mt-4">
           <Button
-            variant="contained"
+            variant="primary"
             onClick={() => setTab('settings')}
-            sx={{
-              bgcolor: 'var(--color-stop-1, #6366f1)',
-              color: '#ffffff',
-              borderRadius: '12px',
-              textTransform: 'none',
-              fontWeight: 600,
-            }}
+            className="rounded-xl font-semibold"
           >
             Go to Settings
           </Button>
           <Button
-            variant="outlined"
+            variant="outline"
             onClick={toggleShowDemoStats}
-            sx={{
-              borderColor: 'rgba(255, 255, 255, 0.15)',
-              color: '#ffffff',
-              borderRadius: '12px',
-              textTransform: 'none',
-              fontWeight: 600,
-            }}
+            className="rounded-xl font-semibold border-white/15 text-white"
           >
             Preview Demo Stats
           </Button>
-        </Stack>
-      </Box>
+        </div>
+      </div>
     );
   }
 
   if (loading) {
     return (
-      <Box sx={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', color: 'text.secondary' }}>
+      <div className="w-full h-full flex items-center justify-center">
+        <div className="flex flex-row items-center gap-3 text-zinc-400">
           <Sparkles size={18} style={{ color: 'var(--color-stop-1, #6366f1)' }} />
-          <Typography variant="body2">Loading stats...</Typography>
-        </Stack>
-      </Box>
+          <span className="text-sm">Loading stats...</span>
+        </div>
+      </div>
     );
   }
 
   return (
-    <Box
-      sx={{
-        width: '100%',
-        maxWidth: 1200,
-        mx: 'auto',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 2,
-        pb: 10,
-        overflowY: 'auto',
-        pr: 1,
-        height: '100%',
-      }}
-      className="custom-scrollbar"
-    >
+    <div className="w-full max-w-[1200px] mx-auto flex flex-col gap-4 pb-20 overflow-y-auto pr-2 h-full custom-scrollbar">
       {/* Header */}
-      <Stack
-        direction={{ xs: 'column', md: 'row' }}
-        spacing={2}
-        sx={{
-          alignItems: { xs: 'flex-start', md: 'center' },
-          justifyContent: 'space-between',
-          pb: 1.5,
-          borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-        }}
-      >
-        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-          <Box
-            sx={{
-              width: 48,
-              height: 48,
-              borderRadius: '16px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              bgcolor: withAlpha(themeColors.stop1, 0.125),
-              border: `1px solid ${withAlpha(themeColors.stop1, 0.31)}`,
+      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-3 border-b border-white/8">
+        <div className="flex flex-row items-center gap-3">
+          <div
+            className="w-12 h-12 rounded-2xl flex items-center justify-center border"
+            style={{
+              backgroundColor: withAlpha(themeColors.stop1, 0.125),
+              borderColor: withAlpha(themeColors.stop1, 0.31),
               color: themeColors.stop1,
             }}
           >
             <BarChart2 size={24} />
-          </Box>
-          <Box>
-            <Typography variant="h5" sx={{ fontWeight: 800, color: '#ffffff', letterSpacing: '-0.02em' }}>
+          </div>
+          <div>
+            <h1 className="text-2xl font-extrabold text-white tracking-tight">
               Listening Dashboard
-            </Typography>
-            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+            </h1>
+            <p className="text-xs text-zinc-400">
               Your personal music listening statistics.
-            </Typography>
-          </Box>
-        </Stack>
+            </p>
+          </div>
+        </div>
 
         {/* stats.fm-style Time Range Selector */}
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+        <div className="flex flex-row items-center gap-2">
           <Calendar size={15} className="text-zinc-400" />
-          <ToggleButtonGroup
-            size="small"
+          <ToggleGroup
+            size="sm"
             value={statsRange}
             exclusive
-            onChange={(_, val) => {
-              if (val) setStatsRange(val);
+            onValueChange={(val) => {
+              if (val) setStatsRange(val as StatsTimeRange);
             }}
-            sx={{
-              bgcolor: 'rgba(255, 255, 255, 0.04)',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
-              borderRadius: '10px',
-              p: 0.25,
-              '& .MuiToggleButtonGroup-grouped': {
-                border: 0,
-                borderRadius: '6px !important',
-                px: 1.5,
-                py: 0.45,
-                fontSize: '11px',
-                fontWeight: 600,
-                color: '#a1a1aa',
-                textTransform: 'none',
-                '&.Mui-selected': {
-                  bgcolor: 'var(--color-stop-1, #6366f1)',
-                  color: '#ffffff',
-                },
-              },
-            }}
+            className="bg-white/4 border-white/8 rounded-[10px] p-0.5"
           >
-            <ToggleButton value="today">Today</ToggleButton>
-            <ToggleButton value="7days">7 Days</ToggleButton>
-            <ToggleButton value="30days">4 Weeks</ToggleButton>
-            <ToggleButton value="all">All Time</ToggleButton>
-          </ToggleButtonGroup>
-        </Stack>
-      </Stack>
+            <ToggleGroupItem value="today" className="text-[11px] font-semibold">Today</ToggleGroupItem>
+            <ToggleGroupItem value="7days" className="text-[11px] font-semibold">7 Days</ToggleGroupItem>
+            <ToggleGroupItem value="30days" className="text-[11px] font-semibold">4 Weeks</ToggleGroupItem>
+            <ToggleGroupItem value="all" className="text-[11px] font-semibold">All Time</ToggleGroupItem>
+          </ToggleGroup>
+        </div>
+      </div>
 
       {/* Demo Banner */}
       {showDemoStats && (
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            px: 2,
-            py: 1.25,
-            borderRadius: '12px',
-            bgcolor: withAlpha(themeColors.stop1, 0.08),
-            border: `1px solid ${withAlpha(themeColors.stop1, 0.25)}`,
+        <div
+          className="flex items-center justify-between px-4 py-2.5 rounded-xl border text-xs"
+          style={{
+            backgroundColor: withAlpha(themeColors.stop1, 0.08),
+            borderColor: withAlpha(themeColors.stop1, 0.25),
             color: themeColors.stop1,
-            fontSize: '12px',
           }}
         >
-          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+          <div className="flex flex-row items-center gap-2">
             <Sparkles size={16} />
             <span>
               <strong>Showcase Demo Mode Active:</strong> Displaying simulated analytics data for screenshots and testing.
             </span>
-          </Stack>
+          </div>
           <Button
-            size="small"
+            size="sm"
+            variant="secondary"
             onClick={toggleShowDemoStats}
-            sx={{
-              color: '#ffffff',
-              bgcolor: 'rgba(255, 255, 255, 0.1)',
-              textTransform: 'none',
-              fontSize: '11px',
-              borderRadius: '8px',
-              '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.2)' },
-            }}
+            className="text-white bg-white/10 hover:bg-white/20 text-[11px] rounded-lg h-7 px-2.5"
           >
             Turn Off Demo
           </Button>
-        </Box>
+        </div>
       )}
 
       {/* 1. Summary Cards */}
@@ -530,6 +452,6 @@ export const StatsView: React.FC = () => {
         themeColors={themeColors}
         libraryTracks={libraryTracks}
       />
-    </Box>
+    </div>
   );
 };

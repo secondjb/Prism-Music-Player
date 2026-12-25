@@ -1,7 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import Slider from '@mui/material/Slider';
 import { RefreshCw, Check, X, SlidersHorizontal } from 'lucide-react';
+import { Slider } from './ui';
 import {
   COLUMN_LABELS,
   TrackColumnId,
@@ -113,20 +113,9 @@ export const ColumnConfigModal: React.FC<ColumnConfigModalProps> = ({
                 { value: 4, label: '96p' },
                 { value: 5, label: '120p' },
               ]}
-              onChange={(_, val) => {
+              onChange={(val) => {
                 const idx = Array.isArray(val) ? val[0] : val;
                 if (densitySteps[idx]) onDensityChange(densitySteps[idx]);
-              }}
-              sx={{
-                color: 'var(--color-stop-1, #6366f1)',
-                '& .MuiSlider-markLabel': {
-                  fontSize: '9px',
-                  color: '#a1a1aa',
-                },
-                '& .MuiSlider-thumb': {
-                  width: 14,
-                  height: 14,
-                },
               }}
             />
           </div>

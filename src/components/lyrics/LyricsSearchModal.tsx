@@ -1,19 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
-import Box from '@mui/material/Box';
-import Stack from '@mui/material/Stack';
-import Typography from '@mui/material/Typography';
-import IconButton from '@mui/material/IconButton';
-import Button from '@mui/material/Button';
-import TextField from '@mui/material/TextField';
-import Chip from '@mui/material/Chip';
-import CircularProgress from '@mui/material/CircularProgress';
-import Dialog from '@mui/material/Dialog';
-import DialogContent from '@mui/material/DialogContent';
-import DialogTitle from '@mui/material/DialogTitle';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Search, X, Check, Music2, Sparkles, Globe, ChevronDown, ChevronUp } from 'lucide-react';
 import { searchAllLyricSources, LyricSearchResultItem, LYRIC_PROVIDERS } from '../../utils/lrclibFetcher';
 import { Track } from '../../types/player';
+import { Button, Chip, Dialog, DialogBody, DialogHeader, IconButton, Spinner, TextField } from '../ui';
+import { cn } from '../../utils/cn';
 
 export interface LyricsSearchModalProps {
   isOpen: boolean;
@@ -121,369 +112,183 @@ export const LyricsSearchModal: React.FC<LyricsSearchModalProps> = ({
     <Dialog
       open={isOpen}
       onClose={onClose}
-      maxWidth="sm"
-      fullWidth
-      slotProps={{
-        paper: {
-          sx: {
-            bgcolor: 'rgba(18, 18, 24, 0.96)',
-            backdropFilter: 'blur(20px)',
-            border: '1px solid rgba(255, 255, 255, 0.12)',
-            borderRadius: '20px',
-            color: 'white',
-            boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.75)',
-            overflow: 'hidden',
-          },
-        },
-      }}
+      maxWidth="md"
+      className="bg-[rgba(18,18,24,0.96)] border-white/12 rounded-[20px] overflow-hidden shadow-[0_25px_50px_-12px_rgba(0,0,0,0.75)]"
     >
-      <DialogTitle
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          px: 3,
-          py: 2,
-          borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-          m: 0,
-        }}
-      >
-        <Stack direction="row" spacing={1.75} sx={{ alignItems: 'center' }}>
-          <Box
-            sx={{
-              width: 40,
-              height: 40,
-              borderRadius: '12px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
+      <DialogHeader className="px-6 py-4 border-b border-white/8">
+        <div className="flex items-center gap-3.5">
+          <div
+            className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+            style={{
+              backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
               color: 'var(--color-stop-1, #6366f1)',
-              flexShrink: 0,
             }}
           >
             <Search size={20} />
-          </Box>
-          <Box sx={{ display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-            <Typography
-              component="h2"
-              sx={{
-                fontWeight: 700,
-                fontSize: '1.05rem',
-                lineHeight: 1.25,
-                color: 'text.primary',
-                letterSpacing: '-0.01em',
-              }}
-            >
+          </div>
+          <div className="flex flex-col justify-center">
+            <h2 className="font-bold text-[1.05rem] leading-tight text-white tracking-tight">
               Search Online Lyrics
-            </Typography>
-            <Typography
-              variant="caption"
-              sx={{
-                color: 'text.secondary',
-                fontSize: '0.75rem',
-                lineHeight: 1.3,
-                mt: 0.35,
-              }}
-            >
+            </h2>
+            <span className="text-zinc-400 text-xs font-normal leading-snug mt-0.5">
               Queries Apple Music, Kugou, BetterLyrics, Unison, NetEase & LRCLIB
-            </Typography>
-          </Box>
-        </Stack>
+            </span>
+          </div>
+        </div>
         <IconButton
           onClick={onClose}
-          size="small"
+          size="sm"
           aria-label="close"
-          sx={{
-            color: 'text.secondary',
-            '&:hover': { color: 'text.primary', bgcolor: 'rgba(255, 255, 255, 0.08)' },
-          }}
+          className="text-zinc-400 hover:text-white hover:bg-white/8"
         >
           <X size={18} />
         </IconButton>
-      </DialogTitle>
+      </DialogHeader>
 
-      <DialogContent
-        sx={{
-          px: 3,
-          '&.MuiDialogContent-root': {
-            pt: 2.75,
-            pb: 3,
-          },
-        }}
-      >
+      <DialogBody className="px-6 pt-5 pb-6">
         {/* Search Input Form */}
-        <Box component="form" onSubmit={handleSubmit} sx={{ mb: 2.5, mt: 0.5 }}>
-          <Stack spacing={1.75}>
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+        <form onSubmit={handleSubmit} className="mb-5 mt-1">
+          <div className="flex flex-col gap-3.5">
+            <div className="flex flex-col sm:flex-row gap-3">
               <TextField
-                fullWidth
-                size="small"
                 label="Song Title"
                 value={searchTitle}
                 onChange={(e) => setSearchTitle(e.target.value)}
                 placeholder="e.g. Yellow"
                 autoFocus
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    color: 'white',
-                    bgcolor: 'rgba(255, 255, 255, 0.04)',
-                    borderRadius: '12px',
-                    '& fieldset': { borderColor: 'rgba(255, 255, 255, 0.15)' },
-                    '&:hover fieldset': { borderColor: 'rgba(255, 255, 255, 0.3)' },
-                    '&.Mui-focused fieldset': { borderColor: 'var(--color-stop-1, #6366f1)' },
-                  },
-                  '& .MuiInputLabel-root': { color: 'text.secondary', fontSize: '0.85rem' },
-                  '& .MuiInputLabel-root.Mui-focused': { color: 'var(--color-stop-1, #6366f1)' },
-                }}
+                className="flex-1"
               />
               <TextField
-                fullWidth
-                size="small"
                 label="Artist Name"
                 value={searchArtist}
                 onChange={(e) => setSearchArtist(e.target.value)}
                 placeholder="e.g. Coldplay"
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    color: 'white',
-                    bgcolor: 'rgba(255, 255, 255, 0.04)',
-                    borderRadius: '12px',
-                    '& fieldset': { borderColor: 'rgba(255, 255, 255, 0.15)' },
-                    '&:hover fieldset': { borderColor: 'rgba(255, 255, 255, 0.3)' },
-                    '&.Mui-focused fieldset': { borderColor: 'var(--color-stop-1, #6366f1)' },
-                  },
-                  '& .MuiInputLabel-root': { color: 'text.secondary', fontSize: '0.85rem' },
-                  '& .MuiInputLabel-root.Mui-focused': { color: 'var(--color-stop-1, #6366f1)' },
-                }}
+                className="flex-1"
               />
-            </Stack>
+            </div>
 
             <Button
               type="submit"
-              variant="contained"
+              variant="primary"
               disabled={isSearching || !searchTitle.trim()}
               startIcon={
                 isSearching ? (
-                  <CircularProgress size={16} sx={{ color: 'inherit' }} />
+                  <Spinner size={16} className="text-current" />
                 ) : (
                   <Search size={16} />
                 )
               }
-              sx={{
-                py: 1.1,
-                borderRadius: '12px',
-                fontWeight: 600,
-                textTransform: 'none',
-                fontSize: '0.875rem',
-                bgcolor: 'var(--color-stop-1, #6366f1)',
-                color: 'var(--color-stop-1-text, #ffffff)',
-                '&:hover': { filter: 'brightness(1.1)', bgcolor: 'var(--color-stop-1, #6366f1)' },
-                '&:disabled': { opacity: 0.5, bgcolor: 'rgba(255, 255, 255, 0.1)', color: 'text.disabled' },
-              }}
+              className="py-2.5 h-auto rounded-xl font-semibold text-sm text-[var(--color-stop-1-text,#ffffff)] hover:brightness-110 disabled:bg-white/10 disabled:text-zinc-500"
             >
               {isSearching ? 'Searching Providers...' : 'Search Sources'}
             </Button>
-          </Stack>
-        </Box>
+          </div>
+        </form>
 
         {/* Results Area */}
-        <Box
-          sx={{
-            minHeight: 220,
-            maxHeight: 380,
-            overflowY: 'auto',
-            pr: 0.5,
-            '&::-webkit-scrollbar': { width: 6 },
-            '&::-webkit-scrollbar-thumb': {
-              bgcolor: 'rgba(255, 255, 255, 0.15)',
-              borderRadius: 3,
-            },
-          }}
-        >
+        <div className="min-h-[220px] max-h-[380px] overflow-y-auto pr-1 custom-scrollbar">
           {isSearching && results.length === 0 ? (
-            <Box
-              sx={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                py: 6,
-                gap: 1.5,
-                color: 'text.secondary',
-              }}
-            >
-              <CircularProgress size={32} sx={{ color: 'var(--color-stop-1, #6366f1)' }} />
-              <Typography variant="body2" sx={{ fontWeight: 500, color: 'text.secondary' }}>
+            <div className="flex flex-col items-center justify-center py-12 gap-3 text-zinc-400">
+              <Spinner size={32} className="text-accent" />
+              <p className="text-sm font-medium text-zinc-400">
                 Querying Apple Music, Kugou, BetterLyrics, Unison, NetEase & LRCLIB...
-              </Typography>
-              <Typography variant="caption" sx={{ color: 'text.disabled' }}>
+              </p>
+              <span className="text-xs text-zinc-500">
                 Checked {settledCount} of {totalProviders} providers
-              </Typography>
-            </Box>
+              </span>
+            </div>
           ) : results.length > 0 ? (
-            <Stack spacing={1.5}>
-              <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', px: 0.5 }}>
-                <Typography
-                  variant="caption"
-                  sx={{
-                    color: 'text.secondary',
-                    fontWeight: 600,
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.05em',
-                  }}
-                >
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-xs text-zinc-400 font-semibold uppercase tracking-wider">
                   Found {results.length} Lyric Source{results.length === 1 ? '' : 's'}
-                </Typography>
+                </span>
                 {isSearching && (
-                  <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-                    <CircularProgress size={12} sx={{ color: 'var(--color-stop-1, #6366f1)' }} />
-                    <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.7rem' }}>
+                  <div className="flex items-center gap-1.5">
+                    <Spinner size={12} className="text-accent" />
+                    <span className="text-zinc-400 text-[0.7rem]">
                       Checking remaining ({settledCount}/{totalProviders})...
-                    </Typography>
-                  </Stack>
+                    </span>
+                  </div>
                 )}
-              </Stack>
+              </div>
               {results.map((item) => {
                 const isExpanded = expandedProvider === item.provider;
                 const isApplied = appliedProvider === item.provider;
 
                 return (
-                  <Box
+                  <div
                     key={item.provider}
-                    sx={{
-                      p: 1.75,
-                      borderRadius: '14px',
-                      bgcolor: isApplied ? 'rgba(16, 185, 129, 0.12)' : 'rgba(255, 255, 255, 0.04)',
-                      border: '1px solid',
-                      borderColor: isApplied
-                        ? '#10b981'
-                        : 'rgba(255, 255, 255, 0.08)',
-                      transition: 'all 0.2s ease',
-                      '&:hover': {
-                        bgcolor: isApplied ? 'rgba(16, 185, 129, 0.15)' : 'rgba(255, 255, 255, 0.07)',
-                        borderColor: isApplied ? '#10b981' : 'rgba(255, 255, 255, 0.18)',
-                      },
-                    }}
+                    className={cn(
+                      'p-3.5 rounded-[14px] border transition-all duration-200',
+                      isApplied
+                        ? 'bg-emerald-500/12 border-emerald-500 hover:bg-emerald-500/15'
+                        : 'bg-white/4 border-white/8 hover:bg-white/7 hover:border-white/18'
+                    )}
                   >
-                    <Stack direction="row" sx={{ alignItems: 'flex-start', justifyContent: 'space-between', gap: 1 }}>
-                      <Box sx={{ minWidth: 0, flex: 1 }}>
-                        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.75, mb: 0.75 }}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center flex-wrap gap-1.5 mb-1.5">
                           <Chip
                             label={item.provider}
-                            size="small"
-                            sx={{
-                              height: 24,
-                              fontSize: '0.725rem',
-                              fontWeight: 700,
-                              bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 25%, transparent)',
-                              color: 'text.primary',
-                              border: '1px solid color-mix(in srgb, var(--color-stop-1, #6366f1) 40%, transparent)',
-                            }}
+                            size="sm"
+                            className="h-6 text-[0.725rem] font-bold bg-accent/25 text-white border-accent/40"
                           />
                           {item.hasWordSync && (
                             <Chip
                               icon={<Sparkles size={12} />}
                               label="Word Synced"
-                              size="small"
-                              sx={{
-                                height: 24,
-                                fontSize: '0.7rem',
-                                fontWeight: 600,
-                                bgcolor: 'rgba(16, 185, 129, 0.15)',
-                                color: '#34d399',
-                                border: '1px solid rgba(16, 185, 129, 0.3)',
-                                '& .MuiChip-icon': { color: '#34d399', ml: 0.75 },
-                              }}
+                              size="sm"
+                              className="h-6 text-[0.7rem] font-semibold bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
                             />
                           )}
                           {item.isSynced && !item.hasWordSync && (
                             <Chip
                               label="Line Synced"
-                              size="small"
-                              sx={{
-                                height: 24,
-                                fontSize: '0.7rem',
-                                fontWeight: 600,
-                                bgcolor: 'rgba(59, 130, 246, 0.15)',
-                                color: '#60a5fa',
-                                border: '1px solid rgba(59, 130, 246, 0.3)',
-                              }}
+                              size="sm"
+                              className="h-6 text-[0.7rem] font-semibold bg-blue-500/15 text-blue-400 border-blue-500/30"
                             />
                           )}
                           {item.hasTranslation && (
                             <Chip
                               icon={<Globe size={12} />}
                               label="Translation"
-                              size="small"
-                              sx={{
-                                height: 24,
-                                fontSize: '0.7rem',
-                                fontWeight: 600,
-                                bgcolor: 'rgba(168, 85, 247, 0.15)',
-                                color: '#c084fc',
-                                border: '1px solid rgba(168, 85, 247, 0.3)',
-                                '& .MuiChip-icon': { color: '#c084fc', ml: 0.75 },
-                              }}
+                              size="sm"
+                              className="h-6 text-[0.7rem] font-semibold bg-purple-500/15 text-purple-300 border-purple-500/30"
                             />
                           )}
-                        </Stack>
+                        </div>
 
                         {item.sampleLine && (
-                          <Typography
-                            variant="body2"
-                            sx={{
-                              color: 'rgba(255, 255, 255, 0.85)',
-                              fontSize: '0.8rem',
-                              fontStyle: 'italic',
-                              lineHeight: 1.4,
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                              maxWidth: 380,
-                            }}
-                          >
+                          <p className="text-white/85 text-[0.8rem] italic leading-snug overflow-hidden text-ellipsis whitespace-nowrap max-w-[380px]">
                             "{item.sampleLine}"
-                          </Typography>
+                          </p>
                         )}
-                      </Box>
+                      </div>
 
-                      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexShrink: 0 }}>
+                      <div className="flex items-center gap-2 shrink-0">
                         <IconButton
-                          size="small"
+                          size="sm"
                           onClick={() => setExpandedProvider(isExpanded ? null : item.provider)}
-                          sx={{
-                            color: 'text.secondary',
-                            '&:hover': { color: 'text.primary', bgcolor: 'rgba(255, 255, 255, 0.08)' },
-                          }}
+                          className="text-zinc-400 hover:text-white hover:bg-white/8"
                         >
                           {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                         </IconButton>
 
                         <Button
-                          size="small"
-                          variant="contained"
+                          size="sm"
+                          variant="primary"
                           onClick={() => handleApply(item)}
                           startIcon={isApplied ? <Check size={14} /> : undefined}
-                          sx={{
-                            borderRadius: '10px',
-                            textTransform: 'none',
-                            fontWeight: 600,
-                            fontSize: '0.8rem',
-                            py: 0.6,
-                            px: 1.75,
-                            bgcolor: isApplied ? '#10b981' : 'var(--color-stop-1, #6366f1)',
-                            color: 'white',
-                            '&:hover': {
-                              filter: 'brightness(1.1)',
-                              bgcolor: isApplied ? '#10b981' : 'var(--color-stop-1, #6366f1)',
-                            },
-                          }}
+                          className={cn(
+                            'rounded-[10px] font-semibold text-[0.8rem] py-1.5 px-3.5 h-auto text-white hover:brightness-110',
+                            isApplied && 'bg-emerald-500 hover:bg-emerald-500'
+                          )}
                         >
                           {isApplied ? 'Applied!' : 'Apply'}
                         </Button>
-                      </Stack>
-                    </Stack>
+                      </div>
+                    </div>
 
                     {/* Expandable Preview */}
                     <AnimatePresence>
@@ -494,57 +299,30 @@ export const LyricsSearchModal: React.FC<LyricsSearchModalProps> = ({
                           exit={{ opacity: 0, height: 0 }}
                           transition={{ duration: 0.2 }}
                         >
-                          <Box
-                            sx={{
-                              mt: 1.5,
-                              pt: 1.5,
-                              borderTop: '1px solid rgba(255, 255, 255, 0.08)',
-                              maxHeight: 180,
-                              overflowY: 'auto',
-                              fontFamily: 'monospace',
-                              fontSize: '0.75rem',
-                              color: 'text.secondary',
-                              lineHeight: 1.6,
-                              whiteSpace: 'pre-wrap',
-                              bgcolor: 'rgba(0, 0, 0, 0.25)',
-                              p: 1.5,
-                              borderRadius: '8px',
-                            }}
-                          >
+                          <div className="mt-3 pt-3 border-t border-white/8 max-h-[180px] overflow-y-auto font-mono text-xs text-zinc-400 leading-relaxed whitespace-pre-wrap bg-black/25 p-3 rounded-lg">
                             {item.lyrics.slice(0, 1000)}
                             {item.lyrics.length > 1000 ? '\n... (truncated for preview)' : ''}
-                          </Box>
+                          </div>
                         </motion.div>
                       )}
                     </AnimatePresence>
-                  </Box>
+                  </div>
                 );
               })}
-            </Stack>
+            </div>
           ) : hasSearched ? (
-            <Box
-              sx={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                py: 6,
-                textAlign: 'center',
-                color: 'text.secondary',
-                gap: 1.5,
-              }}
-            >
-              <Music2 size={40} style={{ opacity: 0.25 }} />
-              <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+            <div className="flex flex-col items-center justify-center py-12 text-center text-zinc-400 gap-3">
+              <Music2 size={40} className="opacity-25" />
+              <p className="text-sm font-semibold text-white">
                 No lyrics matched this query
-              </Typography>
-              <Typography variant="caption" sx={{ maxWidth: 360, lineHeight: 1.5, color: 'text.secondary' }}>
+              </p>
+              <p className="text-xs max-w-[360px] leading-relaxed text-zinc-400">
                 Try simplifying the song title (e.g. remove "feat.", remaster tags, or punctuation) or search with title only.
-              </Typography>
-            </Box>
+              </p>
+            </div>
           ) : null}
-        </Box>
-      </DialogContent>
+        </div>
+      </DialogBody>
     </Dialog>
   );
 };

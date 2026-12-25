@@ -1,8 +1,4 @@
 import React, { useState, useMemo } from 'react';
-import Box from '@mui/material/Box';
-import Stack from '@mui/material/Stack';
-import IconButton from '@mui/material/IconButton';
-import Tooltip from '@mui/material/Tooltip';
 import {
   Mic2,
   Minimize2,
@@ -11,6 +7,8 @@ import {
   PictureInPicture2,
   Search,
 } from 'lucide-react';
+import { IconButton, Tooltip } from '../ui';
+import { cn } from '../../utils/cn';
 import { invoke } from '@tauri-apps/api/core';
 import { Track, RepeatMode } from '../../types/player';
 import { usePlayerStore } from '../../store/usePlayerStore';
@@ -81,14 +79,14 @@ const LyricsVolumeBox: React.FC<{
   const storeVolume = usePlayerStore((s) => s.volume);
   const volume = propVolume !== undefined ? propVolume : storeVolume;
   return (
-    <Box ref={volRefCallback} sx={{ display: 'flex', alignItems: 'center', minWidth: 0, flexShrink: 1 }}>
+    <div ref={volRefCallback} className="flex items-center min-w-0 shrink">
       <PlayerVolumeControl
         volume={volume}
         setVolume={setVolume}
         width={{ xs: 110, sm: 130, md: 155 }}
         showAlways
       />
-    </Box>
+    </div>
   );
 });
 
@@ -157,64 +155,16 @@ export const LyricsSplitLayout: React.FC<LyricsSplitLayoutProps> = ({
   };
 
   return (
-    <Box sx={{ flex: 1, display: 'grid', gridTemplateColumns: '1fr 1fr', minHeight: 0, width: '100%', height: '100%', overflow: 'hidden', zIndex: 10 }}>
+    <div className="flex-1 grid grid-cols-2 min-h-0 w-full h-full overflow-hidden z-10">
       {/* Left Column (50%): Dynamic Album Art, Track Info, Seekbar & Controls that never overflow */}
       {currentTrack && (
-        <Box
-          sx={{
-            height: '100%',
-            width: '100%',
-            minWidth: 0,
-            minHeight: 0,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            px: { xs: 2, sm: 4, lg: 6 },
-            py: 2,
-            overflow: 'hidden',
-          }}
-        >
+        <div className="h-full w-full min-w-0 min-h-0 flex flex-col items-center justify-between px-4 sm:px-8 lg:px-12 py-4 overflow-hidden">
           {/* Top / Center Box: Album Artwork (flex: 1, dynamic scale, always strictly 1:1 square) */}
-          <Box
-            sx={{
-              flex: 1,
-              minHeight: 0,
-              minWidth: 0,
-              width: '100%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              p: { xs: 1, sm: 2 },
-              overflow: 'hidden',
-            }}
-          >
-            <Box
+          <div className="flex-1 min-h-0 min-w-0 w-full flex items-center justify-center p-2 sm:p-4 overflow-hidden">
+            <div
               onClick={() => setLyricsLayoutMode('centered')}
-              className="group"
-              sx={{
-                position: 'relative',
-                aspectRatio: trackArt && artAspectRatio ? `${artAspectRatio}` : '1 / 1',
-                height: '100%',
-                maxHeight: '100%',
-                maxWidth: '100%',
-                width: 'auto',
-                borderRadius: 'clamp(1rem, 2vw, 1.5rem)',
-                overflow: 'hidden',
-                boxShadow: 'none',
-                border: 'none',
-                outline: 'none',
-                userSelect: 'none',
-                cursor: 'pointer',
-                transition: 'all 0.3s ease',
-                backgroundColor: 'transparent',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                '&:hover': {
-                  transform: 'scale(1.01)',
-                },
-              }}
+              className="group relative h-full max-h-full max-w-full w-auto rounded-[clamp(1rem,2vw,1.5rem)] overflow-hidden shadow-none border-0 outline-none select-none cursor-pointer transition-all duration-300 bg-transparent flex items-center justify-center hover:scale-[1.01]"
+              style={{ aspectRatio: trackArt && artAspectRatio ? `${artAspectRatio}` : '1 / 1' }}
             >
               {trackArt ? (
                 <img
@@ -226,43 +176,16 @@ export const LyricsSplitLayout: React.FC<LyricsSplitLayoutProps> = ({
                       setArtAspectRatio(el.naturalWidth / el.naturalHeight);
                     }
                   }}
-                  style={{
-                    width: '100%',
-                    height: '100%',
-                    objectFit: 'contain',
-                    display: 'block',
-                    borderRadius: 'clamp(1rem, 2vw, 1.5rem)',
-                  }}
+                  className="w-full h-full object-contain block rounded-[clamp(1rem,2vw,1.5rem)]"
                 />
               ) : (
-                <Box
-                  sx={{
-                    width: '100%',
-                    height: '100%',
-                    bgcolor: 'rgb(24 24 27)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: 'rgb(113 113 122)',
-                  }}
-                >
-                  <Mic2 style={{ width: '4rem', height: '4rem' }} />
-                </Box>
+                <div className="w-full h-full bg-zinc-900 flex items-center justify-center text-zinc-500">
+                  <Mic2 className="w-16 h-16" />
+                </div>
               )}
 
               {/* Hover Overlay Button */}
-              <Box
-                className="opacity-0 group-hover:opacity-100 transition-opacity"
-                sx={{
-                  position: 'absolute',
-                  inset: 0,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  pointerEvents: 'none',
-                  bgcolor: 'rgba(0, 0, 0, 0.25)',
-                }}
-              >
+              <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute inset-0 flex items-center justify-center pointer-events-none bg-black/25">
                 <button
                   type="button"
                   onClick={(e) => {
@@ -275,69 +198,38 @@ export const LyricsSplitLayout: React.FC<LyricsSplitLayoutProps> = ({
                   <Minimize2 className="w-4 h-4 text-indigo-400" />
                   <span>Fullscreen View</span>
                 </button>
-              </Box>
-            </Box>
-          </Box>
+              </div>
+            </div>
+          </div>
 
           {/* Bottom Area: Track Info, Seekbar & Controls (flexShrink: 0 so it never gets cut off) */}
-          <Box
-            sx={{
-              flexShrink: 0,
-              width: '100%',
-              maxWidth: 'min(860px, 100%)',
-              display: 'flex',
-              flexDirection: 'column',
-              minWidth: 0,
-              pt: { xs: 1, sm: 1.5 },
-              pb: 0.5,
-            }}
-          >
-            <Stack spacing={0.75} sx={{ minWidth: 0, width: '100%' }}>
+          <div className="shrink-0 w-full max-w-[min(860px,100%)] flex flex-col min-w-0 pt-2 sm:pt-3 pb-1">
+            <div className="flex flex-col gap-1.5 min-w-0 w-full">
               <MarqueeText
                 text={currentTrack.title}
                 className="font-black text-white text-[clamp(1.6rem,2.8vw,2.75rem)] drop-shadow-lg leading-tight tracking-tight"
               />
-              <Box
-                component="span"
-                sx={{
-                  fontWeight: 700,
-                  color: 'rgb(228 228 231)',
-                  fontSize: 'clamp(1.05rem, 1.6vw, 1.4rem)',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
+              <span className="font-bold text-zinc-200 text-[clamp(1.05rem,1.6vw,1.4rem)] overflow-hidden text-ellipsis whitespace-nowrap">
                 <ArtistLinks
                   track={currentTrack}
                   onBeforeNavigate={() => setShowLyricsFullscreen(false)}
                   linkClassName="hover:text-[var(--color-stop-1,#6366f1)]"
                 />
-              </Box>
+              </span>
               {currentTrack.album && (
-                <Box
-                  component="span"
+                <span
                   onClick={() => {
                     if (currentTrack.album && currentTrack.album !== 'Unknown Album') {
                       setShowLyricsFullscreen(false);
                       usePlayerStore.getState().navigateToAlbum(currentTrack.album);
                     }
                   }}
-                  sx={{
-                    color: 'rgb(161 161 170)',
-                    fontWeight: 500,
-                    fontSize: 'clamp(0.9rem, 1.3vw, 1.15rem)',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                    cursor: 'pointer',
-                    '&:hover': { textDecoration: 'underline', color: 'var(--color-stop-1, #6366f1)' },
-                  }}
+                  className="text-zinc-400 font-medium text-[clamp(0.9rem,1.3vw,1.15rem)] overflow-hidden text-ellipsis whitespace-nowrap cursor-pointer hover:underline hover:text-[var(--color-stop-1,#6366f1)]"
                 >
                   {currentTrack.album} {currentTrack.year ? `• ${currentTrack.year}` : ''}
-                </Box>
+                </span>
               )}
-            </Stack>
+            </div>
 
             {/* Seekbar */}
             <LyricsSeekbar
@@ -349,27 +241,13 @@ export const LyricsSplitLayout: React.FC<LyricsSplitLayoutProps> = ({
             />
 
             {/* Controls */}
-            <Box
-              sx={{
-                width: '100%',
-                display: 'flex',
-                flexDirection: 'column',
-                transition: 'opacity 0.3s ease',
-                opacity: controlsVisible ? 1 : 0,
-                pointerEvents: controlsVisible ? 'auto' : 'none',
-              }}
+            <div
+              className={cn(
+                'w-full flex flex-col transition-opacity duration-300',
+                controlsVisible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+              )}
             >
-              <Box
-                sx={{
-                  width: '100%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  mt: 'clamp(0.45rem, 1.4vh, 0.95rem)',
-                  pt: 'clamp(0.45rem, 1.4vh, 0.95rem)',
-                  borderTop: '1px solid rgba(255, 255, 255, 0.1)',
-                }}
-              >
+              <div className="w-full flex items-center justify-between mt-[clamp(0.45rem,1.4vh,0.95rem)] pt-[clamp(0.45rem,1.4vh,0.95rem)] border-t border-white/10">
                 <PlayerControls
                   isPlaying={isPlaying}
                   onTogglePlay={togglePlay}
@@ -388,10 +266,10 @@ export const LyricsSplitLayout: React.FC<LyricsSplitLayoutProps> = ({
                   setVolume={setVolume}
                   volume={volume}
                 />
-              </Box>
-            </Box>
-          </Box>
-        </Box>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Right Column (50%): Scrolling Lyrics */}
@@ -526,70 +404,33 @@ export const LyricsSplitLayout: React.FC<LyricsSplitLayoutProps> = ({
       </div>
 
       {/* Pop Out & Exit Lyrics / Karaoke Toggle Buttons (Exact bottom-right corner matching main page bottom bar) */}
-      <Box
-        sx={{
-          position: 'fixed',
-          bottom: '22px',
-          right: { xs: '16px', sm: '24px' },
-          zIndex: 40,
-          display: 'flex',
-          alignItems: 'center',
-          gap: 1.5,
-          transition: 'opacity 0.3s ease, transform 0.3s ease',
-          opacity: controlsVisible ? 1 : 0,
-          transform: controlsVisible ? 'translateY(0)' : 'translateY(10px)',
-          pointerEvents: controlsVisible ? 'auto' : 'none',
-        }}
+      <div
+        className={cn(
+          'fixed bottom-[22px] right-4 sm:right-6 z-40 flex items-center gap-3 transition-all duration-300',
+          controlsVisible
+            ? 'opacity-100 translate-y-0 pointer-events-auto'
+            : 'opacity-0 translate-y-2.5 pointer-events-none'
+        )}
       >
-        <Tooltip title="Pop Out Lyrics (Mini Player)" arrow>
+        <Tooltip title="Pop Out Lyrics (Mini Player)">
           <IconButton
-            size="small"
+            size="sm"
             onClick={handlePopout}
-            sx={{
-              p: 1,
-              borderRadius: '12px',
-              color: 'rgba(255,255,255,0.85)',
-              bgcolor: 'rgba(255,255,255,0.06)',
-              border: '1px solid rgba(255,255,255,0.1)',
-              backdropFilter: 'blur(12px)',
-              transition: 'transform 0.15s ease, background-color 0.15s ease',
-              '&:hover': {
-                bgcolor: 'rgba(255,255,255,0.14)',
-                transform: 'scale(1.05)',
-              },
-              '&:active': {
-                transform: 'scale(0.95)',
-              },
-            }}
+            className="h-9 w-9 p-2 rounded-xl text-white/85 bg-white/6 border border-white/10 backdrop-blur-md transition-transform hover:bg-white/14 hover:scale-105 active:scale-95"
           >
             <PictureInPicture2 size={20} />
           </IconButton>
         </Tooltip>
-        <Tooltip title="Exit Lyrics View" arrow>
+        <Tooltip title="Exit Lyrics View">
           <IconButton
-            size="small"
+            size="sm"
             onClick={handleClose}
-            sx={{
-              p: 1,
-              borderRadius: '12px',
-              color: '#ffffff',
-              bgcolor: 'var(--color-stop-1, #6366f1)',
-              boxShadow: '0 0 14px color-mix(in srgb, var(--color-stop-1, #6366f1) 40%, transparent)',
-              transition: 'transform 0.15s ease, filter 0.15s ease',
-              '&:hover': {
-                bgcolor: 'var(--color-stop-1, #6366f1)',
-                filter: 'brightness(1.1)',
-                transform: 'scale(1.05)',
-              },
-              '&:active': {
-                transform: 'scale(0.95)',
-              },
-            }}
+            className="h-9 w-9 p-2 rounded-xl text-white bg-accent hover:bg-accent hover:brightness-110 hover:scale-105 active:scale-95 shadow-[0_0_14px_color-mix(in_srgb,var(--color-stop-1,#6366f1)_40%,transparent)]"
           >
             <Mic2 size={20} />
           </IconButton>
         </Tooltip>
-      </Box>
-    </Box>
+      </div>
+    </div>
   );
 };

@@ -1,15 +1,12 @@
 import React, { useState } from 'react';
-import Box from '@mui/material/Box';
-import Typography from '@mui/material/Typography';
-import Button from '@mui/material/Button';
-import IconButton from '@mui/material/IconButton';
-import Tooltip from '@mui/material/Tooltip';
 import { FolderPlus, PanelLeftClose } from 'lucide-react';
 import { open } from '@tauri-apps/plugin-dialog';
+import { Button, IconButton, Tooltip } from './ui';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { GeminiLogo } from './GeminiLogo';
 import { SidebarNav } from './sidebar/SidebarNav';
 import { SidebarContextMenu } from './sidebar/SidebarContextMenu';
+import { cn } from '../utils/cn';
 
 export const Sidebar: React.FC = () => {
   const setActiveTab = usePlayerStore((s) => s.setActiveTab);
@@ -44,133 +41,66 @@ export const Sidebar: React.FC = () => {
   };
 
   return (
-    <Box
-      component="aside"
-      sx={{
-        width: isSidebarVisible ? 256 : 0,
-        opacity: isSidebarVisible ? 1 : 0,
-        pointerEvents: isSidebarVisible ? 'auto' : 'none',
-        height: '100%',
-        bgcolor: 'rgba(18, 18, 24, 0.75)',
-        backdropFilter: 'blur(24px)',
-        WebkitBackdropFilter: 'blur(24px)',
-        borderRight: isSidebarVisible ? '1px solid rgba(255, 255, 255, 0.08)' : 'none',
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'space-between',
-        p: isSidebarVisible ? 2 : 0,
-        zIndex: 20,
-        flexShrink: 0,
-        userSelect: 'none',
-        overflow: 'hidden',
-        transition: 'width 0.22s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.18s ease, padding 0.22s ease',
-      }}
+    <aside
+      className={cn(
+        'h-full backdrop-blur-2xl flex flex-col justify-between z-20 shrink-0 select-none overflow-hidden',
+        'transition-[width,opacity,padding] duration-200 ease-[cubic-bezier(0.4,0,0.2,1)]',
+        isSidebarVisible
+          ? 'w-64 opacity-100 pointer-events-auto border-r border-white/8 p-4'
+          : 'w-0 opacity-0 pointer-events-none border-r-0 p-0',
+      )}
+      style={{ backgroundColor: 'rgba(18, 18, 24, 0.75)' }}
     >
-      <Box
-        sx={{
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 3,
-          width: 224,
-          flex: 1,
-          minHeight: 0,
-        }}
-      >
+      <div className="flex flex-col gap-6 w-56 flex-1 min-h-0">
         {/* App Logo & Collapse Button */}
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            px: 1,
-            pt: 1,
-            flexShrink: 0,
-          }}
-        >
-          <Box
+        <div className="flex items-center justify-between px-2 pt-2 shrink-0">
+          <div
             onClick={() => setActiveTab('library')}
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 1.5,
-              cursor: 'pointer',
-            }}
+            className="flex items-center gap-3 cursor-pointer"
           >
             <GeminiLogo className="w-14 h-8 shrink-0" />
-            <Typography
-              variant="h5"
-              sx={{
-                fontWeight: 800,
-                letterSpacing: '0.02em',
-                lineHeight: 1,
-                background:
+            <span
+              className="text-2xl font-extrabold tracking-[0.02em] leading-none bg-clip-text text-transparent"
+              style={{
+                backgroundImage:
                   'linear-gradient(to right, var(--color-stop-1, #6366F1), var(--color-stop-2, #8B5CF6), var(--color-stop-3, #EC4899), var(--color-stop-4, #D946EF), var(--color-stop-5, #3B82F6), var(--color-stop-6, #818CF8))',
-                WebkitBackgroundClip: 'text',
-                WebkitTextFillColor: 'transparent',
               }}
             >
               Prism
-            </Typography>
-          </Box>
+            </span>
+          </div>
 
-          <Tooltip title="Hide sidebar" arrow placement="right">
+          <Tooltip title="Hide sidebar" side="right">
             <IconButton
-              size="small"
+              size="sm"
+              variant="ghost"
               onClick={toggleSidebar}
-              sx={{
-                color: '#a1a1aa',
-                p: 0.75,
-                borderRadius: '8px',
-                '&:hover': { color: '#ffffff', bgcolor: 'rgba(255, 255, 255, 0.08)' },
-              }}
+              aria-label="Hide sidebar"
+              className="text-zinc-400 p-1.5 rounded-lg hover:text-white hover:bg-white/8"
             >
               <PanelLeftClose size={18} />
             </IconButton>
           </Tooltip>
-        </Box>
+        </div>
 
         {/* Scrollable Navigation & Playlists */}
-        <Box
-          className="custom-scrollbar"
-          sx={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 3,
-            flex: 1,
-            minHeight: 0,
-            overflowY: 'auto',
-            overflowX: 'hidden',
-          }}
-        >
+        <div className="custom-scrollbar flex flex-col gap-6 flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
           {/* Quick Add Library Folder Button (only if 0 folders added) */}
           {includedDirectories.length === 0 && (
             <Button
-              variant="contained"
+              variant="primary"
               onClick={handleQuickAddDirectory}
-              startIcon={<FolderPlus size={16} />}
-              sx={{
-                flexShrink: 0,
-                bgcolor: 'var(--color-stop-1, #6366f1)',
-                color: '#ffffff',
-                borderRadius: '12px',
-                py: 1,
-                fontSize: '13px',
-                fontWeight: 600,
-                textTransform: 'none',
-                boxShadow: '0 4px 14px color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, transparent)',
-                '&:hover': {
-                  bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 85%, #000000)',
-                },
-              }}
+              className="shrink-0 rounded-xl py-2 text-[13px] font-semibold gap-2 shadow-[0_4px_14px_color-mix(in_srgb,var(--color-stop-1,#6366f1)_35%,transparent)]"
             >
-              Add Library Folder
+              <FolderPlus size={16} />
+              <span>Add Library Folder</span>
             </Button>
           )}
 
           {/* Navigation List */}
           <SidebarNav onOpenContextMenu={handleOpenContextMenu} />
-        </Box>
-      </Box>
+        </div>
+      </div>
 
       {/* Playlist Context Menu */}
       <SidebarContextMenu
@@ -179,6 +109,6 @@ export const Sidebar: React.FC = () => {
         playlistId={contextMenu ? contextMenu.playlistId : null}
         playlistName={contextMenu ? contextMenu.name : ''}
       />
-    </Box>
+    </aside>
   );
 };

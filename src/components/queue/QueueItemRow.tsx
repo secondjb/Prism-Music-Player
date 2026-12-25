@@ -1,13 +1,11 @@
 import React from 'react';
-import Box from '@mui/material/Box';
-import Stack from '@mui/material/Stack';
-import Typography from '@mui/material/Typography';
-import IconButton from '@mui/material/IconButton';
 import { Play, X, GripVertical, Music } from 'lucide-react';
+import { IconButton } from '../ui';
 import { Track } from '../../types/player';
 import { useTrackArt } from '../../utils/useTrackArt';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { ArtistLinks } from '../common/ArtistLinks';
+import { cn } from '../../utils/cn';
 
 export interface QueueItemRowProps {
   track: Track;
@@ -94,25 +92,22 @@ export const QueueItemRow: React.FC<QueueItemRowProps> = ({
   };
 
   return (
-    <Box sx={{ position: 'relative', my: 0.25 }}>
+    <div className="relative my-0.5">
       {/* Insertion line indicator */}
       {dropIndicator && (
-        <Box
-          sx={{
-            position: 'absolute',
-            ...(dropIndicator === 'top' ? { top: -2 } : { bottom: -2 }),
-            left: 0,
-            right: 0,
-            height: 3,
-            borderRadius: '9999px',
-            zIndex: 20,
-            bgcolor: 'var(--color-stop-1, #6366f1)',
+        <div
+          className={cn(
+            'absolute left-0 right-0 h-[3px] rounded-full z-20',
+            dropIndicator === 'top' ? '-top-0.5' : '-bottom-0.5',
+          )}
+          style={{
+            backgroundColor: 'var(--color-stop-1, #6366f1)',
             boxShadow: '0 0 10px var(--color-stop-1, #6366f1)',
           }}
         />
       )}
 
-      <Box
+      <div
         draggable={isDraggable}
         onDragStart={handleDragStart}
         onDragOver={handleDragOver}
@@ -120,138 +115,89 @@ export const QueueItemRow: React.FC<QueueItemRowProps> = ({
         onDragEnd={onDragEnd}
         onContextMenu={onContextMenu}
         onClick={isPlaying ? undefined : onPlay}
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 1.5,
-          p: 1,
-          borderRadius: '10px',
-          cursor: isPlaying ? 'default' : 'pointer',
-          opacity: isDragging ? 0.4 : 1,
-          bgcolor: isPlaying
+        className={cn(
+          'group flex items-center gap-3 p-2 rounded-[10px] border transition-colors duration-150',
+          isPlaying ? 'cursor-default' : 'cursor-pointer hover:bg-white/5',
+          isDragging ? 'opacity-40' : 'opacity-100',
+        )}
+        style={{
+          backgroundColor: isPlaying
             ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)'
             : 'transparent',
-          border: '1px solid',
-          borderColor: isPlaying ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 40%, transparent)' : 'transparent',
-          transition: 'background-color 0.15s ease',
-          '&:hover': {
-            bgcolor: isPlaying
-              ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 25%, transparent)'
-              : 'rgba(255, 255, 255, 0.05)',
-            '& .queue-play-btn': { opacity: 1 },
-            '& .queue-remove-btn': { opacity: 1 },
-          },
+          borderColor: isPlaying
+            ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 40%, transparent)'
+            : 'transparent',
         }}
       >
         {/* Drag handle */}
         {isDraggable && (
-          <Box
-            sx={{
-              color: '#52525b',
-              cursor: 'grab',
-              display: 'flex',
-              alignItems: 'center',
-              '&:hover': { color: '#ffffff' },
-            }}
-          >
+          <div className="text-zinc-600 cursor-grab flex items-center hover:text-white">
             <GripVertical size={14} />
-          </Box>
+          </div>
         )}
 
         {/* Thumbnail Artwork */}
-        <Box
-          sx={{
-            position: 'relative',
-            width: 38,
-            height: 38,
-            borderRadius: '8px',
-            overflow: 'hidden',
-            bgcolor: '#18181b',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            flexShrink: 0,
-          }}
-        >
+        <div className="relative w-[38px] h-[38px] rounded-lg overflow-hidden bg-zinc-900 border border-white/8 shrink-0">
           {art ? (
-            <Box component="img" src={art} alt={track.title} sx={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            <img src={art} alt={track.title} className="w-full h-full object-cover" />
           ) : (
-            <Box sx={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div className="w-full h-full flex items-center justify-center">
               <Music size={16} className="text-zinc-600" />
-            </Box>
+            </div>
           )}
 
           {!isPlaying && (
-            <Box
-              className="queue-play-btn"
+            <div
               onClick={(e) => {
                 e.stopPropagation();
                 onPlay();
               }}
-              sx={{
-                position: 'absolute',
-                inset: 0,
-                bgcolor: 'rgba(0, 0, 0, 0.55)',
-                color: '#ffffff',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                opacity: 0,
-                transition: 'opacity 0.15s ease',
-              }}
+              className="absolute inset-0 bg-black/55 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-150"
             >
               <Play size={16} fill="#ffffff" />
-            </Box>
+            </div>
           )}
-        </Box>
+        </div>
 
         {/* Title & Artist */}
-        <Box sx={{ minWidth: 0, flex: 1, overflow: 'hidden' }}>
-          <Typography
-            noWrap
-            variant="body2"
-            sx={{
-              fontSize: '12px',
-              fontWeight: 600,
-              color: isPlaying ? 'var(--color-stop-1, #6366f1)' : '#ffffff',
-            }}
+        <div className="min-w-0 flex-1 overflow-hidden">
+          <div
+            className="text-xs font-semibold truncate"
+            style={{ color: isPlaying ? 'var(--color-stop-1, #6366f1)' : '#ffffff' }}
           >
             {track.title}
-          </Typography>
-          <Typography noWrap variant="caption" sx={{ fontSize: '11px', color: '#a1a1aa' }}>
+          </div>
+          <div className="text-[11px] text-zinc-400 truncate">
             <ArtistLinks
               track={track}
               onBeforeNavigate={() => usePlayerStore.setState({ isQueueOpen: false })}
               linkClassName="hover:text-[var(--color-stop-1,#818cf8)]"
             />
-          </Typography>
-        </Box>
+          </div>
+        </div>
 
         {/* Duration & Remove Button */}
-        <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flexShrink: 0 }}>
-          <Typography variant="caption" sx={{ fontSize: '11px', fontFamily: 'monospace', color: '#71717a' }}>
+        <div className="flex items-center gap-1 shrink-0">
+          <span className="text-[11px] font-mono text-zinc-500">
             {formatDuration(track.duration_secs)}
-          </Typography>
+          </span>
 
           {!isPlaying && (
             <IconButton
-              size="small"
-              className="queue-remove-btn"
+              size="sm"
+              variant="ghost"
+              aria-label="Remove from queue"
               onClick={(e) => {
                 e.stopPropagation();
                 onRemove();
               }}
-              sx={{
-                p: 0.5,
-                color: '#71717a',
-                opacity: 0,
-                transition: 'opacity 0.15s ease',
-                '&:hover': { color: '#fb7185' },
-              }}
+              className="p-1 text-zinc-500 opacity-0 group-hover:opacity-100 transition-opacity duration-150 hover:text-rose-400"
             >
               <X size={14} />
             </IconButton>
           )}
-        </Stack>
-      </Box>
-    </Box>
+        </div>
+      </div>
+    </div>
   );
 };

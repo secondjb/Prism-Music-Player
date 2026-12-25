@@ -1,9 +1,4 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import Box from '@mui/material/Box';
-import Stack from '@mui/material/Stack';
-import Typography from '@mui/material/Typography';
-import Button from '@mui/material/Button';
-import IconButton from '@mui/material/IconButton';
 import {
   Play,
   ListEnd,
@@ -16,6 +11,7 @@ import {
   Trash2,
   Mic2,
 } from 'lucide-react';
+import { Button, IconButton } from './ui';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { Track } from '../types/player';
 import { CreatePlaylistModal } from './CreatePlaylistModal';
@@ -116,149 +112,90 @@ export const BatchActionPill: React.FC = () => {
   };
 
   return (
-    <Box
-      className="batch-action-bar"
-      sx={{
-        position: 'fixed',
-        bottom: 104,
-        left: '50%',
-        transform: 'translateX(-50%)',
-        zIndex: 40,
-        bgcolor: 'rgba(18, 18, 24, 0.92)',
-        backdropFilter: 'blur(24px)',
-        WebkitBackdropFilter: 'blur(24px)',
+    <div
+      className="batch-action-bar fixed bottom-[104px] left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 px-4 py-2.5 max-w-[calc(100vw-2rem)] select-none rounded-2xl backdrop-blur-2xl"
+      style={{
+        backgroundColor: 'rgba(18, 18, 24, 0.92)',
         border: '1px solid color-mix(in srgb, var(--color-stop-1, #6366f1) 40%, rgba(255, 255, 255, 0.15))',
         boxShadow:
           '0 20px 50px -8px rgba(0, 0, 0, 0.85), 0 0 24px color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
-        borderRadius: '16px',
-        px: 2,
-        py: 1.25,
-        display: 'flex',
-        alignItems: 'center',
-        gap: 1.5,
-        maxWidth: 'calc(100vw - 2rem)',
-        userSelect: 'none',
       }}
     >
       {/* Selection count badge */}
-      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', pr: 1.5, borderRight: '1px solid rgba(255, 255, 255, 0.1)' }}>
-        <Box
-          sx={{
-            width: 24,
-            height: 24,
-            borderRadius: '50%',
-            bgcolor: 'var(--color-stop-1, #6366f1)',
-            color: '#ffffff',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontSize: '11px',
-            fontFamily: 'monospace',
-            fontWeight: 800,
-          }}
+      <div className="flex items-center gap-2 pr-3 border-r border-white/10">
+        <div
+          className="w-6 h-6 rounded-full text-white flex items-center justify-center text-[11px] font-mono font-extrabold"
+          style={{ backgroundColor: 'var(--color-stop-1, #6366f1)' }}
         >
           {selectedTrackIds.length}
-        </Box>
-        <Typography variant="caption" sx={{ color: '#ffffff', fontWeight: 600, fontSize: '12px' }}>
-          Selected
-        </Typography>
-      </Stack>
+        </div>
+        <span className="text-white font-semibold text-xs">Selected</span>
+      </div>
 
       {/* Play Button */}
       <Button
-        size="small"
+        size="sm"
+        variant="primary"
         onClick={handlePlay}
-        startIcon={<Play size={14} fill="currentColor" />}
-        sx={{
-          bgcolor: 'var(--color-stop-1, #6366f1)',
-          color: '#ffffff',
-          borderRadius: '10px',
-          px: 1.75,
-          py: 0.5,
-          fontSize: '12px',
-          fontWeight: 700,
-          textTransform: 'none',
-          boxShadow: '0 4px 14px color-mix(in srgb, var(--color-stop-1, #6366f1) 40%, transparent)',
-          '&:hover': {
-            bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 85%, #000000)',
-          },
-        }}
+        className="rounded-[10px] px-3.5 py-1 text-xs font-bold gap-1.5 shadow-[0_4px_14px_color-mix(in_srgb,var(--color-stop-1,#6366f1)_40%,transparent)]"
       >
-        Play
+        <Play size={14} fill="currentColor" />
+        <span>Play</span>
       </Button>
 
       {/* Add to Queue Button */}
       <Button
-        size="small"
+        size="sm"
+        variant="secondary"
         onClick={handleQueue}
-        startIcon={
-          batchQueueAdded ? (
-            <Check size={14} style={{ color: '#34d399' }} />
-          ) : (
-            <ListEnd size={14} style={{ color: 'var(--color-stop-1, #6366f1)' }} />
-          )
+        className={
+          batchQueueAdded
+            ? 'rounded-[10px] px-3 py-1 text-xs font-semibold gap-1.5 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+            : 'rounded-[10px] px-3 py-1 text-xs font-semibold gap-1.5 bg-white/8 text-white hover:bg-white/15'
         }
-        sx={{
-          bgcolor: batchQueueAdded ? 'rgba(16, 185, 129, 0.15)' : 'rgba(255, 255, 255, 0.08)',
-          color: batchQueueAdded ? '#6ee7b7' : '#ffffff',
-          borderRadius: '10px',
-          px: 1.5,
-          py: 0.5,
-          fontSize: '12px',
-          fontWeight: 600,
-          textTransform: 'none',
-          '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.15)' },
-        }}
       >
-        {batchQueueAdded ? 'Queued!' : 'Queue'}
+        {batchQueueAdded ? (
+          <Check size={14} className="text-emerald-400" />
+        ) : (
+          <ListEnd size={14} style={{ color: 'var(--color-stop-1, #6366f1)' }} />
+        )}
+        <span>{batchQueueAdded ? 'Queued!' : 'Queue'}</span>
       </Button>
 
       {/* Play Next Button */}
       <Button
-        size="small"
+        size="sm"
+        variant="secondary"
         onClick={handlePlayNext}
-        startIcon={
-          batchNextAdded ? (
-            <Check size={14} style={{ color: '#34d399' }} />
-          ) : (
-            <ListPlus size={14} style={{ color: 'var(--color-stop-1, #6366f1)' }} />
-          )
+        className={
+          batchNextAdded
+            ? 'rounded-[10px] px-3 py-1 text-xs font-semibold gap-1.5 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+            : 'rounded-[10px] px-3 py-1 text-xs font-semibold gap-1.5 bg-white/8 text-white hover:bg-white/15'
         }
-        sx={{
-          bgcolor: batchNextAdded ? 'rgba(16, 185, 129, 0.15)' : 'rgba(255, 255, 255, 0.08)',
-          color: batchNextAdded ? '#6ee7b7' : '#ffffff',
-          borderRadius: '10px',
-          px: 1.5,
-          py: 0.5,
-          fontSize: '12px',
-          fontWeight: 600,
-          textTransform: 'none',
-          '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.15)' },
-        }}
       >
-        {batchNextAdded ? 'Next!' : 'Next'}
+        {batchNextAdded ? (
+          <Check size={14} className="text-emerald-400" />
+        ) : (
+          <ListPlus size={14} style={{ color: 'var(--color-stop-1, #6366f1)' }} />
+        )}
+        <span>{batchNextAdded ? 'Next!' : 'Next'}</span>
       </Button>
 
       {/* Add to Playlist Button with Dropdown Popup */}
-      <Box sx={{ position: 'relative' }}>
+      <div className="relative">
         <Button
           ref={playlistButtonRef}
-          size="small"
+          size="sm"
+          variant="secondary"
           onClick={() => setPlaylistMenuOpen((prev) => !prev)}
-          startIcon={<PlusCircle size={14} style={{ color: 'var(--color-stop-1, #6366f1)' }} />}
-          sx={{
-            bgcolor: playlistMenuOpen ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.08)',
-            color: '#ffffff',
-            borderRadius: '10px',
-            px: 1.5,
-            py: 0.5,
-            fontSize: '12px',
-            fontWeight: 600,
-            textTransform: 'none',
-            '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.15)' },
-          }}
+          className={
+            playlistMenuOpen
+              ? 'rounded-[10px] px-3 py-1 text-xs font-semibold gap-1.5 bg-white/16 text-white hover:bg-white/15'
+              : 'rounded-[10px] px-3 py-1 text-xs font-semibold gap-1.5 bg-white/8 text-white hover:bg-white/15'
+          }
         >
-          Playlist
+          <PlusCircle size={14} style={{ color: 'var(--color-stop-1, #6366f1)' }} />
+          <span>Playlist</span>
         </Button>
 
         {playlistMenuOpen && (
@@ -361,82 +298,57 @@ export const BatchActionPill: React.FC = () => {
             </button>
           </div>
         )}
-      </Box>
+      </div>
 
       {/* Remove from active playlist button if viewing one */}
       {isViewingPlaylist && activePlaylistId && (
         <Button
-          size="small"
+          size="sm"
+          variant="danger"
           onClick={() => {
             removeTracksFromPlaylist(activePlaylistId, selectedTrackIds);
             clearSelection();
           }}
-          startIcon={<Trash2 size={14} style={{ color: '#f87171' }} />}
-          sx={{
-            bgcolor: 'rgba(239, 68, 68, 0.15)',
-            color: '#f87171',
-            borderRadius: '10px',
-            px: 1.5,
-            py: 0.5,
-            fontSize: '12px',
-            fontWeight: 600,
-            textTransform: 'none',
-            '&:hover': { bgcolor: 'rgba(239, 68, 68, 0.25)', color: '#ef4444' },
-          }}
+          className="rounded-[10px] px-3 py-1 text-xs font-semibold gap-1.5 bg-red-500/15 text-red-400 border-transparent hover:bg-red-500/25 hover:text-red-500"
         >
-          Remove
+          <Trash2 size={14} />
+          <span>Remove</span>
         </Button>
       )}
 
       {/* Search Lyrics Button */}
       <Button
-        size="small"
+        size="sm"
+        variant="secondary"
         onClick={() => openLyricsFinderForTracks(selectedTrackIds)}
-        startIcon={<Mic2 size={14} style={{ color: 'var(--color-stop-1, #6366f1)' }} />}
-        sx={{
-          bgcolor: 'rgba(255, 255, 255, 0.08)',
-          color: '#ffffff',
-          borderRadius: '10px',
-          px: 1.5,
-          py: 0.5,
-          fontSize: '12px',
-          fontWeight: 600,
-          textTransform: 'none',
-          whiteSpace: 'nowrap',
-          '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.15)' },
-        }}
+        className="rounded-[10px] px-3 py-1 text-xs font-semibold gap-1.5 bg-white/8 text-white whitespace-nowrap hover:bg-white/15"
         title="Search lyrics for selected tracks in Settings"
       >
-        Lyrics
+        <Mic2 size={14} style={{ color: 'var(--color-stop-1, #6366f1)' }} />
+        <span>Lyrics</span>
       </Button>
 
       {/* Like / Unlike Button */}
       <IconButton
-        size="small"
+        size="sm"
+        variant="subtle"
         onClick={handleToggleLike}
-        sx={{
-          bgcolor: 'rgba(255, 255, 255, 0.08)',
-          color: allSelectedLiked ? '#ec4899' : 'var(--color-stop-1, #6366f1)',
-          p: 0.75,
-          borderRadius: '10px',
-          '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.15)' },
-        }}
+        className="bg-white/8 p-1.5 rounded-[10px] hover:bg-white/15"
+        style={{ color: allSelectedLiked ? '#ec4899' : 'var(--color-stop-1, #6366f1)' }}
         title={allSelectedLiked ? 'Unlike Selected' : 'Like Selected'}
+        aria-label={allSelectedLiked ? 'Unlike Selected' : 'Like Selected'}
       >
         <Heart size={16} fill={allSelectedLiked ? '#ec4899' : 'transparent'} />
       </IconButton>
 
       {/* Clear Selection Button */}
       <IconButton
-        size="small"
+        size="sm"
+        variant="ghost"
         onClick={clearSelection}
-        sx={{
-          color: '#a1a1aa',
-          p: 0.75,
-          borderRadius: '10px',
-          '&:hover': { color: '#ffffff', bgcolor: 'rgba(255, 255, 255, 0.1)' },
-        }}
+        className="text-zinc-400 p-1.5 rounded-[10px] hover:text-white hover:bg-white/10"
         title="Clear Selection (Esc)"
+        aria-label="Clear Selection"
       >
         <X size={16} />
       </IconButton>
@@ -456,6 +368,6 @@ export const BatchActionPill: React.FC = () => {
           }, 50);
         }}
       />
-    </Box>
+    </div>
   );
 };

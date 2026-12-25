@@ -1,11 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
-import Box from '@mui/material/Box';
-import Stack from '@mui/material/Stack';
-import IconButton from '@mui/material/IconButton';
-import Tooltip from '@mui/material/Tooltip';
 import { Volume2, VolumeX } from 'lucide-react';
+import { IconButton, Tooltip } from '../ui';
 import { AudioSlider } from '../AudioSlider';
 import { usePlayerStore } from '../../store/usePlayerStore';
+import { cn } from '../../utils/cn';
 
 export interface PlayerVolumeControlProps {
   volume?: number;
@@ -87,31 +85,31 @@ export const PlayerVolumeControl: React.FC<PlayerVolumeControlProps> = ({
   };
 
   const effectiveVol = isMuted ? 0 : volume;
+  const inlineWidth =
+    typeof width === 'number' || typeof width === 'string' ? { width } : undefined;
 
   return (
-    <Stack
+    <div
       ref={volContainerRef}
-      direction="row"
-      spacing={size === 'lg' ? 1.25 : 1}
-      sx={{
-        alignItems: 'center',
-        width: width || { xs: 80, sm: 110, md: 155 },
-        maxWidth: '100%',
-        minWidth: { xs: 80, sm: 110, md: 120 }, // Enforce minimum width so it cannot squash
-        flexShrink: 0, // Prevent container from squashing the slider
-        display: showAlways ? 'flex' : { xs: 'none', sm: 'flex' },
-      }}
+      style={inlineWidth}
       title="Scroll wheel to adjust volume"
+      className={cn(
+        'items-center max-w-full min-w-[80px] sm:min-w-[110px] md:min-w-[120px] shrink-0',
+        size === 'lg' ? 'gap-2.5' : 'gap-2',
+        !width && 'w-[80px] sm:w-[110px] md:w-[155px]',
+        showAlways ? 'flex' : 'hidden sm:flex',
+      )}
     >
-      <Tooltip title={isMuted ? 'Unmute' : 'Mute'} arrow>
+      <Tooltip title={isMuted ? 'Unmute' : 'Mute'}>
         <IconButton
-          size={size === 'lg' ? 'medium' : 'small'}
+          size={size === 'lg' ? 'md' : 'sm'}
+          variant="ghost"
           onClick={handleMuteToggle}
-          sx={{
-            p: size === 'lg' ? 0.75 : 0.5,
-            color: isMuted || volume === 0 ? '#fb7185' : '#a1a1aa',
-            '&:hover': { color: '#ffffff' },
-          }}
+          aria-label={isMuted ? 'Unmute' : 'Mute'}
+          className={cn(
+            size === 'lg' ? 'p-1.5' : 'p-1',
+            isMuted || volume === 0 ? 'text-rose-400 hover:text-white' : 'text-zinc-400 hover:text-white',
+          )}
         >
           {isMuted || volume === 0 ? (
             <VolumeX size={size === 'lg' ? 22 : 18} />
@@ -121,7 +119,7 @@ export const PlayerVolumeControl: React.FC<PlayerVolumeControlProps> = ({
         </IconButton>
       </Tooltip>
 
-      <Box sx={{ flex: 1, minWidth: { xs: 46, sm: 50, md: 60 } }}>
+      <div className="flex-1 min-w-[46px] sm:min-w-[50px] md:min-w-[60px]">
         <AudioSlider
           value={effectiveVol}
           min={0}
@@ -135,11 +133,17 @@ export const PlayerVolumeControl: React.FC<PlayerVolumeControlProps> = ({
           formatTooltip={(val) => `${Math.round(val * 100)}%`}
           className="w-full"
         />
-      </Box>
+      </div>
 
       {/* Numeric Percentage / Direct Input */}
       {showNumericInput && (
-        <Box sx={{ width: size === 'lg' ? 42 : 36, flexShrink: 0, display: showAlways ? 'flex' : { xs: 'none', md: 'flex' }, justifyContent: 'flex-end' }}>
+        <div
+          className={cn(
+            'shrink-0 justify-end',
+            size === 'lg' ? 'w-[42px]' : 'w-9',
+            showAlways ? 'flex' : 'hidden md:flex',
+          )}
+        >
           {isEditingVol ? (
             <input
               type="number"
@@ -171,31 +175,24 @@ export const PlayerVolumeControl: React.FC<PlayerVolumeControlProps> = ({
               }}
             />
           ) : (
-            <Box
-              component="button"
+            <button
+              type="button"
               onClick={() => {
                 setVolInputText(Math.round(effectiveVol * 100).toString());
                 setIsEditingVol(true);
               }}
               title="Click to type volume"
-              sx={{
-                p: 0.25,
-                fontSize: size === 'lg' ? '13px' : '11px',
-                fontFamily: 'monospace',
-                fontWeight: 700,
-                color: 'var(--color-stop-1, #6366f1)',
-                cursor: 'pointer',
-                bgcolor: 'transparent',
-                border: 'none',
-                textAlign: 'right',
-                '&:hover': { filter: 'brightness(1.25)' },
-              }}
+              className={cn(
+                'p-0.5 font-mono font-bold cursor-pointer bg-transparent border-0 text-right hover:brightness-125',
+                size === 'lg' ? 'text-[13px]' : 'text-[11px]',
+              )}
+              style={{ color: 'var(--color-stop-1, #6366f1)' }}
             >
               {Math.round(effectiveVol * 100)}%
-            </Box>
+            </button>
           )}
-        </Box>
+        </div>
       )}
-    </Stack>
+    </div>
   );
 };

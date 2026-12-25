@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import { ThemeProvider } from "@mui/material/styles";
 import { prismDarkTheme } from "./theme/prismTheme";
+import { TooltipProvider, ToastProvider } from "./components/ui";
 import { LyricsPopoutView } from "./components/lyrics/LyricsPopoutView";
 import App from "./App";
 import "./App.css";
@@ -144,11 +145,19 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
     <ErrorBoundary>
       {isLyricsPopout ? (
-        <ThemeProvider theme={prismDarkTheme}>
-          <LyricsPopoutView />
-        </ThemeProvider>
+        <TooltipProvider delay={300}>
+          <ToastProvider>
+            <ThemeProvider theme={prismDarkTheme}>
+              <LyricsPopoutView />
+            </ThemeProvider>
+          </ToastProvider>
+        </TooltipProvider>
       ) : (
-        <App />
+        <TooltipProvider delay={300}>
+          <ToastProvider>
+            <App />
+          </ToastProvider>
+        </TooltipProvider>
       )}
     </ErrorBoundary>
   </React.StrictMode>,

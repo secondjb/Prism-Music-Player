@@ -1,14 +1,9 @@
 import React from 'react';
-import Box from '@mui/material/Box';
-import Stack from '@mui/material/Stack';
-import Typography from '@mui/material/Typography';
-import IconButton from '@mui/material/IconButton';
-import Tooltip from '@mui/material/Tooltip';
-import Badge from '@mui/material/Badge';
-import InputBase from '@mui/material/InputBase';
 import { Search, Settings, Smartphone, X, PanelLeft } from 'lucide-react';
+import { IconButton, Tooltip, Badge, Input } from './ui';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { computeEffectiveStatsOnly } from '../utils/p2pSync';
+import { cn } from '../utils/cn';
 
 export const Header: React.FC = () => {
   const searchQuery = usePlayerStore((s) => s.searchQuery);
@@ -62,142 +57,72 @@ export const Header: React.FC = () => {
   const trackCount = activeTab === 'liked' ? likedTrackIds.length : tracks.length;
 
   return (
-    <Box
-      component="header"
-      sx={{
-        width: '100%',
-        py: { xs: 1.5, sm: 2 },
-        px: { xs: 2, sm: 4 },
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        zIndex: 10,
-        flexShrink: 0,
-        gap: 2,
-      }}
-    >
+    <header className="w-full py-3 sm:py-4 px-4 sm:px-8 flex items-center justify-between z-10 shrink-0 gap-4">
       {/* Title & Count Badge */}
-      <Stack direction="row" spacing={{ xs: 1.5, sm: 2 }} sx={{ alignItems: 'center', minWidth: 0 }}>
+      <div className="flex items-center gap-3 sm:gap-4 min-w-0">
         {!isSidebarVisible && (
-          <Tooltip title="Show sidebar" arrow>
+          <Tooltip title="Show sidebar">
             <IconButton
-              size="small"
+              size="sm"
+              variant="subtle"
               onClick={toggleSidebar}
-              sx={{
-                color: '#a1a1aa',
-                p: 0.75,
-                mr: 0.5,
-                borderRadius: '8px',
-                border: '1px solid rgba(255, 255, 255, 0.1)',
-                bgcolor: 'rgba(255, 255, 255, 0.05)',
-                '&:hover': { color: '#ffffff', bgcolor: 'rgba(255, 255, 255, 0.12)' },
-              }}
+              aria-label="Show sidebar"
+              className="text-zinc-400 p-1.5 mr-1 rounded-lg border border-white/10 bg-white/5 hover:text-white hover:bg-white/12"
             >
               <PanelLeft size={18} />
             </IconButton>
           </Tooltip>
         )}
 
-        <Typography
-          variant="h5"
-          noWrap
-          sx={{
-            fontWeight: 700,
-            color: '#ffffff',
-            letterSpacing: '-0.02em',
-            fontSize: { xs: '1.25rem', sm: '1.5rem' },
-          }}
-        >
+        <h1 className="font-bold text-white tracking-[-0.02em] text-xl sm:text-2xl truncate">
           {getTitle()}
-        </Typography>
+        </h1>
 
         {(activeTab === 'library' || activeTab === 'liked') && (
-          <Box
-            component="span"
-            sx={{
-              px: { xs: 1, sm: 1.25 },
-              py: 0.25,
-              borderRadius: '9999px',
-              fontSize: { xs: '11px', sm: '12px' },
-              fontFamily: 'monospace',
-              fontWeight: 600,
-              bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
+          <span
+            className="hidden sm:inline-block px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-mono font-semibold shrink-0 border"
+            style={{
+              backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
               color: 'var(--color-stop-1, #6366f1)',
-              border: '1px solid color-mix(in srgb, var(--color-stop-1, #6366f1) 40%, transparent)',
-              flexShrink: 0,
-              display: { xs: 'none', sm: 'inline-block' },
+              borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 40%, transparent)',
             }}
           >
             {trackCount} tracks
-          </Box>
+          </span>
         )}
-      </Stack>
+      </div>
 
       {/* Search Input & Settings Button */}
-      <Stack direction="row" spacing={{ xs: 1.5, sm: 2 }} sx={{ alignItems: 'center', flexShrink: 0 }}>
-        <Box
-          sx={{
-            position: 'relative',
-            width: { xs: 180, sm: 240, md: 300 },
-            borderRadius: '12px',
-            bgcolor: 'rgba(255, 255, 255, 0.05)',
-            border: '1px solid',
-            borderColor: searchQuery.trim()
-              ? 'var(--color-stop-1, #6366f1)'
-              : 'rgba(255, 255, 255, 0.1)',
-            boxShadow: searchQuery.trim()
-              ? '0 0 12px color-mix(in srgb, var(--color-stop-1, #6366f1) 25%, transparent)'
-              : 'none',
-            display: 'flex',
-            alignItems: 'center',
-            px: 1.5,
-            py: 0.5,
-            transition: 'border-color 0.2s, box-shadow 0.2s',
-            '&:focus-within': {
-              borderColor: 'var(--color-stop-1, #6366f1)',
-              boxShadow: '0 0 12px color-mix(in srgb, var(--color-stop-1, #6366f1) 25%, transparent)',
-            },
-          }}
+      <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+        <div
+          className={cn(
+            'relative w-[180px] sm:w-[240px] md:w-[300px] rounded-xl bg-white/5 border flex items-center px-3 py-1 transition-[border-color,box-shadow] duration-200',
+            'focus-within:border-accent focus-within:shadow-[0_0_12px_color-mix(in_srgb,var(--color-stop-1,#6366f1)_25%,transparent)]',
+            searchQuery.trim()
+              ? 'border-accent shadow-[0_0_12px_color-mix(in_srgb,var(--color-stop-1,#6366f1)_25%,transparent)]'
+              : 'border-white/10',
+          )}
         >
-          <Search size={20} style={{ color: '#a1a1aa', marginRight: 8, flexShrink: 0 }} />
-          <InputBase
+          <Search size={20} className="text-zinc-400 mr-2 shrink-0" />
+          <Input
             value={searchQuery}
             onChange={handleChange}
             placeholder="Search tracks, artists, or 'replaygain:0'..."
             title="Search tracks, artists, albums, or type 'replaygain:0' / 'replaygain:missing' to find tracks without tags or at 0.00 dB"
-            sx={{
-              color: '#ffffff',
-              fontSize: '13px',
-              width: '100%',
-              '& .MuiInputBase-input': {
-                p: 0,
-                background: 'transparent !important',
-                border: 'none !important',
-                outline: 'none !important',
-                boxShadow: 'none !important',
-                '&:focus': {
-                  background: 'transparent !important',
-                  border: 'none !important',
-                  outline: 'none !important',
-                  boxShadow: 'none !important',
-                },
-              },
-              '& input::placeholder': {
-                color: '#71717a',
-                opacity: 1,
-              },
-            }}
+            className="bg-transparent border-0 p-0 text-[13px] text-white placeholder:text-zinc-500 shadow-none ring-0 focus:ring-0 focus:border-0 focus:outline-none focus-visible:ring-0"
           />
           {searchQuery && (
             <IconButton
-              size="small"
+              size="sm"
+              variant="ghost"
               onClick={() => setSearchQuery('')}
-              sx={{ p: 0.25, color: '#a1a1aa', '&:hover': { color: '#ffffff' } }}
+              aria-label="Clear search"
+              className="p-0.5 text-zinc-400 hover:text-white"
             >
               <X size={14} />
             </IconButton>
           )}
-        </Box>
+        </div>
 
         {/* Android Companion Pairing Button */}
         <Tooltip
@@ -206,41 +131,20 @@ export const Header: React.FC = () => {
               ? 'Companion Sync (Stats-Only Mode)'
               : 'Android Companion Pairing & Remote'
           }
-          arrow
         >
           <IconButton
             onClick={() => setIsPairingModalOpen(true)}
-            sx={{
-              color: isPairingModalOpen || showActiveCompanionBadge ? '#ffffff' : '#a1a1aa',
-              bgcolor:
-                isPairingModalOpen || showActiveCompanionBadge
-                  ? 'var(--color-stop-1, #4f46e5)'
-                  : 'rgba(255, 255, 255, 0.05)',
-              border: '1px solid rgba(255, 255, 255, 0.1)',
-              borderRadius: '12px',
-              p: 1,
-              '&:hover': {
-                bgcolor:
-                  isPairingModalOpen || showActiveCompanionBadge
-                    ? 'color-mix(in srgb, var(--color-stop-1, #4f46e5) 85%, black)'
-                    : 'rgba(255, 255, 255, 0.12)',
-                color: '#ffffff',
-              },
-            }}
+            aria-label="Android Companion Pairing & Remote"
+            className={cn(
+              'border border-white/10 rounded-xl p-2',
+              isPairingModalOpen || showActiveCompanionBadge
+                ? 'text-white bg-accent hover:bg-[color-mix(in_srgb,var(--color-stop-1,#4f46e5)_85%,black)]'
+                : 'text-zinc-400 bg-white/5 hover:bg-white/12 hover:text-white',
+            )}
           >
             <Badge
-              badgeContent={p2pConnectedClients}
+              count={p2pConnectedClients}
               invisible={!showActiveCompanionBadge}
-              sx={{
-                '& .MuiBadge-badge': {
-                  fontSize: '9px',
-                  height: 16,
-                  minWidth: 16,
-                  bgcolor: 'var(--color-stop-1, #4f46e5)',
-                  color: '#ffffff',
-                  border: '1px solid rgba(255, 255, 255, 0.2)',
-                },
-              }}
             >
               <Smartphone size={20} />
             </Badge>
@@ -248,27 +152,21 @@ export const Header: React.FC = () => {
         </Tooltip>
 
         {/* Settings Button */}
-        <Tooltip title="Library Folders & Settings" arrow>
+        <Tooltip title="Library Folders & Settings">
           <IconButton
             onClick={() => setActiveTab('settings')}
-            sx={{
-              color: activeTab === 'settings' ? '#ffffff' : '#a1a1aa',
-              bgcolor: activeTab === 'settings' ? 'var(--color-stop-1, #4f46e5)' : 'rgba(255, 255, 255, 0.05)',
-              border: '1px solid rgba(255, 255, 255, 0.1)',
-              borderRadius: '12px',
-              p: 1,
-              '&:hover': {
-                bgcolor: activeTab === 'settings'
-                  ? 'color-mix(in srgb, var(--color-stop-1, #4f46e5) 85%, black)'
-                  : 'rgba(255, 255, 255, 0.12)',
-                color: '#ffffff',
-              },
-            }}
+            aria-label="Library Folders & Settings"
+            className={cn(
+              'border border-white/10 rounded-xl p-2',
+              activeTab === 'settings'
+                ? 'text-white bg-accent hover:bg-[color-mix(in_srgb,var(--color-stop-1,#4f46e5)_85%,black)]'
+                : 'text-zinc-400 bg-white/5 hover:bg-white/12 hover:text-white',
+            )}
           >
             <Settings size={20} />
           </IconButton>
         </Tooltip>
-      </Stack>
-    </Box>
+      </div>
+    </header>
   );
 };

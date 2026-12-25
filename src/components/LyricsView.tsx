@@ -761,9 +761,22 @@ export const LyricsView: React.FC = () => {
     const el = containerRef.current;
     if (!el) return;
 
+    const showScrollbar = () => {
+      setIsScrollbarVisible(true);
+      if (scrollbarTimerRef.current) clearTimeout(scrollbarTimerRef.current);
+      scrollbarTimerRef.current = setTimeout(() => {
+        setIsScrollbarVisible(false);
+      }, 2000);
+    };
+
     const markUserInteracting = () => {
       cancelSmoothScrollRef.current?.();
       cancelSmoothScrollRef.current = null;
+      if (programmaticScrollTimerRef.current) {
+        clearTimeout(programmaticScrollTimerRef.current);
+        programmaticScrollTimerRef.current = null;
+      }
+      isProgrammaticScrollRef.current = false;
       userInteractingRef.current = true;
       if (userInteractionTimeoutRef.current) clearTimeout(userInteractionTimeoutRef.current);
       userInteractionTimeoutRef.current = setTimeout(() => {
@@ -771,37 +784,34 @@ export const LyricsView: React.FC = () => {
       }, 400);
     };
 
+    const handleUserScrollIntent = () => {
+      markUserInteracting();
+      if (el.scrollHeight > el.clientHeight) {
+        showScrollbar();
+        isUserScrolledRef.current = true;
+        setIsUserScrolled(true);
+      }
+    };
+
     const handleScroll = () => {
       if (!isProgrammaticScrollRef.current && userInteractingRef.current) {
-        setIsScrollbarVisible(true);
-        if (scrollbarTimerRef.current) clearTimeout(scrollbarTimerRef.current);
-        scrollbarTimerRef.current = setTimeout(() => {
-          setIsScrollbarVisible(false);
-        }, 2000);
+        showScrollbar();
+        isUserScrolledRef.current = true;
+        setIsUserScrolled(true);
       } else if (isProgrammaticScrollRef.current) {
         setIsScrollbarVisible(false);
-      }
-
-      if (!isProgrammaticScrollRef.current && userInteractingRef.current) {
-        const targetTop = getSmartScrollTargetRef.current(true, true);
-        if (targetTop !== null) {
-          const distance = Math.abs(el.scrollTop - targetTop);
-          if (distance > 100) {
-            setIsUserScrolled(true);
-          }
-        }
       }
     };
 
     el.addEventListener('scroll', handleScroll, { passive: true });
-    el.addEventListener('wheel', markUserInteracting, { passive: true });
-    el.addEventListener('touchmove', markUserInteracting, { passive: true });
+    el.addEventListener('wheel', handleUserScrollIntent, { passive: true });
+    el.addEventListener('touchmove', handleUserScrollIntent, { passive: true });
     el.addEventListener('pointerdown', markUserInteracting, { passive: true });
 
     return () => {
       el.removeEventListener('scroll', handleScroll);
-      el.removeEventListener('wheel', markUserInteracting);
-      el.removeEventListener('touchmove', markUserInteracting);
+      el.removeEventListener('wheel', handleUserScrollIntent);
+      el.removeEventListener('touchmove', handleUserScrollIntent);
       el.removeEventListener('pointerdown', markUserInteracting);
       if (scrollbarTimerRef.current) clearTimeout(scrollbarTimerRef.current);
       if (userInteractionTimeoutRef.current) clearTimeout(userInteractionTimeoutRef.current);

@@ -4,6 +4,7 @@ import { cn } from '../../utils/cn';
 
 export interface BadgeProps {
   count?: number | string;
+  max?: number;
   dot?: boolean;
   invisible?: boolean;
   children: ReactNode;
@@ -12,6 +13,7 @@ export interface BadgeProps {
 
 export function Badge({
   count,
+  max = 99,
   dot = false,
   invisible = false,
   children,
@@ -19,6 +21,8 @@ export function Badge({
 }: BadgeProps) {
   const shouldHide =
     invisible || (!dot && (count === undefined || count === 0 || count === ''));
+  const displayCount =
+    typeof count === 'number' && count > max ? `${max}+` : count;
 
   return (
     <span className={cn('relative inline-flex shrink-0', className)}>
@@ -31,7 +35,7 @@ export function Badge({
           />
         ) : (
           <span className="absolute -top-1.5 -right-2 inline-flex min-w-4 h-4 px-1 items-center justify-center rounded-full bg-accent text-[10px] font-semibold leading-none text-white">
-            {count}
+            {displayCount}
           </span>
         ))}
     </span>

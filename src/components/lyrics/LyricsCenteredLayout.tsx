@@ -432,8 +432,8 @@ export const LyricsCenteredLayout: React.FC<LyricsCenteredLayoutProps> = ({
           onSeek={handleSeek}
           className={`flex items-center gap-2.5 text-xs font-mono text-zinc-400 min-w-0 ${
             isCompact
-              ? 'w-48 sm:w-72 max-w-[50vw]'
-              : 'w-64 sm:w-96 md:w-[32rem] lg:w-[44rem] xl:w-[54rem] max-w-[min(56rem,calc(100vw-28rem))]'
+              ? 'w-44 sm:w-64 max-w-[45vw]'
+              : 'w-48 sm:w-64 md:w-72 lg:w-80 xl:w-96 max-w-[min(28rem,calc(100vw-40rem))]'
           }`}
           active={controlsVisible}
         />

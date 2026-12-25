@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import Box from '@mui/material/Box';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { PlayerTrackInfo } from './player/PlayerTrackInfo';
 import { PlayerControls } from './player/PlayerControls';
@@ -46,23 +45,9 @@ export const BottomBar: React.FC = () => {
   };
 
   return (
-    <Box
-      component="footer"
-      sx={{
-        width: '100%',
-        height: 92,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        px: { xs: 2, sm: 3, md: 4 },
-        borderTop: '1px solid rgba(255, 255, 255, 0.08)',
-        bgcolor: 'rgba(12, 12, 16, 0.85)',
-        backdropFilter: 'blur(32px)',
-        WebkitBackdropFilter: 'blur(32px)',
-        position: 'relative',
-        zIndex: 30,
-        boxShadow: '0 -8px 32px rgba(0, 0, 0, 0.4)',
-      }}
+    <footer
+      className="w-full h-[92px] flex items-center justify-between px-4 sm:px-6 md:px-8 border-t border-white/8 relative z-30 shadow-[0_-8px_32px_rgba(0,0,0,0.4)] backdrop-blur-3xl"
+      style={{ backgroundColor: 'rgba(12, 12, 16, 0.85)' }}
     >
       {/* 1. Track Info (Left) */}
       <PlayerTrackInfo
@@ -74,20 +59,7 @@ export const BottomBar: React.FC = () => {
       />
 
       {/* 2. Audio Controls & Expressive Seek Bar (Center) */}
-      <Box
-        sx={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: 0.25,
-          flex: 2,
-          maxWidth: 680,
-          minWidth: 0,
-          px: { xs: 0.5, sm: 1.5, md: 2 },
-          overflow: 'visible',
-          py: 0.5,
-        }}
-      >
+      <div className="flex flex-col items-center gap-0.5 flex-[2] max-w-[680px] min-w-0 px-1 sm:px-3 md:px-4 overflow-visible py-1">
         <PlayerControls
           isPlaying={isPlaying}
           onTogglePlay={togglePlay}
@@ -99,24 +71,13 @@ export const BottomBar: React.FC = () => {
           onCycleRepeatMode={cycleRepeatMode}
         />
         <TrackProgressBar isLyricsActive={isLyricsActive} />
-      </Box>
+      </div>
 
       {/* 3. Volume & Extra Actions (Right) */}
-      <Box
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'flex-end',
-          gap: { xs: 0.5, sm: 1, md: 1.5 },
-          flex: 1,
-          maxWidth: { xs: '35%', sm: '40%', md: '35%', lg: '30%' },
-          minWidth: 0,
-          flexShrink: 0,
-        }}
-      >
+      <div className="flex items-center justify-end gap-1 sm:gap-2 md:gap-3 flex-1 max-w-[35%] sm:max-w-[40%] md:max-w-[35%] lg:max-w-[30%] min-w-0 shrink-0">
         <PlayerVolumeControl />
         <PlayerActions />
-      </Box>
+      </div>
 
       {/* Create Playlist Modal (when triggered via context menu) */}
       <CreatePlaylistModal
@@ -124,6 +85,6 @@ export const BottomBar: React.FC = () => {
         onClose={() => setShowCreatePlaylistModal(false)}
         onConfirm={handleCreatePlaylistConfirm}
       />
-    </Box>
+    </footer>
   );
 };

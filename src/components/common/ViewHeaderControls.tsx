@@ -1,13 +1,4 @@
 import React, { useState } from 'react';
-import Box from '@mui/material/Box';
-import Stack from '@mui/material/Stack';
-import Button from '@mui/material/Button';
-import Menu from '@mui/material/Menu';
-import MenuItem from '@mui/material/MenuItem';
-import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
-import ToggleButton from '@mui/material/ToggleButton';
-import Tooltip from '@mui/material/Tooltip';
-import Typography from '@mui/material/Typography';
 import {
   ArrowUpDown,
   ArrowUp,
@@ -16,6 +7,16 @@ import {
   LayoutGrid,
   List,
 } from 'lucide-react';
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  ToggleGroup,
+  ToggleGroupItem,
+  Tooltip,
+} from '../ui';
 
 export interface SortOption<T extends string = string> {
   id: T;
@@ -44,7 +45,7 @@ export const ViewHeaderControls = <T extends string>({
   title,
   countLabel,
 }: ViewHeaderControlsProps<T>) => {
-  const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const currentOption = sortOptions.find((o) => o.id === sortKey) || sortOptions[0];
 
@@ -59,183 +60,127 @@ export const ViewHeaderControls = <T extends string>({
     } else {
       onSortChange(opt.id, opt.defaultDir);
     }
-    setAnchorEl(null);
+    setMenuOpen(false);
   };
 
   return (
-    <Box
-      sx={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        flexWrap: 'wrap',
-        gap: 1.5,
-        mb: 2.5,
-      }}
-    >
+    <div className="flex items-center justify-between flex-wrap gap-3 mb-5">
       {/* Title & Count */}
-      <Stack direction="row" spacing={1.5} sx={{ alignItems: 'baseline' }}>
+      <div className="flex items-baseline gap-3">
         {title && (
-          <Typography variant="h6" sx={{ fontWeight: 700, color: '#ffffff', letterSpacing: '-0.01em' }}>
+          <h2 className="text-xl font-bold text-white tracking-[-0.01em]">
             {title}
-          </Typography>
+          </h2>
         )}
         {countLabel && (
-          <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>
+          <span className="text-xs text-zinc-400 font-semibold">
             {countLabel}
-          </Typography>
+          </span>
         )}
-      </Stack>
+      </div>
 
       {/* Sort Menu & View Mode Toggle */}
-      <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+      <div className="flex items-center gap-3">
         {/* Sort Menu Button */}
-        <Button
-          size="small"
-          onClick={(e) => setAnchorEl(e.currentTarget)}
-          startIcon={<ArrowUpDown size={14} style={{ color: 'var(--color-stop-1, #6366f1)' }} />}
-          endIcon={
-            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-              <Box onClick={handleToggleDir} sx={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
+        <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                size="sm"
+                className="rounded-xl px-3 py-1.5 text-xs font-semibold gap-1.5 border"
+                style={{
+                  backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 15%, transparent)',
+                  color: 'var(--color-stop-1, #6366f1)',
+                  borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, transparent)',
+                }}
+              />
+            }
+          >
+            <ArrowUpDown size={14} style={{ color: 'var(--color-stop-1, #6366f1)' }} />
+            <span>{currentOption?.label}</span>
+            <span className="flex items-center gap-1 ml-0.5">
+              <span
+                role="button"
+                tabIndex={-1}
+                onClick={handleToggleDir}
+                className="flex items-center cursor-pointer"
+                aria-label="Toggle sort direction"
+              >
                 {sortDir === 'desc' ? (
                   <ArrowDown size={14} strokeWidth={2.5} style={{ color: 'var(--color-stop-1, #6366f1)' }} />
                 ) : (
                   <ArrowUp size={14} strokeWidth={2.5} style={{ color: 'var(--color-stop-1, #6366f1)' }} />
                 )}
-              </Box>
+              </span>
               <ChevronDown
                 size={14}
                 style={{
                   color: 'var(--color-stop-1, #6366f1)',
-                  transform: anchorEl ? 'rotate(180deg)' : 'none',
+                  transform: menuOpen ? 'rotate(180deg)' : 'none',
                   transition: 'transform 0.2s',
                 }}
               />
-            </Stack>
-          }
-          sx={{
-            bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 15%, transparent)',
-            color: 'var(--color-stop-1, #6366f1)',
-            border: '1px solid color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, transparent)',
-            borderRadius: '12px',
-            px: 1.5,
-            py: 0.75,
-            fontSize: '12px',
-            fontWeight: 600,
-            textTransform: 'none',
-            '&:hover': {
-              bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 25%, transparent)',
-            },
-          }}
-        >
-          {currentOption?.label}
-        </Button>
+            </span>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-[160px] p-1">
+            <div className="block px-3 py-1 font-bold text-zinc-400 text-[10px] uppercase tracking-wider">
+              Sort options
+            </div>
 
-        <Menu
-          anchorEl={anchorEl}
-          open={Boolean(anchorEl)}
-          onClose={() => setAnchorEl(null)}
-          slotProps={{
-            paper: {
-              sx: {
-                minWidth: 160,
-                p: 0.5,
-              },
-            },
-          }}
-        >
-          <Typography
-            variant="caption"
-            sx={{
-              display: 'block',
-              px: 1.5,
-              py: 0.5,
-              fontWeight: 700,
-              color: 'text.secondary',
-              fontSize: '10px',
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-            }}
-          >
-            Sort options
-          </Typography>
-
-          {sortOptions.map((opt) => {
-            const isActive = sortKey === opt.id;
-            return (
-              <MenuItem
-                key={opt.id}
-                onClick={() => handleSelectOption(opt)}
-                sx={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  bgcolor: isActive
-                    ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 15%, transparent)'
-                    : 'transparent',
-                  color: isActive ? 'var(--color-stop-1, #6366f1)' : '#ffffff',
-                  fontWeight: isActive ? 600 : 400,
-                }}
-              >
-                <span>{opt.label}</span>
-                {isActive && (
-                  sortDir === 'desc' ? (
-                    <ArrowDown size={14} strokeWidth={2.5} style={{ color: 'var(--color-stop-1, #6366f1)' }} />
-                  ) : (
-                    <ArrowUp size={14} strokeWidth={2.5} style={{ color: 'var(--color-stop-1, #6366f1)' }} />
-                  )
-                )}
-              </MenuItem>
-            );
-          })}
-        </Menu>
+            {sortOptions.map((opt) => {
+              const isActive = sortKey === opt.id;
+              return (
+                <DropdownMenuItem
+                  key={opt.id}
+                  onClick={() => handleSelectOption(opt)}
+                  className={
+                    isActive
+                      ? 'flex justify-between bg-accent/15 text-accent font-semibold'
+                      : 'flex justify-between text-white font-normal'
+                  }
+                >
+                  <span>{opt.label}</span>
+                  {isActive &&
+                    (sortDir === 'desc' ? (
+                      <ArrowDown size={14} strokeWidth={2.5} style={{ color: 'var(--color-stop-1, #6366f1)' }} />
+                    ) : (
+                      <ArrowUp size={14} strokeWidth={2.5} style={{ color: 'var(--color-stop-1, #6366f1)' }} />
+                    ))}
+                </DropdownMenuItem>
+              );
+            })}
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         {/* View Mode Toggle (Grid / List) */}
-        <ToggleButtonGroup
-          size="small"
+        <ToggleGroup
           value={viewMode}
-          exclusive
-          onChange={(_, val) => {
-            if (val) onViewModeChange(val);
+          onValueChange={(val) => {
+            if (val === 'grid' || val === 'list') onViewModeChange(val);
           }}
-          sx={{
-            bgcolor: 'rgba(255, 255, 255, 0.05)',
-            border: '1px solid rgba(255, 255, 255, 0.1)',
-            borderRadius: '12px',
-            p: 0.25,
-            '& .MuiToggleButtonGroup-grouped': {
-              border: 0,
-              borderRadius: '8px !important',
-              mx: 0.25,
-              p: 0.75,
-              color: '#a1a1aa',
-              '&.Mui-selected': {
-                bgcolor: 'rgba(255, 255, 255, 0.15)',
-                color: '#ffffff',
-                boxShadow: '0 1px 4px rgba(0,0,0,0.2)',
-              },
-              '&:hover': {
-                bgcolor: 'rgba(255, 255, 255, 0.1)',
-                color: '#ffffff',
-              },
-            },
-          }}
+          size="sm"
+          className="bg-white/5 border border-white/10 rounded-xl p-0.5 gap-0.5"
         >
-          <ToggleButton value="grid" aria-label="Grid view">
-            <Tooltip title="Grid View" arrow>
-              <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                <LayoutGrid size={16} />
-              </Box>
-            </Tooltip>
-          </ToggleButton>
-          <ToggleButton value="list" aria-label="List view">
-            <Tooltip title="List View" arrow>
-              <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                <List size={16} />
-              </Box>
-            </Tooltip>
-          </ToggleButton>
-        </ToggleButtonGroup>
-      </Stack>
-    </Box>
+          <Tooltip title="Grid View">
+            <ToggleGroupItem
+              value="grid"
+              aria-label="Grid view"
+              className="rounded-lg p-1.5"
+            >
+              <LayoutGrid size={16} />
+            </ToggleGroupItem>
+          </Tooltip>
+          <Tooltip title="List View">
+            <ToggleGroupItem
+              value="list"
+              aria-label="List view"
+              className="rounded-lg p-1.5"
+            >
+              <List size={16} />
+            </ToggleGroupItem>
+          </Tooltip>
+        </ToggleGroup>
+      </div>
+    </div>
   );
 };

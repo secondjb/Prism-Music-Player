@@ -1,13 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import Dialog from '@mui/material/Dialog';
-import DialogContent from '@mui/material/DialogContent';
-import IconButton from '@mui/material/IconButton';
-import Tooltip from '@mui/material/Tooltip';
-import Button from '@mui/material/Button';
-import Chip from '@mui/material/Chip';
-import Slider from '@mui/material/Slider';
-import Switch from '@mui/material/Switch';
+import {
+  Button,
+  Chip,
+  Dialog,
+  DialogBody,
+  IconButton,
+  Slider,
+  Switch,
+  Tooltip,
+} from './ui';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   Smartphone,
@@ -309,21 +311,8 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
     <Dialog
       open={open}
       onClose={onClose}
-      maxWidth="sm"
-      fullWidth
-      slotProps={{
-        paper: {
-          sx: {
-            bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 6%, #111116)',
-            color: '#ffffff',
-            borderRadius: '20px',
-            border: '1px solid color-mix(in srgb, var(--color-stop-1, #6366f1) 24%, rgba(255, 255, 255, 0.08))',
-            boxShadow: '0 20px 44px -15px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255,255,255,0.03) inset',
-            overflow: 'hidden',
-            backdropFilter: 'blur(20px)',
-          },
-        },
-      }}
+      maxWidth="md"
+      className="bg-[color-mix(in_srgb,var(--color-stop-1,#6366f1)_6%,#111116)] text-white rounded-[20px] border border-[color-mix(in_srgb,var(--color-stop-1,#6366f1)_24%,rgba(255,255,255,0.08))] shadow-[0_20px_44px_-15px_rgba(0,0,0,0.72),0_0_0_1px_rgba(255,255,255,0.03)_inset] overflow-hidden backdrop-blur-2xl"
     >
       {/* Header */}
       <div className="flex items-center justify-between px-6 pt-6 pb-3 border-b border-white/10">
@@ -359,8 +348,8 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
         </div>
         <IconButton
           onClick={onClose}
-          size="small"
-          sx={{ color: '#a1a1aa', '&:hover': { color: '#ffffff', bgcolor: 'rgba(255,255,255,0.08)' } }}
+          size="sm"
+          className="text-zinc-400 hover:text-white hover:bg-white/10"
         >
           <X size={18} />
         </IconButton>
@@ -421,14 +410,7 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
         </button>
       </div>
 
-      <DialogContent
-        className="custom-scrollbar"
-        sx={{
-          p: { xs: 3, sm: 4 },
-          scrollbarWidth: 'thin',
-          scrollbarColor: 'var(--color-stop-1, #6366f1) rgba(255, 255, 255, 0.05)',
-        }}
-      >
+      <DialogBody className="custom-scrollbar p-6 sm:p-8 max-h-[75vh] overflow-y-auto">
         {activeTab === 'share' ? (
           <div className="flex flex-col items-center">
             {/* Status Badges */}
@@ -441,7 +423,8 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
               </div>
               <div className="flex items-center gap-3">
                 <Chip
-                  size="small"
+                  size="sm"
+                  variant={effectiveStatsOnly || p2pConnectedClients > 0 ? 'accent' : 'default'}
                   label={
                     effectiveStatsOnly
                       ? p2pConnectedClients > 0
@@ -449,23 +432,7 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
                         : 'Stats-Only Mode'
                       : `${p2pConnectedClients} companion${p2pConnectedClients === 1 ? '' : 's'} paired`
                   }
-                  sx={{
-                    bgcolor:
-                      effectiveStatsOnly || p2pConnectedClients > 0
-                        ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 18%, transparent)'
-                        : 'rgba(255, 255, 255, 0.06)',
-                    color:
-                      effectiveStatsOnly || p2pConnectedClients > 0
-                        ? 'var(--color-stop-1, #818cf8)'
-                        : 'rgba(255, 255, 255, 0.65)',
-                    border: '1px solid',
-                    borderColor:
-                      effectiveStatsOnly || p2pConnectedClients > 0
-                        ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 38%, transparent)'
-                        : 'rgba(255, 255, 255, 0.1)',
-                    fontSize: '11px',
-                    fontWeight: 600,
-                  }}
+                  className="text-[11px] font-semibold"
                 />
               </div>
             </div>
@@ -487,17 +454,9 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
                 </div>
                 <Switch
                   checked={statsOnlySync}
-                  onChange={(e) => setStatsOnlySync(e.target.checked)}
-                  size="small"
-                  slotProps={{ input: { 'aria-label': 'Stats-Only Sync' } }}
-                  sx={{
-                    '& .MuiSwitch-switchBase.Mui-checked': {
-                      color: 'var(--color-stop-1, #6366f1)',
-                    },
-                    '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': {
-                      backgroundColor: 'var(--color-stop-1, #6366f1)',
-                    },
-                  }}
+                  onChange={(checked) => setStatsOnlySync(checked)}
+                  size="sm"
+                  aria-label="Stats-Only Sync"
                 />
               </div>
               {peerStatusMessage && (
@@ -573,23 +532,11 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
                 >
                   <span>Apartment / Dorm Wi-Fi Bypass (0ms Latency)</span>
                   <Button
-                    size="small"
-                    variant="contained"
+                    size="sm"
+                    variant="primary"
                     onClick={handleSetupAdb}
                     disabled={isSettingUpAdb}
-                    sx={{
-                      bgcolor: 'var(--color-stop-1, #6366f1)',
-                      color: 'var(--color-stop-1-text, #ffffff)',
-                      fontSize: '10px',
-                      py: 0.25,
-                      px: 1.5,
-                      textTransform: 'none',
-                      fontWeight: 700,
-                      borderRadius: '8px',
-                      '&:hover': {
-                        bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 82%, black)',
-                      },
-                    }}
+                    className="text-[10px] py-0.5 px-3 font-bold rounded-lg"
                   >
                     {isSettingUpAdb ? 'Forwarding...' : '1-Click Reverse Proxy'}
                   </Button>
@@ -681,28 +628,30 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
                       {rawString}
                     </span>
                     <div className="flex items-center gap-1 shrink-0">
-                      <Tooltip title={copiedType === 'string' ? 'Copied code!' : 'Copy Code (host:port:token)'} arrow>
+                      <Tooltip title={copiedType === 'string' ? 'Copied code!' : 'Copy Code (host:port:token)'}>
                         <IconButton
-                          size="small"
+                          size="sm"
                           aria-label="Copy pairing code"
                           onClick={() => handleCopy(rawString, 'string')}
-                          sx={{
-                            color: copiedType === 'string' ? 'var(--color-stop-1, #818cf8)' : 'rgba(255,255,255,0.6)',
-                            '&:hover': { color: '#ffffff', bgcolor: 'rgba(255,255,255,0.1)' },
-                          }}
+                          className={
+                            copiedType === 'string'
+                              ? 'text-accent hover:text-white hover:bg-white/10'
+                              : 'text-white/60 hover:text-white hover:bg-white/10'
+                          }
                         >
                           {copiedType === 'string' ? <Check size={14} /> : <Copy size={14} />}
                         </IconButton>
                       </Tooltip>
-                      <Tooltip title={copiedType === 'uri' ? 'Copied URI!' : 'Copy prism:// URI'} arrow>
+                      <Tooltip title={copiedType === 'uri' ? 'Copied URI!' : 'Copy prism:// URI'}>
                         <IconButton
-                          size="small"
+                          size="sm"
                           aria-label="Copy pairing URI"
                           onClick={() => handleCopy(pairingUri, 'uri')}
-                          sx={{
-                            color: copiedType === 'uri' ? 'var(--color-stop-1, #818cf8)' : 'rgba(255,255,255,0.6)',
-                            '&:hover': { color: '#ffffff', bgcolor: 'rgba(255,255,255,0.1)' },
-                          }}
+                          className={
+                            copiedType === 'uri'
+                              ? 'text-accent hover:text-white hover:bg-white/10'
+                              : 'text-white/60 hover:text-white hover:bg-white/10'
+                          }
                         >
                           {copiedType === 'uri' ? <Check size={14} /> : <ExternalLink size={14} />}
                         </IconButton>
@@ -853,9 +802,9 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
                           <div className="text-[10px] text-zinc-400">Version {client.version}</div>
                         </div>
                       </div>
-                      <Tooltip title="Unpair Device" arrow>
+                      <Tooltip title="Unpair Device">
                         <IconButton
-                          size="small"
+                          size="sm"
                           onClick={async () => {
                             removeP2pPairedClient(client.name);
                             usePlayerStore.getState().setP2pConnectedClients(0);
@@ -867,7 +816,7 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
                               console.warn('Failed to unpair p2p device:', e);
                             }
                           }}
-                          sx={{ color: '#ef4444', '&:hover': { bgcolor: 'rgba(239, 68, 68, 0.15)' } }}
+                          className="text-red-500 hover:bg-red-500/15"
                         >
                           <X size={14} />
                         </IconButton>
@@ -881,47 +830,23 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
             {/* Action Row */}
             <div className="w-full grid grid-cols-2 gap-3">
               <Button
-                variant="outlined"
-                size="small"
+                variant="outline"
+                size="sm"
                 onClick={handleRotateToken}
                 disabled={isRotating}
                 startIcon={<RefreshCw className={`w-3.5 h-3.5 ${isRotating ? 'animate-spin' : ''}`} />}
-                sx={{
-                  borderColor: 'rgba(255, 255, 255, 0.12)',
-                  color: '#e4e4e7',
-                  borderRadius: '12px',
-                  py: 1,
-                  fontSize: '11px',
-                  textTransform: 'none',
-                  bgcolor: 'rgba(255, 255, 255, 0.03)',
-                  '&:hover': {
-                    borderColor: 'rgba(255, 255, 255, 0.25)',
-                    bgcolor: 'rgba(255, 255, 255, 0.08)',
-                  },
-                }}
+                className="rounded-xl py-2 text-[11px] bg-white/[0.03] border-white/12 text-zinc-200 hover:border-white/25 hover:bg-white/[0.08]"
               >
                 Rotate Secret Key
               </Button>
 
               <Button
-                variant="outlined"
-                size="small"
+                variant="outline"
+                size="sm"
                 onClick={handleSyncStats}
                 disabled={isSyncingStats}
                 startIcon={<Database className="w-3.5 h-3.5" style={{ color: 'var(--color-stop-1, #6366f1)' }} />}
-                sx={{
-                  borderColor: 'rgba(255, 255, 255, 0.12)',
-                  color: '#e4e4e7',
-                  borderRadius: '12px',
-                  py: 1,
-                  fontSize: '11px',
-                  textTransform: 'none',
-                  bgcolor: 'rgba(255, 255, 255, 0.03)',
-                  '&:hover': {
-                    borderColor: 'rgba(255, 255, 255, 0.25)',
-                    bgcolor: 'rgba(255, 255, 255, 0.08)',
-                  },
-                }}
+                className="rounded-xl py-2 text-[11px] bg-white/[0.03] border-white/12 text-zinc-200 hover:border-white/25 hover:bg-white/[0.08]"
               >
                 Sync Stats Now
               </Button>
@@ -952,24 +877,12 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
                       <span>Connect to Another Prism Instance</span>
                     </span>
                     <Button
-                      size="small"
-                      variant="outlined"
+                      size="sm"
+                      variant="outline"
                       onClick={runPeerDiscovery}
                       disabled={isScanningPeers}
                       startIcon={<Radar className={`w-3.5 h-3.5 ${isScanningPeers ? 'animate-spin' : ''}`} />}
-                      sx={{
-                        borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 30%, rgba(255,255,255,0.12))',
-                        color: 'rgba(255,255,255,0.9)',
-                        borderRadius: '8px',
-                        fontSize: '10px',
-                        textTransform: 'none',
-                        py: 0.25,
-                        px: 1.25,
-                        '&:hover': {
-                          borderColor: 'var(--color-stop-1, #6366f1)',
-                          bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 12%, transparent)',
-                        },
-                      }}
+                      className="rounded-lg text-[10px] py-0.5 px-2.5 border-accent/30 text-white/90 hover:border-accent hover:bg-accent/12"
                     >
                       {isScanningPeers ? 'Scanning LAN...' : 'Scan LAN'}
                     </Button>
@@ -1000,26 +913,18 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
                           </div>
                           <div className="flex items-center gap-1 shrink-0">
                             <Button
-                              size="small"
-                              variant="contained"
+                              size="sm"
+                              variant="primary"
                               disabled={resolvingHostId === saved.deviceId}
                               onClick={() => handleReconnectSavedHost(saved)}
-                              sx={{
-                                bgcolor: 'var(--color-stop-1, #6366f1)',
-                                color: '#fff',
-                                borderRadius: '8px',
-                                fontSize: '10px',
-                                textTransform: 'none',
-                                py: 0.25,
-                                px: 1.25,
-                              }}
+                              className="rounded-lg text-[10px] py-0.5 px-2.5"
                             >
                               {resolvingHostId === saved.deviceId ? 'Locating...' : 'Reconnect'}
                             </Button>
                             <IconButton
-                              size="small"
+                              size="sm"
                               onClick={() => removeRemoteHost(saved.deviceId)}
-                              sx={{ color: '#a1a1aa', '&:hover': { color: '#f87171' } }}
+                              className="text-zinc-400 hover:text-red-400"
                             >
                               <Trash2 size={13} />
                             </IconButton>
@@ -1062,20 +967,14 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
                               </div>
                             </div>
                             <Button
-                              size="small"
-                              variant="outlined"
+                              size="sm"
+                              variant="outline"
                               onClick={() => handleSelectDiscoveredPeer(peer)}
-                              sx={{
-                                borderColor: isSaved
-                                  ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 45%, transparent)'
-                                  : 'rgba(255, 255, 255, 0.16)',
-                                color: isSaved ? 'var(--color-stop-1, #818cf8)' : 'rgba(255,255,255,0.88)',
-                                borderRadius: '8px',
-                                fontSize: '10px',
-                                textTransform: 'none',
-                                py: 0.25,
-                                px: 1.25,
-                              }}
+                              className={
+                                isSaved
+                                  ? 'rounded-lg text-[10px] py-0.5 px-2.5 border-accent/45 text-accent'
+                                  : 'rounded-lg text-[10px] py-0.5 px-2.5 border-white/16 text-white/88'
+                              }
                             >
                               {isSaved ? 'Connect' : 'Use IP'}
                             </Button>
@@ -1106,22 +1005,10 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
                     </div>
 
                     <Button
-                      variant="contained"
+                      variant="primary"
                       onClick={handleConnectRemote}
                       disabled={remoteStatus.isConnecting || !remoteInput.trim()}
-                      sx={{
-                        bgcolor: 'var(--color-stop-1, #6366f1)',
-                        color: '#ffffff',
-                        borderRadius: '12px',
-                        px: 3,
-                        py: 1.25,
-                        fontSize: '11px',
-                        fontWeight: 700,
-                        textTransform: 'none',
-                        '&:hover': {
-                          bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 80%, black)',
-                        },
-                      }}
+                      className="rounded-xl px-6 py-2.5 text-[11px] font-bold"
                     >
                       {remoteStatus.isConnecting ? 'Connecting...' : 'Connect'}
                     </Button>
@@ -1187,19 +1074,10 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
                   </div>
 
                   <Button
-                    size="small"
-                    variant="outlined"
+                    size="sm"
+                    variant="outline"
                     onClick={() => remoteP2pClient.disconnect()}
-                    sx={{
-                      borderColor: 'rgba(239, 68, 68, 0.4)',
-                      color: '#f87171',
-                      borderRadius: '8px',
-                      fontSize: '10px',
-                      textTransform: 'none',
-                      py: 0.25,
-                      px: 1.5,
-                      '&:hover': { bgcolor: 'rgba(239, 68, 68, 0.1)', borderColor: '#ef4444' },
-                    }}
+                    className="rounded-lg text-[10px] py-0.5 px-3 border-red-500/40 text-red-400 hover:bg-red-500/10 hover:border-red-500"
                   >
                     Disconnect
                   </Button>
@@ -1252,35 +1130,23 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
                         </div>
                       </div>
                       <Chip
-                        size="small"
+                        size="xs"
+                        variant="accent"
                         label={remoteStatus.remotePlaybackState.currentTrack.format || 'AUDIO'}
-                        sx={{
-                          height: 20,
-                          fontSize: '9px',
-                          fontWeight: 700,
-                          bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
-                          color: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 75%, white)',
-                          border: '1px solid color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, transparent)',
-                        }}
+                        className="text-[9px] font-bold"
                       />
                     </div>
 
                     {/* Progress Bar */}
                     <div className="space-y-1">
                       <Slider
-                        size="small"
                         min={0}
                         max={remoteStatus.remotePlaybackState.durationMs || 100}
                         value={remoteStatus.remotePlaybackState.positionMs || 0}
-                        onChange={(_, val) => {
+                        onChange={(val) => {
                           remoteP2pClient.sendCommand('SEEK', {
                             seekPositionMs: val as number,
                           });
-                        }}
-                        sx={{
-                          color: 'var(--color-stop-1, #6366f1)',
-                          p: 0.5,
-                          '& .MuiSlider-thumb': { width: 10, height: 10 },
                         }}
                       />
                       <div className="flex justify-between text-[10px] font-mono text-zinc-500">
@@ -1292,35 +1158,28 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
                     {/* Playback Controls */}
                     <div className="flex items-center justify-center gap-3 pt-1">
                       <IconButton
-                        size="small"
+                        size="sm"
                         onClick={() => remoteP2pClient.sendCommand('TOGGLE_SHUFFLE')}
-                        sx={{
-                          color: remoteStatus.remotePlaybackState.isShuffled
-                            ? 'var(--color-stop-1, #818cf8)'
-                            : 'rgba(255,255,255,0.6)',
-                        }}
+                        className={
+                          remoteStatus.remotePlaybackState.isShuffled
+                            ? 'text-accent'
+                            : 'text-white/60'
+                        }
                       >
                         <Shuffle size={16} />
                       </IconButton>
 
                       <IconButton
-                        size="small"
+                        size="sm"
                         onClick={() => remoteP2pClient.sendCommand('SKIP_PREVIOUS')}
-                        sx={{ color: '#ffffff' }}
+                        className="text-white"
                       >
                         <SkipBack size={18} />
                       </IconButton>
 
                       <IconButton
                         onClick={() => remoteP2pClient.sendCommand('TOGGLE_PLAY_PAUSE')}
-                        sx={{
-                          bgcolor: 'var(--color-stop-1, #6366f1)',
-                          color: '#ffffff',
-                          p: 1.25,
-                          '&:hover': {
-                            bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 80%, black)',
-                          },
-                        }}
+                        className="bg-accent text-white p-2.5 hover:brightness-90"
                       >
                         {remoteStatus.remotePlaybackState.isPlaying ? (
                           <Pause size={18} />
@@ -1330,26 +1189,25 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
                       </IconButton>
 
                       <IconButton
-                        size="small"
+                        size="sm"
                         onClick={() => remoteP2pClient.sendCommand('SKIP_NEXT')}
-                        sx={{ color: '#ffffff' }}
+                        className="text-white"
                       >
                         <SkipForward size={18} />
                       </IconButton>
 
                       <IconButton
-                        size="small"
+                        size="sm"
                         onClick={() => {
                           const current = remoteStatus.remotePlaybackState?.repeatMode;
                           const next = current === 'OFF' ? 'ALL' : current === 'ALL' ? 'ONE' : 'OFF';
                           remoteP2pClient.sendCommand('SET_REPEAT', { repeatMode: next });
                         }}
-                        sx={{
-                          color:
-                            remoteStatus.remotePlaybackState.repeatMode !== 'OFF'
-                              ? 'var(--color-stop-1, #818cf8)'
-                              : 'rgba(255,255,255,0.6)',
-                        }}
+                        className={
+                          remoteStatus.remotePlaybackState.repeatMode !== 'OFF'
+                            ? 'text-accent'
+                            : 'text-white/60'
+                        }
                       >
                         {remoteStatus.remotePlaybackState.repeatMode === 'ONE' ? (
                           <Repeat1 size={16} />
@@ -1363,19 +1221,14 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
                     <div className="flex items-center gap-3 pt-2 border-t border-white/5">
                       <Volume2 size={16} className="text-zinc-400" />
                       <Slider
-                        size="small"
                         min={0}
                         max={1}
                         step={0.01}
                         value={remoteStatus.remotePlaybackState.volume ?? 0.8}
-                        onChange={(_, val) => {
+                        onChange={(val) => {
                           remoteP2pClient.sendCommand('SET_VOLUME', {
                             volume: val as number,
                           });
-                        }}
-                        sx={{
-                          color: '#ffffff',
-                          '& .MuiSlider-thumb': { width: 10, height: 10 },
                         }}
                       />
                       <span className="text-[10px] font-mono text-zinc-400 w-8 text-right">
@@ -1392,7 +1245,7 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
             )}
           </div>
         )}
-      </DialogContent>
+      </DialogBody>
     </Dialog>
   );
 };

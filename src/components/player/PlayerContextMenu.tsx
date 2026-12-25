@@ -1,9 +1,4 @@
 import React, { useState } from 'react';
-import Menu from '@mui/material/Menu';
-import MenuItem from '@mui/material/MenuItem';
-import ListItemIcon from '@mui/material/ListItemIcon';
-import Divider from '@mui/material/Divider';
-import Typography from '@mui/material/Typography';
 import {
   ListEnd,
   ListPlus,
@@ -14,10 +9,12 @@ import {
   Plus,
   ChevronRight,
 } from 'lucide-react';
+import { ContextPointMenu, DropdownMenuItem, DropdownMenuSeparator } from '../ui';
 import { Track, Playlist } from '../../types/player';
 
 export interface PlayerContextMenuProps {
-  anchorEl: HTMLElement | null;
+  anchorEl?: HTMLElement | null;
+  anchorPosition?: { top: number; left: number } | null;
   open: boolean;
   onClose: () => void;
   track: Track;
@@ -33,6 +30,7 @@ export interface PlayerContextMenuProps {
 
 export const PlayerContextMenu: React.FC<PlayerContextMenuProps> = ({
   anchorEl,
+  anchorPosition,
   open,
   onClose,
   track,
@@ -45,207 +43,168 @@ export const PlayerContextMenu: React.FC<PlayerContextMenuProps> = ({
   onPlayNext,
   onOpenDetails,
 }) => {
-  const [playlistAnchorEl, setPlaylistAnchorEl] = useState<HTMLElement | null>(null);
+  const [showPlaylists, setShowPlaylists] = useState(false);
 
   const handleCloseAll = () => {
-    setPlaylistAnchorEl(null);
+    setShowPlaylists(false);
     onClose();
   };
 
+  let effectivePosition: { top: number; left: number } | null = null;
+  if (open) {
+    if (anchorPosition) {
+      effectivePosition = anchorPosition;
+    } else if (anchorEl) {
+      const rect = anchorEl.getBoundingClientRect();
+      effectivePosition = { top: rect.top, left: rect.left };
+    } else {
+      effectivePosition = { top: 0, left: 0 };
+    }
+  }
+
   return (
-    <>
-      <Menu
-        anchorEl={anchorEl}
-        open={open}
-        onClose={handleCloseAll}
-        anchorOrigin={{ vertical: 'top', horizontal: 'left' }}
-        transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-        slotProps={{
-          paper: {
-            sx: {
-              minWidth: 200,
-              p: 0.5,
-            },
-          },
-        }}
-      >
-        <Typography
-          variant="caption"
-          sx={{
-            display: 'block',
-            px: 1.5,
-            py: 0.5,
-            fontWeight: 700,
-            color: 'text.secondary',
-            fontSize: '11px',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-            borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-            mb: 0.5,
-          }}
-        >
-          {track.title}
-        </Typography>
+    <ContextPointMenu
+      open={open}
+      anchorPosition={effectivePosition}
+      onClose={handleCloseAll}
+      className="min-w-[200px] p-1"
+    >
+      <div className="block px-3 py-1 font-bold text-zinc-400 text-[11px] truncate border-b border-white/8 mb-1">
+        {track.title}
+      </div>
 
-        <MenuItem
-          onClick={() => {
-            onAddToQueue();
-            handleCloseAll();
-          }}
-        >
-          <ListItemIcon sx={{ minWidth: 28, color: 'var(--color-stop-1, #6366f1)' }}>
-            <ListEnd size={16} />
-          </ListItemIcon>
-          <Typography sx={{ fontSize: '12px', fontWeight: 500 }}>Add to Queue</Typography>
-        </MenuItem>
-
-        <MenuItem
-          onClick={() => {
-            onPlayNext();
-            handleCloseAll();
-          }}
-        >
-          <ListItemIcon sx={{ minWidth: 28, color: 'var(--color-stop-1, #6366f1)' }}>
-            <ListPlus size={16} />
-          </ListItemIcon>
-          <Typography sx={{ fontSize: '12px', fontWeight: 500 }}>Play Next</Typography>
-        </MenuItem>
-
-        <MenuItem
-          onClick={(e) => {
-            setPlaylistAnchorEl(e.currentTarget);
-          }}
-          sx={{ display: 'flex', justifyContent: 'space-between' }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <ListItemIcon sx={{ minWidth: 28, color: 'var(--color-stop-1, #6366f1)' }}>
-              <PlusCircle size={16} />
-            </ListItemIcon>
-            <Typography sx={{ fontSize: '12px', fontWeight: 500 }}>Add to Playlist</Typography>
-          </div>
-          <ChevronRight size={14} className="text-zinc-400" />
-        </MenuItem>
-
-        <MenuItem
-          onClick={() => {
-            onToggleLike();
-            handleCloseAll();
-          }}
-        >
-          <ListItemIcon
-            sx={{
-              minWidth: 28,
-              color: isLiked ? '#ec4899' : 'var(--color-stop-1, #6366f1)',
+      {!showPlaylists ? (
+        <>
+          <DropdownMenuItem
+            onClick={() => {
+              onAddToQueue();
+              handleCloseAll();
             }}
           >
-            <Heart size={16} fill={isLiked ? '#ec4899' : 'transparent'} />
-          </ListItemIcon>
-          <Typography sx={{ fontSize: '12px', fontWeight: 500 }}>
-            {isLiked ? 'Unlike' : 'Like'}
-          </Typography>
-        </MenuItem>
+            <span className="flex items-center justify-center w-4 shrink-0" style={{ color: 'var(--color-stop-1, #6366f1)' }}>
+              <ListEnd size={16} />
+            </span>
+            <span className="text-xs font-medium">Add to Queue</span>
+          </DropdownMenuItem>
 
-        <Divider sx={{ my: 0.5, borderColor: 'rgba(255, 255, 255, 0.08)' }} />
+          <DropdownMenuItem
+            onClick={() => {
+              onPlayNext();
+              handleCloseAll();
+            }}
+          >
+            <span className="flex items-center justify-center w-4 shrink-0" style={{ color: 'var(--color-stop-1, #6366f1)' }}>
+              <ListPlus size={16} />
+            </span>
+            <span className="text-xs font-medium">Play Next</span>
+          </DropdownMenuItem>
 
-        <MenuItem
-          onClick={() => {
-            onOpenDetails();
-            handleCloseAll();
-          }}
-        >
-          <ListItemIcon sx={{ minWidth: 28, color: 'var(--color-stop-1, #6366f1)' }}>
-            <Info size={16} />
-          </ListItemIcon>
-          <Typography sx={{ fontSize: '12px', fontWeight: 500 }}>Song Details & Specs</Typography>
-        </MenuItem>
-      </Menu>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowPlaylists(true);
+            }}
+            className="w-full flex cursor-pointer select-none items-center justify-between text-xs rounded-lg px-2.5 py-1.5 my-0.5 gap-2.5 outline-none transition-colors hover:bg-accent/22 hover:text-white"
+          >
+            <span className="flex items-center gap-2.5">
+              <span className="flex items-center justify-center w-4 shrink-0" style={{ color: 'var(--color-stop-1, #6366f1)' }}>
+                <PlusCircle size={16} />
+              </span>
+              <span className="text-xs font-medium">Add to Playlist</span>
+            </span>
+            <ChevronRight size={14} className="text-zinc-400" />
+          </button>
 
-      {/* Playlist Nested Menu */}
-      <Menu
-        anchorEl={playlistAnchorEl}
-        open={Boolean(playlistAnchorEl)}
-        onClose={() => setPlaylistAnchorEl(null)}
-        anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
-        transformOrigin={{ vertical: 'top', horizontal: 'left' }}
-        slotProps={{
-          paper: {
-            sx: {
-              minWidth: 180,
-              maxHeight: 280,
-              p: 0.5,
-            },
-          },
-        }}
-      >
-        <Typography
-          variant="caption"
-          sx={{
-            display: 'block',
-            px: 1.5,
-            py: 0.5,
-            fontWeight: 700,
-            color: 'text.secondary',
-            fontSize: '10px',
-            textTransform: 'uppercase',
-            letterSpacing: '0.05em',
-            borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-            mb: 0.5,
-          }}
-        >
-          Your Playlists
-        </Typography>
+          <DropdownMenuItem
+            onClick={() => {
+              onToggleLike();
+              handleCloseAll();
+            }}
+          >
+            <span
+              className="flex items-center justify-center w-4 shrink-0"
+              style={{ color: isLiked ? '#ec4899' : 'var(--color-stop-1, #6366f1)' }}
+            >
+              <Heart size={16} fill={isLiked ? '#ec4899' : 'transparent'} />
+            </span>
+            <span className="text-xs font-medium">
+              {isLiked ? 'Unlike' : 'Like'}
+            </span>
+          </DropdownMenuItem>
 
-        {playlists.length === 0 ? (
-          <MenuItem disabled sx={{ fontSize: '11px', color: 'text.secondary', fontStyle: 'italic' }}>
-            No playlists yet
-          </MenuItem>
-        ) : (
-          playlists.map((pl) => {
-            const inPlaylist = pl.trackIds.includes(track.id);
-            return (
-              <MenuItem
-                key={pl.id}
-                onClick={() => {
-                  onAddToPlaylist(pl.id, track.id);
-                  handleCloseAll();
-                }}
-                sx={{ display: 'flex', justifyContent: 'space-between' }}
-              >
-                <Typography
-                  sx={{
-                    fontSize: '12px',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                    flex: 1,
-                  }}
-                >
-                  {pl.name}
-                </Typography>
-                {inPlaylist && (
-                  <Check size={14} style={{ color: 'var(--color-stop-1, #6366f1)', marginLeft: 8 }} />
-                )}
-              </MenuItem>
-            );
-          })
-        )}
+          <DropdownMenuSeparator className="my-1 bg-white/8" />
 
-        <Divider sx={{ my: 0.5, borderColor: 'rgba(255, 255, 255, 0.08)' }} />
+          <DropdownMenuItem
+            onClick={() => {
+              onOpenDetails();
+              handleCloseAll();
+            }}
+          >
+            <span className="flex items-center justify-center w-4 shrink-0" style={{ color: 'var(--color-stop-1, #6366f1)' }}>
+              <Info size={16} />
+            </span>
+            <span className="text-xs font-medium">Song Details & Specs</span>
+          </DropdownMenuItem>
+        </>
+      ) : (
+        <>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowPlaylists(false);
+            }}
+            className="w-full text-left px-2.5 py-1 text-[10px] font-bold text-zinc-400 uppercase tracking-[0.05em] border-b border-white/8 mb-1 hover:text-white cursor-pointer"
+          >
+            ← Your Playlists
+          </button>
 
-        <MenuItem
-          onClick={() => {
-            onCreatePlaylist();
-            handleCloseAll();
-          }}
-          sx={{ color: 'var(--color-stop-1, #6366f1)' }}
-        >
-          <ListItemIcon sx={{ minWidth: 24, color: 'var(--color-stop-1, #6366f1)' }}>
-            <Plus size={14} />
-          </ListItemIcon>
-          <Typography sx={{ fontSize: '12px', fontWeight: 600 }}>New Playlist...</Typography>
-        </MenuItem>
-      </Menu>
-    </>
+          <div className="max-h-60 overflow-y-auto custom-scrollbar">
+            {playlists.length === 0 ? (
+              <div className="px-2.5 py-1.5 text-[11px] text-zinc-400 italic">
+                No playlists yet
+              </div>
+            ) : (
+              playlists.map((pl) => {
+                const inPlaylist = pl.trackIds.includes(track.id);
+                return (
+                  <DropdownMenuItem
+                    key={pl.id}
+                    onClick={() => {
+                      onAddToPlaylist(pl.id, track.id);
+                      handleCloseAll();
+                    }}
+                    className="flex justify-between"
+                  >
+                    <span className="text-xs truncate flex-1">
+                      {pl.name}
+                    </span>
+                    {inPlaylist && (
+                      <Check size={14} className="ml-2 shrink-0" style={{ color: 'var(--color-stop-1, #6366f1)' }} />
+                    )}
+                  </DropdownMenuItem>
+                );
+              })
+            )}
+          </div>
+
+          <DropdownMenuSeparator className="my-1 bg-white/8" />
+
+          <DropdownMenuItem
+            onClick={() => {
+              onCreatePlaylist();
+              handleCloseAll();
+            }}
+            className="text-accent"
+          >
+            <span className="flex items-center justify-center w-4 shrink-0" style={{ color: 'var(--color-stop-1, #6366f1)' }}>
+              <Plus size={14} />
+            </span>
+            <span className="text-xs font-semibold">New Playlist...</span>
+          </DropdownMenuItem>
+        </>
+      )}
+    </ContextPointMenu>
   );
 };

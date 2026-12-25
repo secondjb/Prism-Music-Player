@@ -10,7 +10,9 @@ function makeTracks(count: number): Track[] {
     artist: `Artist ${i % 5}`,
     album: `Album ${Math.floor(i / 6)}`,
     duration_secs: 180 + i,
-    format: 'FLAC',
+    sample_rate: 44100,
+    bit_depth: 16,
+    channels: 2,
   }));
 }
 
@@ -147,7 +149,9 @@ describe('Prism Windows Shuffle & Queue Integrity', () => {
       artist: 'Guest',
       album: 'Single',
       duration_secs: 120,
-      format: 'FLAC',
+      sample_rate: 44100,
+      bit_depth: 16,
+      channels: 2,
     };
 
     usePlayerStore.setState({

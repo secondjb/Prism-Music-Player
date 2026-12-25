@@ -1,9 +1,8 @@
 import React, { useState, useCallback, memo } from 'react';
-import Box from '@mui/material/Box';
-import Typography from '@mui/material/Typography';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { AudioSlider } from '../AudioSlider';
 import { WavyAudioSlider } from '../WavyAudioSlider';
+import { cn } from '../../utils/cn';
 
 const formatTime = (secs: number): string => {
   if (!secs || isNaN(secs)) return '0:00';
@@ -46,40 +45,25 @@ export const LyricsSeekbar: React.FC<LyricsSeekbarProps> = memo(({
   const handleFormatTooltip = useCallback((val: number) => formatTime(val), []);
 
   return (
-    <Box
-      className={className}
-      sx={{
-        width: '100%',
-        display: 'flex',
-        alignItems: 'center',
-        gap: size === 'lg' ? { xs: 1.5, sm: 2 } : { xs: 1, sm: 1.5 },
-        fontFamily: 'monospace',
-        fontSize: size === 'lg' ? 'clamp(0.85rem, 1.2vw, 1.05rem)' : 'clamp(0.65rem, 1vw, 0.75rem)',
-        fontWeight: size === 'lg' ? 600 : 400,
-        color: 'rgb(161 161 170)',
-        my: 0,
-        py: 0,
-      }}
+    <div
+      className={cn(
+        'w-full flex items-center font-mono text-zinc-400 my-0 py-0',
+        size === 'lg'
+          ? 'gap-3 sm:gap-4 text-[clamp(0.85rem,1.2vw,1.05rem)] font-semibold'
+          : 'gap-2 sm:gap-3 text-[clamp(0.65rem,1vw,0.75rem)] font-normal',
+        className
+      )}
     >
-      <Typography
-        variant="caption"
-        sx={{
-          fontFamily: 'monospace',
-          fontSize: 'inherit',
-          fontWeight: 'inherit',
-          color: 'inherit',
-          minWidth: size === 'lg' ? '3.2rem' : '2.5rem',
-          textAlign: 'left',
-          userSelect: 'none',
-          display: 'flex',
-          alignItems: 'center',
-          lineHeight: 1,
-        }}
+      <span
+        className={cn(
+          'font-mono text-left select-none flex items-center leading-none',
+          size === 'lg' ? 'min-w-[3.2rem]' : 'min-w-[2.5rem]'
+        )}
       >
         {formatTime(displayTime)}
-      </Typography>
+      </span>
 
-      <Box sx={{ position: 'relative', flex: 1, display: 'flex', alignItems: 'center', minWidth: '90px' }}>
+      <div className="relative flex-1 flex items-center min-w-[90px]">
         {isWavySeekbarEnabled ? (
           <WavyAudioSlider
             value={displayTime}
@@ -108,27 +92,17 @@ export const LyricsSeekbar: React.FC<LyricsSeekbarProps> = memo(({
             subscribeToCurrentTime={dragSeekVal === null}
           />
         )}
-      </Box>
+      </div>
 
-      <Typography
-        variant="caption"
-        sx={{
-          fontFamily: 'monospace',
-          fontSize: 'inherit',
-          fontWeight: 'inherit',
-          color: 'inherit',
-          minWidth: size === 'lg' ? '3.2rem' : '2.5rem',
-          textAlign: 'right',
-          userSelect: 'none',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'flex-end',
-          lineHeight: 1,
-        }}
+      <span
+        className={cn(
+          'font-mono text-right select-none flex items-center justify-end leading-none',
+          size === 'lg' ? 'min-w-[3.2rem]' : 'min-w-[2.5rem]'
+        )}
       >
         {formatTime(duration)}
-      </Typography>
-    </Box>
+      </span>
+    </div>
   );
 });
 

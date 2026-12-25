@@ -1,9 +1,6 @@
 import React from 'react';
-import Menu from '@mui/material/Menu';
-import MenuItem from '@mui/material/MenuItem';
-import ListItemIcon from '@mui/material/ListItemIcon';
-import Typography from '@mui/material/Typography';
 import { Play, ListPlus, ListVideo } from 'lucide-react';
+import { ContextPointMenu, DropdownMenuItem } from '../ui';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { Track } from '../../types/player';
 
@@ -45,69 +42,46 @@ export const SidebarContextMenu: React.FC<SidebarContextMenuProps> = ({
   };
 
   return (
-    <Menu
+    <ContextPointMenu
       open={Boolean(anchorPosition)}
+      anchorPosition={anchorPosition}
       onClose={onClose}
-      anchorReference="anchorPosition"
-      anchorPosition={anchorPosition || undefined}
-      slotProps={{
-        paper: {
-          sx: {
-            minWidth: 190,
-            p: 0.5,
-          },
-        },
-      }}
+      className="min-w-[190px] p-1"
     >
-      <Typography
-        variant="caption"
-        sx={{
-          display: 'block',
-          px: 1.5,
-          py: 0.5,
-          fontWeight: 700,
-          color: 'text.secondary',
-          fontSize: '11px',
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          whiteSpace: 'nowrap',
-          borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-          mb: 0.5,
-        }}
-      >
+      <div className="block px-3 py-1 font-bold text-zinc-400 text-[11px] truncate border-b border-white/8 mb-1">
         {playlistName}
-      </Typography>
+      </div>
 
-      <MenuItem onClick={handlePlayNow}>
-        <ListItemIcon sx={{ minWidth: 28, color: 'var(--color-stop-1, #6366f1)' }}>
+      <DropdownMenuItem onClick={handlePlayNow}>
+        <span className="flex items-center justify-center w-4 shrink-0" style={{ color: 'var(--color-stop-1, #6366f1)' }}>
           <Play size={16} />
-        </ListItemIcon>
-        <Typography sx={{ fontSize: '12px', fontWeight: 500 }}>Play Now</Typography>
-      </MenuItem>
+        </span>
+        <span className="text-xs font-medium">Play Now</span>
+      </DropdownMenuItem>
 
-      <MenuItem
+      <DropdownMenuItem
         onClick={() => {
           playPlaylistNext(playlistId);
           onClose();
         }}
       >
-        <ListItemIcon sx={{ minWidth: 28, color: 'var(--color-stop-1, #6366f1)' }}>
+        <span className="flex items-center justify-center w-4 shrink-0" style={{ color: 'var(--color-stop-1, #6366f1)' }}>
           <ListPlus size={16} />
-        </ListItemIcon>
-        <Typography sx={{ fontSize: '12px', fontWeight: 500 }}>Play Next (After Song)</Typography>
-      </MenuItem>
+        </span>
+        <span className="text-xs font-medium">Play Next (After Song)</span>
+      </DropdownMenuItem>
 
-      <MenuItem
+      <DropdownMenuItem
         onClick={() => {
           addPlaylistToQueue(playlistId);
           onClose();
         }}
       >
-        <ListItemIcon sx={{ minWidth: 28, color: 'text.secondary' }}>
+        <span className="flex items-center justify-center w-4 shrink-0 text-zinc-400">
           <ListVideo size={16} />
-        </ListItemIcon>
-        <Typography sx={{ fontSize: '12px', fontWeight: 500 }}>Add Playlist to Queue</Typography>
-      </MenuItem>
-    </Menu>
+        </span>
+        <span className="text-xs font-medium">Add Playlist to Queue</span>
+      </DropdownMenuItem>
+    </ContextPointMenu>
   );
 };

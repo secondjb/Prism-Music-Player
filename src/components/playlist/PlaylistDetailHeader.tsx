@@ -1,15 +1,14 @@
 import React, { useState, useRef } from 'react';
-import Box from '@mui/material/Box';
-import Stack from '@mui/material/Stack';
-import Typography from '@mui/material/Typography';
-import Button from '@mui/material/Button';
-import IconButton from '@mui/material/IconButton';
-import Tooltip from '@mui/material/Tooltip';
-import Menu from '@mui/material/Menu';
-import MenuItem from '@mui/material/MenuItem';
-import ListItemIcon from '@mui/material/ListItemIcon';
-import ListItemText from '@mui/material/ListItemText';
 import { ArrowLeft, Play, Pencil, Check, Plus, PlusCircle, Camera, Music, RotateCcw, Palette, Heart } from 'lucide-react';
+import {
+  Button,
+  IconButton,
+  Tooltip,
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from '../ui';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { Playlist, Track } from '../../types/player';
 import { useTrackArt } from '../../utils/useTrackArt';
@@ -57,7 +56,7 @@ export const PlaylistDetailHeader: React.FC<PlaylistDetailHeaderProps> = ({
 
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState(playlistName);
-  const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [showColorPicker, setShowColorPicker] = useState(false);
   const [imgError, setImgError] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -109,19 +108,19 @@ export const PlaylistDetailHeader: React.FC<PlaylistDetailHeaderProps> = ({
       img.src = rawDataUrl;
     };
     reader.readAsDataURL(file);
-    setMenuAnchor(null);
+    setMenuOpen(false);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const handleSelectColor = (hex: string) => {
     updatePlaylistCover(playlistId, `color:${hex}`);
-    setMenuAnchor(null);
+    setMenuOpen(false);
     setShowColorPicker(false);
   };
 
   const handleResetCover = () => {
     updatePlaylistCover(playlistId, null);
-    setMenuAnchor(null);
+    setMenuOpen(false);
     setShowColorPicker(false);
     setImgError(false);
   };
@@ -130,17 +129,7 @@ export const PlaylistDetailHeader: React.FC<PlaylistDetailHeaderProps> = ({
   const customCover = playlist?.customCoverUri;
 
   return (
-    <Box
-      sx={{
-        display: 'flex',
-        alignItems: { xs: 'flex-start', sm: 'center' },
-        justifyContent: 'space-between',
-        flexWrap: 'wrap',
-        gap: 2,
-        mb: 3,
-        flexShrink: 0,
-      }}
-    >
+    <div className="flex items-start sm:items-center justify-between flex-wrap gap-4 mb-6 shrink-0">
       <input
         type="file"
         ref={fileInputRef}
@@ -150,192 +139,119 @@ export const PlaylistDetailHeader: React.FC<PlaylistDetailHeaderProps> = ({
       />
 
       {/* Back button, Artwork & Playlist Title */}
-      <Stack direction="row" spacing={2} sx={{ alignItems: 'center', minWidth: 0 }}>
-        <Tooltip title="Back to Playlists" arrow>
+      <div className="flex items-center gap-4 min-w-0">
+        <Tooltip title="Back to Playlists">
           <IconButton
             onClick={onBack}
-            sx={{
-              p: 1.25,
-              borderRadius: '12px',
-              bgcolor: 'rgba(255, 255, 255, 0.05)',
-              border: '1px solid rgba(255, 255, 255, 0.1)',
-              color: '#ffffff',
-              '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.12)' },
-            }}
+            aria-label="Back to Playlists"
+            className="p-2.5 rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/[0.12] h-auto w-auto"
           >
             <ArrowLeft size={20} />
           </IconButton>
         </Tooltip>
 
         {/* Playlist Artwork Box with Edit Hover */}
-        <Box
-          onClick={(e) => {
-            if (!isLikedPlaylist) setMenuAnchor(e.currentTarget);
-          }}
-          sx={{
-            position: 'relative',
-            width: 72,
-            height: 72,
-            borderRadius: '14px',
-            overflow: 'hidden',
-            flexShrink: 0,
-            border: '1px solid rgba(255, 255, 255, 0.12)',
-            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.4)',
-            cursor: !isLikedPlaylist ? 'pointer' : 'default',
-            '&:hover .edit-overlay': {
-              opacity: !isLikedPlaylist ? 1 : 0,
-            },
-          }}
-        >
-          {isLikedPlaylist ? (
-            <Box
-              sx={{
-                width: '100%',
-                height: '100%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                background: 'linear-gradient(135deg, #ec4899 0%, #a855f7 100%)',
-              }}
+        {isLikedPlaylist ? (
+          <div className="relative w-[72px] h-[72px] rounded-[14px] overflow-hidden shrink-0 border border-white/[0.12] shadow-[0_8px_24px_rgba(0,0,0,0.4)]">
+            <div
+              className="w-full h-full flex items-center justify-center"
+              style={{ background: 'linear-gradient(135deg, #ec4899 0%, #a855f7 100%)' }}
             >
               <Heart size={32} fill="#ffffff" color="#ffffff" />
-            </Box>
-          ) : customCover && !imgError ? (
-            customCover.startsWith('color:') ? (
-              <Box
-                sx={{
-                  width: '100%',
-                  height: '100%',
-                  bgcolor: customCover.slice(6),
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Music size={28} style={{ color: 'rgba(255, 255, 255, 0.85)' }} />
-              </Box>
-            ) : (
-              <Box
-                component="img"
-                src={customCover}
-                alt={playlistName}
-                onError={() => setImgError(true)}
-                sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
-              />
-            )
-          ) : art ? (
-            <Box
-              component="img"
-              src={art}
-              alt={playlistName}
-              sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            </div>
+          </div>
+        ) : (
+          <DropdownMenu
+            open={menuOpen}
+            onOpenChange={(next) => {
+              setMenuOpen(next);
+              if (!next) setShowColorPicker(false);
+            }}
+          >
+            <DropdownMenuTrigger
+              render={
+                <div className="group relative w-[72px] h-[72px] rounded-[14px] overflow-hidden shrink-0 border border-white/[0.12] shadow-[0_8px_24px_rgba(0,0,0,0.4)] cursor-pointer">
+                  {customCover && !imgError ? (
+                    customCover.startsWith('color:') ? (
+                      <div
+                        className="w-full h-full flex items-center justify-center"
+                        style={{ backgroundColor: customCover.slice(6) }}
+                      >
+                        <Music size={28} style={{ color: 'rgba(255, 255, 255, 0.85)' }} />
+                      </div>
+                    ) : (
+                      <img
+                        src={customCover}
+                        alt={playlistName}
+                        onError={() => setImgError(true)}
+                        className="w-full h-full object-cover"
+                      />
+                    )
+                  ) : art ? (
+                    <img
+                      src={art}
+                      alt={playlistName}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div
+                      className="w-full h-full flex items-center justify-center"
+                      style={{ background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.35) 0%, rgba(139, 92, 246, 0.2) 100%)' }}
+                    >
+                      <Music size={28} style={{ color: 'rgba(255, 255, 255, 0.6)' }} />
+                    </div>
+                  )}
+
+                  <div className="absolute inset-0 bg-black/55 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 backdrop-blur-[2px]">
+                    <Camera size={20} color="#ffffff" />
+                  </div>
+                </div>
+              }
             />
-          ) : (
-            <Box
-              sx={{
-                width: '100%',
-                height: '100%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.35) 0%, rgba(139, 92, 246, 0.2) 100%)',
-              }}
-            >
-              <Music size={28} style={{ color: 'rgba(255, 255, 255, 0.6)' }} />
-            </Box>
-          )}
+            <DropdownMenuContent className="min-w-[180px] p-1">
+              <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
+                <Camera size={16} className="text-white shrink-0" />
+                <span className="text-[13px]">Upload image</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                closeOnClick={false}
+                onClick={() => setShowColorPicker((v) => !v)}
+              >
+                <Palette size={16} className="text-white shrink-0" />
+                <span className="text-[13px]">Set theme color</span>
+              </DropdownMenuItem>
 
-          {!isLikedPlaylist && (
-            <Box
-              className="edit-overlay"
-              sx={{
-                position: 'absolute',
-                inset: 0,
-                bgcolor: 'rgba(0, 0, 0, 0.55)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                opacity: 0,
-                transition: 'opacity 0.2s ease',
-                backdropFilter: 'blur(2px)',
-              }}
-            >
-              <Camera size={20} color="#ffffff" />
-            </Box>
-          )}
-        </Box>
+              {showColorPicker && (
+                <div className="px-2 py-1.5 flex flex-wrap gap-2 max-w-[200px]">
+                  {PRESET_COLORS.map((c) => (
+                    <button
+                      key={c.hex}
+                      type="button"
+                      onClick={() => handleSelectColor(c.hex)}
+                      style={{ backgroundColor: c.hex }}
+                      className="w-6 h-6 rounded-full cursor-pointer border-2 border-white/30 hover:scale-115 hover:border-white transition-all duration-150"
+                      title={c.name}
+                    />
+                  ))}
+                </div>
+              )}
 
-        {/* Artwork Action Menu */}
-        <Menu
-          anchorEl={menuAnchor}
-          open={Boolean(menuAnchor)}
-          onClose={() => {
-            setMenuAnchor(null);
-            setShowColorPicker(false);
-          }}
-          slotProps={{
-            paper: {
-              sx: {
-                bgcolor: 'rgba(24, 24, 27, 0.95)',
-                backdropFilter: 'blur(16px)',
-                border: '1px solid rgba(255, 255, 255, 0.1)',
-                borderRadius: '12px',
-                color: '#ffffff',
-                minWidth: 180,
-              },
-            },
-          }}
-        >
-          <MenuItem onClick={() => fileInputRef.current?.click()}>
-            <ListItemIcon sx={{ color: '#ffffff' }}>
-              <Camera size={16} />
-            </ListItemIcon>
-            <ListItemText primary={<Typography sx={{ fontSize: '0.85rem' }}>Upload image</Typography>} />
-          </MenuItem>
-          <MenuItem onClick={() => setShowColorPicker(!showColorPicker)}>
-            <ListItemIcon sx={{ color: '#ffffff' }}>
-              <Palette size={16} />
-            </ListItemIcon>
-            <ListItemText primary={<Typography sx={{ fontSize: '0.85rem' }}>Set theme color</Typography>} />
-          </MenuItem>
+              {customCover && (
+                <DropdownMenuItem
+                  onClick={handleResetCover}
+                  className="text-rose-500 hover:text-rose-400"
+                >
+                  <RotateCcw size={16} className="shrink-0" />
+                  <span className="text-[13px]">Reset to default</span>
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
 
-          {showColorPicker && (
-            <Box sx={{ px: 2, py: 1, display: 'flex', flexWrap: 'wrap', gap: 1, maxWidth: 200 }}>
-              {PRESET_COLORS.map((c) => (
-                <Box
-                  key={c.hex}
-                  onClick={() => handleSelectColor(c.hex)}
-                  sx={{
-                    width: 24,
-                    height: 24,
-                    borderRadius: '50%',
-                    bgcolor: c.hex,
-                    cursor: 'pointer',
-                    border: '2px solid rgba(255, 255, 255, 0.3)',
-                    '&:hover': { transform: 'scale(1.15)', borderColor: '#ffffff' },
-                    transition: 'all 0.15s ease',
-                  }}
-                  title={c.name}
-                />
-              ))}
-            </Box>
-          )}
-
-          {customCover && (
-            <MenuItem onClick={handleResetCover}>
-              <ListItemIcon sx={{ color: '#f43f5e' }}>
-                <RotateCcw size={16} />
-              </ListItemIcon>
-              <ListItemText
-                primary={<Typography sx={{ fontSize: '0.85rem', color: '#f43f5e' }}>Reset to default</Typography>}
-              />
-            </MenuItem>
-          )}
-        </Menu>
-
-        <Box sx={{ minWidth: 0 }}>
+        <div className="min-w-0">
           {isEditing && !isLikedPlaylist ? (
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <div className="flex items-center gap-2">
               <input
                 type="text"
                 autoFocus
@@ -346,111 +262,75 @@ export const PlaylistDetailHeader: React.FC<PlaylistDetailHeaderProps> = ({
                   if (e.key === 'Escape') setIsEditing(false);
                 }}
                 onBlur={handleSaveRename}
-                style={{
-                  fontSize: '1.25rem',
-                  fontWeight: 700,
-                  backgroundColor: 'rgba(255, 255, 255, 0.08)',
-                  border: '1px solid var(--color-stop-1, #6366f1)',
-                  borderRadius: '8px',
-                  padding: '4px 8px',
-                  color: '#ffffff',
-                  outline: 'none',
-                }}
+                className="text-xl font-bold bg-white/[0.08] border border-accent rounded-lg px-2 py-1 text-white outline-none"
               />
-              <IconButton size="small" onClick={handleSaveRename} sx={{ color: 'var(--color-stop-1, #6366f1)' }}>
+              <IconButton size="sm" onClick={handleSaveRename} aria-label="Save name" className="text-accent">
                 <Check size={18} />
               </IconButton>
-            </Stack>
+            </div>
           ) : (
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-              <Typography
-                variant="h5"
-                noWrap
+            <div className="flex items-center gap-2">
+              <h5
                 title={playlistName}
-                sx={{
-                  fontWeight: 800,
-                  color: '#ffffff',
-                  letterSpacing: '-0.02em',
-                  fontSize: { xs: '1.25rem', sm: '1.5rem' },
-                }}
+                className="font-extrabold text-white tracking-[-0.02em] truncate text-xl sm:text-2xl"
               >
                 {playlistName}
-              </Typography>
+              </h5>
               {!isLikedPlaylist && (
                 <IconButton
-                  size="small"
+                  size="sm"
+                  aria-label="Rename playlist"
                   onClick={() => {
                     setEditName(playlistName);
                     setIsEditing(true);
                   }}
-                  sx={{ color: '#71717a', '&:hover': { color: '#ffffff' } }}
+                  className="text-zinc-500 hover:text-white"
                 >
                   <Pencil size={15} />
                 </IconButton>
               )}
-            </Stack>
+            </div>
           )}
 
-          <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 500, mt: 0.25, display: 'block' }}>
+          <span className="text-xs text-zinc-400 font-medium mt-0.5 block">
             {trackCount} track{trackCount !== 1 ? 's' : ''}
             {totalDurationSecs > 0 && ` • ${totalMins} min${totalMins !== 1 ? 's' : ''}`}
-          </Typography>
-        </Box>
-      </Stack>
+          </span>
+        </div>
+      </div>
 
       {/* Right Actions: Play All & Add Songs Toggle */}
-      <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+      <div className="flex items-center gap-3">
         <Button
-          variant="contained"
+          variant="primary"
           startIcon={<Play size={16} fill="currentColor" />}
           onClick={onPlayAll}
           disabled={trackCount === 0}
-          sx={{
-            borderRadius: '12px',
-            textTransform: 'none',
-            fontWeight: 700,
-            px: 2.5,
-            py: 1,
-            background: 'linear-gradient(135deg, var(--color-stop-1, #6366f1) 0%, var(--color-stop-2, #8b5cf6) 100%)',
-            boxShadow: 'none',
-            '&:hover': {
-              background: 'linear-gradient(135deg, var(--color-stop-1, #6366f1) 20%, var(--color-stop-2, #8b5cf6) 120%)',
-            },
-            '&.Mui-disabled': {
-              bgcolor: 'rgba(255, 255, 255, 0.05)',
-              color: 'rgba(255, 255, 255, 0.2)',
-            },
+          className="rounded-xl font-bold px-5 py-2"
+          style={{
+            background: trackCount === 0 ? undefined : 'linear-gradient(135deg, var(--color-stop-1, #6366f1) 0%, var(--color-stop-2, #8b5cf6) 100%)',
           }}
         >
           Play All
         </Button>
 
         {!isLikedPlaylist && (
-          <Tooltip title={showAddSongs ? 'Hide song browser' : 'Add songs to this playlist'} arrow>
+          <Tooltip title={showAddSongs ? 'Hide song browser' : 'Add songs to this playlist'}>
             <Button
-              variant="outlined"
+              variant="outline"
               startIcon={showAddSongs ? <PlusCircle size={16} /> : <Plus size={16} />}
               onClick={onToggleAddSongs}
-              sx={{
-                borderRadius: '12px',
-                textTransform: 'none',
-                fontWeight: 600,
-                px: 2,
-                py: 1,
-                borderColor: showAddSongs ? 'var(--color-stop-1, #6366f1)' : 'rgba(255, 255, 255, 0.15)',
-                color: showAddSongs ? 'var(--color-stop-1, #6366f1)' : '#ffffff',
-                bgcolor: showAddSongs ? 'rgba(99, 102, 241, 0.1)' : 'transparent',
-                '&:hover': {
-                  borderColor: 'var(--color-stop-1, #6366f1)',
-                  bgcolor: 'rgba(99, 102, 241, 0.15)',
-                },
-              }}
+              className={`rounded-xl font-semibold px-4 py-2 ${
+                showAddSongs
+                  ? 'border-accent text-accent bg-accent/10 hover:bg-accent/15'
+                  : 'border-white/15 text-white hover:border-accent hover:bg-accent/15'
+              }`}
             >
               {showAddSongs ? 'Adding Songs' : 'Add Songs'}
             </Button>
           </Tooltip>
         )}
-      </Stack>
-    </Box>
+      </div>
+    </div>
   );
 };

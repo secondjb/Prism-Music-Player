@@ -1,9 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import Box from '@mui/material/Box';
-import Stack from '@mui/material/Stack';
-import Typography from '@mui/material/Typography';
-import IconButton from '@mui/material/IconButton';
 import { Disc, Play } from 'lucide-react';
+import { IconButton } from '../ui';
 import { Track } from '../../types/player';
 import { useTrackArt } from '../../utils/useTrackArt';
 import { ArtistLinks } from '../common/ArtistLinks';
@@ -42,106 +39,55 @@ export const AlbumListRow: React.FC<AlbumListRowProps> = React.memo(({
   const art = useTrackArt(isVisible ? firstTrack : null, { thumbnail: true, maxSize: 128 });
 
   return (
-    <Box
+    <div
       ref={rowRef}
       onClick={onNavigate}
-      sx={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        p: 1.5,
-        borderRadius: '12px',
-        border: '1px solid transparent',
-        cursor: 'pointer',
-        transition: 'all 0.15s ease',
-        '&:hover': {
-          bgcolor: 'rgba(255, 255, 255, 0.05)',
-          borderColor: 'rgba(255, 255, 255, 0.08)',
-          '& .list-play-btn': { opacity: 1 },
-        },
-      }}
+      className="group flex items-center justify-between p-3 rounded-xl border border-transparent cursor-pointer transition-all duration-150 hover:bg-white/5 hover:border-white/[0.08]"
     >
-      <Stack direction="row" spacing={2} sx={{ alignItems: 'center', minWidth: 0, flex: 1 }}>
+      <div className="flex flex-row items-center gap-4 min-w-0 flex-1">
         {/* Cover Art Thumbnail */}
-        <Box
-          sx={{
-            position: 'relative',
-            width: 48,
-            height: 48,
-            borderRadius: '10px',
-            overflow: 'hidden',
-            bgcolor: '#18181b',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            flexShrink: 0,
-          }}
-        >
+        <div className="relative w-12 h-12 rounded-[10px] overflow-hidden bg-zinc-900 border border-white/[0.08] shrink-0">
           {art ? (
-            <Box component="img" src={art} alt={albumName} sx={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            <img src={art} alt={albumName} className="w-full h-full object-cover" />
           ) : (
-            <Box sx={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div className="w-full h-full flex items-center justify-center">
               <Disc size={22} className="text-zinc-600" />
-            </Box>
+            </div>
           )}
 
           {/* Hover Play Button */}
           <IconButton
-            size="small"
-            className="list-play-btn"
+            size="sm"
+            aria-label={`Play ${albumName}`}
             onClick={(e) => {
               e.stopPropagation();
               onPlay();
             }}
-            sx={{
-              position: 'absolute',
-              inset: 0,
-              bgcolor: 'rgba(0, 0, 0, 0.5)',
-              color: '#ffffff',
-              borderRadius: 0,
-              opacity: 0,
-              transition: 'opacity 0.15s ease',
-              '&:hover': { bgcolor: 'rgba(0, 0, 0, 0.6)' },
-            }}
+            className="absolute inset-0 w-full h-full bg-black/50 text-white rounded-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 hover:bg-black/60"
           >
             <Play size={18} fill="#ffffff" />
           </IconButton>
-        </Box>
+        </div>
 
         {/* Album Titles */}
-        <Box sx={{ minWidth: 0, flex: 1 }}>
-          <Typography
-            noWrap
-            variant="body2"
-            sx={{
-              fontWeight: 600,
-              color: '#ffffff',
-              fontSize: '13px',
-              '&:hover': { textDecoration: 'underline' },
-            }}
-          >
+        <div className="min-w-0 flex-1">
+          <div className="font-semibold text-white text-[13px] truncate hover:underline">
             {albumName}
-          </Typography>
+          </div>
 
-          <Typography
-            noWrap
-            variant="caption"
-            sx={{
-              color: '#a1a1aa',
-              fontSize: '11px',
-              display: 'block',
-            }}
-          >
+          <div className="text-zinc-400 text-[11px] truncate block">
             <ArtistLinks
               track={firstTrack}
               artistText={artist}
               linkClassName="hover:text-[var(--color-stop-1,#818cf8)]"
             />
-          </Typography>
-        </Box>
-      </Stack>
+          </div>
+        </div>
+      </div>
 
-      <Typography variant="caption" sx={{ color: '#71717a', fontSize: '11px', fontFamily: 'monospace', ml: 2, flexShrink: 0 }}>
+      <span className="text-zinc-500 text-[11px] font-mono ml-4 shrink-0">
         {albumTracks.length} tracks
-      </Typography>
-    </Box>
+      </span>
+    </div>
   );
 });

@@ -1,6 +1,4 @@
 import React, { useState } from 'react';
-import Box from '@mui/material/Box';
-import Typography from '@mui/material/Typography';
 import { Heart, Music } from 'lucide-react';
 import { usePlayerStore } from '../../store/usePlayerStore';
 
@@ -66,10 +64,10 @@ export const SidebarPlaylists: React.FC<SidebarPlaylistsProps> = ({ onOpenContex
   };
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, pl: 4, pr: 1, my: 0.5 }}>
+    <div className="flex flex-col gap-1 pl-8 pr-2 my-1">
       {/* Liked Songs Pseudo-Playlist */}
-      <Box
-        component="button"
+      <button
+        type="button"
         onDragEnter={(e) => e.preventDefault()}
         onDragOver={(e) => {
           e.preventDefault();
@@ -84,19 +82,9 @@ export const SidebarPlaylists: React.FC<SidebarPlaylistsProps> = ({ onOpenContex
           onOpenContextMenu({ top: e.clientY, left: e.clientX }, '__liked__', 'Liked Songs');
         }}
         onClick={() => setActiveTab('liked')}
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 1.25,
-          textAlign: 'left',
-          fontSize: '12px',
-          py: 0.75,
-          px: 1.5,
-          borderRadius: '8px',
-          border: '1px solid transparent',
-          cursor: 'pointer',
-          transition: 'all 0.15s ease',
-          bgcolor:
+        className="flex items-center gap-2.5 text-left text-xs py-1.5 px-3 rounded-lg border border-transparent cursor-pointer transition-all duration-150 hover:text-white hover:bg-white/6"
+        style={{
+          backgroundColor:
             dragOverPlaylistId === 'liked'
               ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, transparent)'
               : activeTab === 'liked'
@@ -109,17 +97,11 @@ export const SidebarPlaylists: React.FC<SidebarPlaylistsProps> = ({ onOpenContex
               ? '#ffffff'
               : '#a1a1aa',
           fontWeight: activeTab === 'liked' ? 600 : 400,
-          '&:hover': {
-            color: '#ffffff',
-            bgcolor: 'rgba(255, 255, 255, 0.06)',
-          },
         }}
       >
-        <Heart size={14} className="text-pink-500 pointer-events-none" />
-        <Typography variant="body2" noWrap sx={{ fontSize: '12px', fontWeight: 'inherit' }}>
-          Liked Songs
-        </Typography>
-      </Box>
+        <Heart size={14} className="text-pink-500 pointer-events-none shrink-0" />
+        <span className="text-xs truncate">Liked Songs</span>
+      </button>
 
       {/* User Playlists */}
       {playlists.map((pl) => {
@@ -127,9 +109,9 @@ export const SidebarPlaylists: React.FC<SidebarPlaylistsProps> = ({ onOpenContex
         const isDragOver = dragOverPlaylistId === pl.id;
 
         return (
-          <Box
+          <button
             key={pl.id}
-            component="button"
+            type="button"
             onDragEnter={(e) => e.preventDefault()}
             onDragOver={(e) => {
               e.preventDefault();
@@ -147,19 +129,9 @@ export const SidebarPlaylists: React.FC<SidebarPlaylistsProps> = ({ onOpenContex
               setActiveTab('playlists');
               setActivePlaylistId(pl.id);
             }}
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 1.25,
-              textAlign: 'left',
-              fontSize: '12px',
-              py: 0.75,
-              px: 1.5,
-              borderRadius: '8px',
-              border: '1px solid transparent',
-              cursor: 'pointer',
-              transition: 'all 0.15s ease',
-              bgcolor: isDragOver
+            className="flex items-center gap-2.5 text-left text-xs py-1.5 px-3 rounded-lg border border-transparent cursor-pointer transition-all duration-150 hover:text-white hover:bg-white/6"
+            style={{
+              backgroundColor: isDragOver
                 ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, transparent)'
                 : isCurrentActive
                 ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)'
@@ -170,28 +142,13 @@ export const SidebarPlaylists: React.FC<SidebarPlaylistsProps> = ({ onOpenContex
                 ? '#ffffff'
                 : '#a1a1aa',
               fontWeight: isCurrentActive ? 600 : 400,
-              '&:hover': {
-                color: '#ffffff',
-                bgcolor: 'rgba(255, 255, 255, 0.06)',
-              },
             }}
           >
-            <Music size={14} className="pointer-events-none text-zinc-400" />
-            <Typography
-              variant="body2"
-              sx={{
-                fontSize: '12px',
-                fontWeight: 'inherit',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {pl.name}
-            </Typography>
-          </Box>
+            <Music size={14} className="pointer-events-none text-zinc-400 shrink-0" />
+            <span className="text-xs truncate">{pl.name}</span>
+          </button>
         );
       })}
-    </Box>
+    </div>
   );
 };

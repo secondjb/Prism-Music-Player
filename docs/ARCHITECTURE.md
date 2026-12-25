@@ -13,11 +13,11 @@ Prism Music Player is built on **Tauri v2**, combining a high-performance, low-l
 +-----------------------------------------------------------------------------------+
 |                                React 18 Frontend                                  |
 |                                                                                   |
-|  [App.tsx] Router, Root Scaffolding & ThemeProvider (prismDarkTheme)              |
+|  [App.tsx] Router, Root Scaffolding & Ambient Album-Art Backdrop                   |
 |     ├── [Header.tsx] Search & Navigation Header                                  |
 |     ├── [Sidebar.tsx] Coordinator -> [sidebar/{Nav, Playlists, ContextMenu}]      |
 |     ├── [BottomBar.tsx] Coordinator -> [player/{TrackInfo, Controls, Volume, ...}]|
-|     ├── [QueueDrawer.tsx] M3 Drawer -> [queue/{ItemRow, ContextMenu}]             |
+|     ├── [QueueDrawer.tsx] Base UI Drawer -> [queue/{ItemRow, ContextMenu}]        |
 |     ├── [TrackTableView.tsx] RevoGrid Virtual Data Grid                           |
 |     ├── [LyricsView.tsx] Split/Centered Lyrics -> [lyrics/*]                      |
 |     ├── [SettingsView.tsx] Coordinator -> [settings/{Library, Audio, Lyrics, ...}]|
@@ -27,7 +27,8 @@ Prism Music Player is built on **Tauri v2**, combining a high-performance, low-l
 |     ├── [StatsView] Coordinator -> [stats/{Cards, Charts, Leaderboards}]          |
 |     └── [FilterView] Tag & Frequency Audio Filter                                 |
 |                                                                                   |
-|  Theme: [src/theme/prismTheme.ts] (MUI Dark Theme + Dynamic CSS Palette)          |
+|  UI System: [src/components/ui/] (@base-ui/react + Tailwind CSS v4 + --color-accent)
+|  Tests: Vitest 5 (`unit` Node + `ui` happy-dom/RTL projects)                      |
 |  State: [usePlayerStore] (Zustand + Persist)                                      |
 |  Lifecycle: [useAudioPlayback] (Sync loop, MediaSession, Web Audio Taskbar sync)  |
 +-----------------------------------------▲-----------------------------------------+

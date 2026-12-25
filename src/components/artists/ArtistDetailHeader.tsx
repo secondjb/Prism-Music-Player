@@ -1,9 +1,6 @@
 import React, { useState } from 'react';
-import Box from '@mui/material/Box';
-import Typography from '@mui/material/Typography';
-import IconButton from '@mui/material/IconButton';
-import Tooltip from '@mui/material/Tooltip';
 import { ChevronLeft, RefreshCw, User } from 'lucide-react';
+import { IconButton, Tooltip } from '../ui';
 import type { Track } from '../../types/player';
 import { fetchArtistImage, useArtistImage } from '../../utils/artistImageFetcher';
 
@@ -40,91 +37,49 @@ export const ArtistDetailHeader: React.FC<ArtistDetailHeaderProps> = ({
   };
 
   return (
-    <Box
-      sx={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 2,
-        mb: 3,
-        position: 'sticky',
-        top: 0,
-        bgcolor: 'rgba(255, 255, 255, 0.05)',
-        backdropFilter: 'blur(20px)',
-        border: '1px solid rgba(255, 255, 255, 0.1)',
-        borderRadius: '16px',
-        px: 2.5,
-        py: 1.5,
-        zIndex: 10,
-        boxShadow: '0 4px 20px rgba(0, 0, 0, 0.2)',
-        my: 1,
-      }}
-    >
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, minWidth: 0 }}>
+    <div className="flex items-center justify-between gap-4 mb-6 sticky top-0 bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl px-5 py-3 z-10 shadow-[0_4px_20px_rgba(0,0,0,0.2)] my-2">
+      <div className="flex items-center gap-4 min-w-0">
         <IconButton
           onClick={onBack}
-          sx={{
-            color: '#ffffff',
-            p: 1,
-            borderRadius: '10px',
-            '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.1)' },
-          }}
+          aria-label="Back to Artists"
+          className="text-white p-2 rounded-[10px] hover:bg-white/10"
         >
           <ChevronLeft size={22} />
         </IconButton>
 
-        <Box
-          sx={{
-            width: 56,
-            height: 56,
-            borderRadius: '50%',
-            overflow: 'hidden',
-            flexShrink: 0,
-            bgcolor: '#18181b',
-            border: '1px solid rgba(255, 255, 255, 0.15)',
-            boxShadow: '0 4px 14px rgba(0, 0, 0, 0.35)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
+        <div className="w-14 h-14 rounded-full overflow-hidden shrink-0 bg-zinc-900 border border-white/15 shadow-[0_4px_14px_rgba(0,0,0,0.35)] flex items-center justify-center">
           {displayedImage ? (
-            <Box
-              component="img"
+            <img
               src={displayedImage}
               alt={artistName}
-              sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
+              className="w-full h-full object-cover"
             />
           ) : (
             <User size={24} className="text-zinc-500" />
           )}
-        </Box>
+        </div>
 
-        <Box sx={{ minWidth: 0 }}>
-          <Typography variant="h5" noWrap sx={{ fontWeight: 800, color: '#ffffff', letterSpacing: '-0.02em' }}>
+        <div className="min-w-0">
+          <h5 className="text-2xl font-extrabold text-white tracking-[-0.02em] truncate">
             {artistName}
-          </Typography>
-          <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 500 }}>
+          </h5>
+          <span className="text-xs text-zinc-400 font-medium">
             {totalSongs} total song{totalSongs === 1 ? '' : 's'}
-          </Typography>
-        </Box>
-      </Box>
+          </span>
+        </div>
+      </div>
 
-      <Tooltip title="Refresh artist image from public API" arrow>
+      <Tooltip title="Refresh artist image from public API">
         <IconButton
-          size="small"
+          size="sm"
           onClick={handleRefreshImage}
           disabled={isRefreshing}
-          sx={{
-            color: '#a1a1aa',
-            p: 1,
-            borderRadius: '10px',
-            '&:hover': { color: '#ffffff', bgcolor: 'rgba(255, 255, 255, 0.1)' },
-          }}
+          aria-label="Refresh artist image"
+          className="text-zinc-400 p-2 rounded-[10px] hover:text-white hover:bg-white/10"
         >
           <RefreshCw size={16} className={isRefreshing ? 'animate-spin' : ''} />
         </IconButton>
       </Tooltip>
-    </Box>
+    </div>
   );
 };

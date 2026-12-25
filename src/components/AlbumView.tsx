@@ -1,5 +1,4 @@
 import React from 'react';
-import Box from '@mui/material/Box';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { TrackList } from './TrackList';
 import { useTrackArt } from '../utils/useTrackArt';
@@ -25,7 +24,7 @@ export const AlbumView: React.FC = () => {
   };
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', overflowY: 'auto', pr: 1, pb: 16 }} className="custom-scrollbar">
+    <div className="flex flex-col h-full overflow-y-auto pr-1 pb-16 custom-scrollbar">
       <AlbumDetailHeader
         albumName={selectedAlbum}
         artistName={artistName}
@@ -35,19 +34,9 @@ export const AlbumView: React.FC = () => {
         onBack={() => setActiveTab('albums')}
       />
 
-      <Box
-        sx={{
-          bgcolor: 'rgba(255, 255, 255, 0.05)',
-          borderRadius: '16px',
-          border: '1px solid rgba(255, 255, 255, 0.1)',
-          px: { xs: 1.5, sm: 3 },
-          pt: 2,
-          pb: 6,
-          boxShadow: '0 8px 32px rgba(0, 0, 0, 0.3)',
-        }}
-      >
+      <div className="bg-white/5 rounded-2xl border border-white/10 px-3 sm:px-6 pt-4 pb-12 shadow-[0_8px_32px_rgba(0,0,0,0.3)]">
         <TrackList tracks={albumTracks} hideControls autoHeight />
-      </Box>
-    </Box>
+      </div>
+    </div>
   );
 };

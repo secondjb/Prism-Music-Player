@@ -1,11 +1,4 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
-import Box from '@mui/material/Box';
-import Stack from '@mui/material/Stack';
-import Typography from '@mui/material/Typography';
-import Button from '@mui/material/Button';
-import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
-import ToggleButton from '@mui/material/ToggleButton';
-import Tooltip from '@mui/material/Tooltip';
 import { Music, User, Disc, Play, ChevronDown, ChevronUp } from 'lucide-react';
 import { TopItem, formatDuration } from '../../utils/statsAggregation';
 import { Track } from '../../types/player';
@@ -15,6 +8,8 @@ import { getTrackArtists, normalizeArtistKey } from '../../utils/artistParser';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { observeVisibility } from '../../utils/sharedIntersectionObserver';
 import { TrackContextMenu, TrackContextMenuState } from '../common/TrackContextMenu';
+import { Button, ToggleGroup, ToggleGroupItem, Tooltip } from '../ui';
+import { cn } from '../../utils/cn';
 
 export interface StatsLeaderboardsProps {
   topSongs: TopItem[];
@@ -82,38 +77,19 @@ const LeaderboardItemRow: React.FC<LeaderboardItemRowProps> = React.memo(({
   );
   const art = type === 'artist' ? artistArt : trackArt;
 
-  // Outlined Podium Medals (1: Gold, 2: Silver, 3: Bronze)
-  const rankStyle = useMemo(() => {
+  const rankClassName = useMemo(() => {
     if (rank === 1) {
-      return {
-        bgcolor: 'rgba(234, 179, 8, 0.16)',
-        border: '1px solid rgba(234, 179, 8, 0.55)',
-        color: '#facc15',
-        boxShadow: '0 0 10px rgba(234, 179, 8, 0.25)',
-      };
+      return 'bg-yellow-500/16 border border-yellow-500/55 text-yellow-400 shadow-[0_0_10px_rgba(234,179,8,0.25)]';
     }
     if (rank === 2) {
-      return {
-        bgcolor: 'rgba(255, 255, 255, 0.08)',
-        border: '1px solid rgba(255, 255, 255, 0.22)',
-        color: '#f4f4f5',
-      };
+      return 'bg-white/8 border border-white/22 text-zinc-100';
     }
     if (rank === 3) {
-      return {
-        bgcolor: 'rgba(217, 119, 6, 0.15)',
-        border: '1px solid rgba(217, 119, 6, 0.35)',
-        color: '#fbbf24',
-      };
+      return 'bg-amber-600/15 border border-amber-600/35 text-amber-400';
     }
-    return {
-      bgcolor: 'transparent',
-      border: '1px solid transparent',
-      color: 'rgba(255, 255, 255, 0.45)',
-    };
+    return 'bg-transparent border border-transparent text-white/45';
   }, [rank]);
 
-  // Clean secondary label
   const subtitle = useMemo(() => {
     if (type === 'track') {
       return item.artist || 'Unknown Artist';
@@ -131,77 +107,37 @@ const LeaderboardItemRow: React.FC<LeaderboardItemRowProps> = React.memo(({
     : `${item.name} — ${item.artist || 'Unknown Artist'} • Click to view album`;
 
   return (
-    <Tooltip title={tooltipText} enterDelay={400} placement="top" arrow>
-      <Box
+    <Tooltip title={tooltipText} delay={400} side="top">
+      <div
         ref={rowRef}
         onClick={handleClick}
         onContextMenu={handleContextMenu}
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          minHeight: 52,
-          py: 0.85,
-          px: 1.25,
-          borderRadius: '10px',
-          bgcolor: 'rgba(255, 255, 255, 0.03)',
-          border: '1px solid transparent',
-          cursor: 'pointer',
-          width: '100%',
-          boxSizing: 'border-box',
-          overflow: 'hidden',
-          transition: 'all 0.15s ease',
-          '&:hover': {
-            bgcolor: 'rgba(255, 255, 255, 0.07)',
-            borderColor: 'rgba(255, 255, 255, 0.08)',
-            '& .item-play-overlay': { opacity: 1 },
-          },
-        }}
+        className="group flex items-center justify-between min-h-[52px] py-[7px] px-2.5 rounded-[10px] bg-white/3 border border-transparent cursor-pointer w-full box-border overflow-hidden transition-all duration-150 hover:bg-white/7 hover:border-white/8"
       >
-        {/* Left Stack: Rank + Thumbnail + Title/Artist (All vertically centered) */}
-        <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0, flex: 1, mr: 1.5, overflow: 'hidden' }}>
+        {/* Left Stack: Rank + Thumbnail + Title/Artist */}
+        <div className="flex items-center min-w-0 flex-1 mr-3 overflow-hidden">
           {/* Centered Rank Medal Badge */}
-          <Box
-            sx={{
-              width: 24,
-              height: 24,
-              borderRadius: '6px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-              fontSize: '11px',
-              fontWeight: 800,
-              fontFamily: 'monospace',
-              mr: 1.25,
-              ...rankStyle,
-            }}
+          <div
+            className={cn(
+              'w-6 h-6 rounded-md flex items-center justify-center shrink-0 text-[11px] font-extrabold font-mono mr-2.5',
+              rankClassName
+            )}
           >
             {rank}
-          </Box>
+          </div>
 
           {/* Centered Media Thumbnail */}
-          <Box
-            sx={{
-              position: 'relative',
-              width: 38,
-              height: 38,
-              borderRadius: type === 'artist' ? '50%' : '8px',
-              overflow: 'hidden',
-              bgcolor: 'rgba(255, 255, 255, 0.05)',
-              border: '1px solid rgba(255, 255, 255, 0.1)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-              mr: 1.25,
-            }}
+          <div
+            className={cn(
+              'relative w-[38px] h-[38px] overflow-hidden bg-white/5 border border-white/10 flex items-center justify-center shrink-0 mr-2.5',
+              type === 'artist' ? 'rounded-full' : 'rounded-lg'
+            )}
           >
             {art ? (
               <img
                 src={art}
                 alt={item.name}
-                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                className="w-full h-full object-cover"
                 loading="lazy"
               />
             ) : type === 'artist' ? (
@@ -214,150 +150,39 @@ const LeaderboardItemRow: React.FC<LeaderboardItemRowProps> = React.memo(({
 
             {/* Hover Play cue for playable tracks */}
             {type === 'track' && matchedTrack && (
-              <Box
-                className="item-play-overlay"
-                sx={{
-                  position: 'absolute',
-                  inset: 0,
-                  bgcolor: 'rgba(0, 0, 0, 0.55)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  opacity: 0,
-                  transition: 'opacity 0.15s ease',
-                  color: '#ffffff',
-                }}
-              >
+              <div className="absolute inset-0 bg-black/55 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-150 text-white">
                 <Play size={14} fill="#ffffff" />
-              </Box>
+              </div>
             )}
-          </Box>
+          </div>
 
-          {/* Centered 2-Line Text Content with strict Ellipsis truncation and MUI Box scaffolding */}
-          <Box
-            sx={{
-              minWidth: 0,
-              flex: 1,
-              overflow: 'hidden',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'center',
-            }}
-          >
-            {/* Title Scaffolding */}
-            <Box
-              sx={{
-                minWidth: 0,
-                maxWidth: {
-                  xs: '100%',
-                  sm: 'min(100%, 280px)',
-                  md: 'min(100%, 340px)',
-                  lg: 'min(100%, 420px)',
-                },
-                overflow: 'hidden',
-              }}
-            >
-              <Typography
-                noWrap
-                variant="body2"
-                sx={{
-                  fontSize: '13px',
-                  fontWeight: 600,
-                  color: '#ffffff',
-                  lineHeight: 1.25,
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                  width: '100%',
-                  display: 'block',
-                }}
-              >
+          {/* Centered 2-Line Text Content with strict Ellipsis truncation */}
+          <div className="min-w-0 flex-1 overflow-hidden flex flex-col justify-center">
+            <div className="min-w-0 max-w-full sm:max-w-[min(100%,280px)] md:max-w-[min(100%,340px)] lg:max-w-[min(100%,420px)] overflow-hidden">
+              <span className="text-[13px] font-semibold text-white leading-tight overflow-hidden text-ellipsis whitespace-nowrap w-full block">
                 {item.name}
-              </Typography>
-            </Box>
+              </span>
+            </div>
 
-            {/* Capped Subtitle (Artist / Metadata) Scaffolding */}
-            <Box
-              sx={{
-                minWidth: 0,
-                maxWidth: {
-                  xs: '100%',
-                  sm: 'min(100%, 220px)',
-                  md: 'min(100%, 260px)',
-                  lg: 'min(100%, 300px)',
-                },
-                overflow: 'hidden',
-                mt: '2px',
-              }}
-            >
-              <Typography
-                noWrap
-                variant="caption"
-                sx={{
-                  color: '#a1a1aa',
-                  fontSize: '11px',
-                  lineHeight: 1.25,
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                  width: '100%',
-                  display: 'block',
-                }}
-              >
+            <div className="min-w-0 max-w-full sm:max-w-[min(100%,220px)] md:max-w-[min(100%,260px)] lg:max-w-[min(100%,300px)] overflow-hidden mt-0.5">
+              <span className="text-zinc-400 text-[11px] leading-tight overflow-hidden text-ellipsis whitespace-nowrap w-full block">
                 {subtitle}
-              </Typography>
-            </Box>
-          </Box>
-        </Box>
+              </span>
+            </div>
+          </div>
+        </div>
 
-        {/* Right Stacked Stat Pill (Time + Plays both visible and vertically centered) */}
-        <Box
-          sx={{
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'flex-end',
-            justifyContent: 'center',
-            minWidth: 68,
-            px: 1,
-            py: 0.4,
-            borderRadius: '8px',
-            bgcolor: 'rgba(255, 255, 255, 0.04)',
-            border: '1px solid rgba(255, 255, 255, 0.06)',
-            flexShrink: 0,
-          }}
-        >
-          {/* Primary sorted metric */}
-          <Typography
-            variant="caption"
-            sx={{
-              fontFamily: 'monospace',
-              fontSize: '11px',
-              fontWeight: 700,
-              color: '#ffffff',
-              lineHeight: 1.2,
-              whiteSpace: 'nowrap',
-            }}
-          >
+        {/* Right Stacked Stat Pill */}
+        <div className="flex flex-col items-end justify-center min-w-[68px] px-2 py-1 rounded-lg bg-white/4 border border-white/6 shrink-0">
+          <span className="font-mono text-[11px] font-bold text-white leading-tight whitespace-nowrap">
             {leaderboardMetric === 'time' ? formatDuration(item.listened_ms) : `${item.count} plays`}
-          </Typography>
+          </span>
 
-          {/* Secondary companion metric */}
-          <Typography
-            variant="caption"
-            sx={{
-              fontFamily: 'monospace',
-              fontSize: '10px',
-              fontWeight: 500,
-              color: '#a1a1aa',
-              lineHeight: 1.2,
-              mt: '2px',
-              whiteSpace: 'nowrap',
-            }}
-          >
+          <span className="font-mono text-[10px] font-medium text-zinc-400 leading-tight mt-0.5 whitespace-nowrap">
             {leaderboardMetric === 'time' ? `${item.count} plays` : formatDuration(item.listened_ms)}
-          </Typography>
-        </Box>
-      </Box>
+          </span>
+        </div>
+      </div>
     </Tooltip>
   );
 });
@@ -372,7 +197,6 @@ export const StatsLeaderboards: React.FC<StatsLeaderboardsProps> = ({
   libraryTracks = [],
 }) => {
   const [activeCategory, setActiveCategory] = useState<LeaderboardCategory>('all');
-  // Single shared visible count across all 3 categories so they stay perfectly in sync
   const [visibleCount, setVisibleCount] = useState<number>(5);
   const [contextMenu, setContextMenu] = useState<TrackContextMenuState | null>(null);
 
@@ -383,7 +207,6 @@ export const StatsLeaderboards: React.FC<StatsLeaderboardsProps> = ({
   const setQueue = usePlayerStore((s) => s.setQueue);
   const playIndex = usePlayerStore((s) => s.playIndex);
 
-  // Fast O(1) track lookup maps for artwork & navigation
   const lookupMaps = useMemo(() => {
     const bySong = new Map<string, Track>();
     const byArtist = new Map<string, Track>();
@@ -408,7 +231,6 @@ export const StatsLeaderboards: React.FC<StatsLeaderboardsProps> = ({
     return { bySong, byArtist, byAlbum };
   }, [libraryTracks]);
 
-  // Max items across active categories
   const maxAvailable = useMemo(() => {
     if (activeCategory === 'tracks') return topSongs.length;
     if (activeCategory === 'artists') return topArtists.length;
@@ -469,65 +291,35 @@ export const StatsLeaderboards: React.FC<StatsLeaderboardsProps> = ({
     const visibleItems = items.slice(0, visibleCount);
 
     return (
-      <Box
-        sx={{
-          borderRadius: '16px',
-          p: 2,
-          border: '1px solid rgba(255, 255, 255, 0.08)',
-          bgcolor: 'rgba(22, 22, 28, 0.5)',
-          backdropFilter: 'blur(16px)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 1.5,
-          width: '100%',
-          minWidth: 0,
-          boxSizing: 'border-box',
-        }}
-      >
+      <div className="rounded-2xl p-4 border border-white/8 bg-[rgba(22,22,28,0.5)] backdrop-blur-2xl flex flex-col gap-3 w-full min-w-0 box-border">
         {/* Card Header */}
-        <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
-          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-            <Box
-              sx={{
-                width: 28,
-                height: 28,
-                borderRadius: '8px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                bgcolor: `color-mix(in srgb, ${themeColors.stop1} 10%, transparent)`,
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div
+              className="w-7 h-7 rounded-lg flex items-center justify-center"
+              style={{
+                backgroundColor: `color-mix(in srgb, ${themeColors.stop1} 10%, transparent)`,
                 color: themeColors.stop1,
               }}
             >
               <IconComponent size={15} />
-            </Box>
-            <Typography
-              variant="caption"
-              sx={{ fontWeight: 700, color: '#ffffff', textTransform: 'uppercase', letterSpacing: '0.05em' }}
-            >
+            </div>
+            <span className="text-xs font-bold text-white uppercase tracking-wider">
               {title}
-            </Typography>
-          </Stack>
+            </span>
+          </div>
 
-          <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '11px', fontFamily: 'monospace' }}>
+          <span className="text-zinc-400 text-[11px] font-mono">
             {items.length > 0 ? `${items.length} total` : 'None'}
-          </Typography>
-        </Stack>
+          </span>
+        </div>
 
-        {/* Natural-flowing list with no inner scrollbar (all categories stay equal height) */}
-        <Box
-          sx={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 0.75,
-            width: '100%',
-            overflow: 'visible',
-          }}
-        >
+        {/* Natural-flowing list */}
+        <div className="flex flex-col gap-1.5 w-full overflow-visible">
           {visibleItems.length === 0 ? (
-            <Box sx={{ py: 6, textAlign: 'center', color: 'text.secondary' }}>
-              <Typography variant="caption">No plays logged in this time range</Typography>
-            </Box>
+            <div className="py-12 text-center text-zinc-400">
+              <span className="text-xs">No plays logged in this time range</span>
+            </div>
           ) : (
             visibleItems.map((item, idx) => {
               let matched: Track | undefined;
@@ -554,106 +346,60 @@ export const StatsLeaderboards: React.FC<StatsLeaderboardsProps> = ({
               );
             })
           )}
-        </Box>
-      </Box>
+        </div>
+      </div>
     );
   };
 
   return (
-    <Box ref={leaderboardsRootRef} sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+    <div ref={leaderboardsRootRef} className="flex flex-col gap-4">
       {/* Top Header Toolbar: Category Tabs + Time/Plays Metric Toggle */}
-      <Stack
-        direction={{ xs: 'column', sm: 'row' }}
-        spacing={1.5}
-        sx={{ alignItems: { xs: 'flex-start', sm: 'center' }, justifyContent: 'space-between' }}
-      >
-        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-          <Typography
-            variant="caption"
-            sx={{ fontWeight: 700, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.05em' }}
-          >
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider">
             Leaderboards
-          </Typography>
+          </span>
 
           {/* Category Filter Tabs */}
-          <ToggleButtonGroup
-            size="small"
+          <ToggleGroup
+            size="sm"
             value={activeCategory}
             exclusive
-            onChange={(_, val) => {
-              if (val) setActiveCategory(val);
+            onValueChange={(val) => {
+              if (val) setActiveCategory(val as LeaderboardCategory);
             }}
-            sx={{
-              bgcolor: 'rgba(255, 255, 255, 0.04)',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
-              borderRadius: '10px',
-              p: 0.25,
-              '& .MuiToggleButtonGroup-grouped': {
-                border: 0,
-                borderRadius: '6px !important',
-                px: 1.25,
-                py: 0.35,
-                fontSize: '11px',
-                fontWeight: 600,
-                color: '#a1a1aa',
-                textTransform: 'none',
-                '&.Mui-selected': {
-                  bgcolor: 'rgba(255, 255, 255, 0.12)',
-                  color: '#ffffff',
-                },
-              },
-            }}
+            className="bg-white/4 border-white/8 rounded-[10px] p-0.5"
           >
-            <ToggleButton value="all">All</ToggleButton>
-            <ToggleButton value="tracks">Tracks</ToggleButton>
-            <ToggleButton value="artists">Artists</ToggleButton>
-            <ToggleButton value="albums">Albums</ToggleButton>
-          </ToggleButtonGroup>
-        </Stack>
+            <ToggleGroupItem value="all" className="text-[11px] font-semibold">All</ToggleGroupItem>
+            <ToggleGroupItem value="tracks" className="text-[11px] font-semibold">Tracks</ToggleGroupItem>
+            <ToggleGroupItem value="artists" className="text-[11px] font-semibold">Artists</ToggleGroupItem>
+            <ToggleGroupItem value="albums" className="text-[11px] font-semibold">Albums</ToggleGroupItem>
+          </ToggleGroup>
+        </div>
 
         {/* Time / Plays Metric Selector */}
-        <ToggleButtonGroup
-          size="small"
+        <ToggleGroup
+          size="sm"
           value={leaderboardMetric}
           exclusive
-          onChange={(_, val) => {
-            if (val) onMetricChange(val);
+          onValueChange={(val) => {
+            if (val) onMetricChange(val as 'time' | 'plays');
           }}
-          sx={{
-            bgcolor: 'rgba(255, 255, 255, 0.04)',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            borderRadius: '10px',
-            p: 0.25,
-            '& .MuiToggleButtonGroup-grouped': {
-              border: 0,
-              borderRadius: '6px !important',
-              px: 1.5,
-              py: 0.35,
-              fontSize: '11px',
-              fontWeight: 600,
-              color: '#a1a1aa',
-              '&.Mui-selected': {
-                bgcolor: 'var(--color-stop-1, #6366f1)',
-                color: '#ffffff',
-              },
-            },
-          }}
+          className="bg-white/4 border-white/8 rounded-[10px] p-0.5"
         >
-          <ToggleButton value="time">Time</ToggleButton>
-          <ToggleButton value="plays">Plays</ToggleButton>
-        </ToggleButtonGroup>
-      </Stack>
+          <ToggleGroupItem value="time" className="text-[11px] font-semibold">Time</ToggleGroupItem>
+          <ToggleGroupItem value="plays" className="text-[11px] font-semibold">Plays</ToggleGroupItem>
+        </ToggleGroup>
+      </div>
 
       {/* Grid Layout of Leaderboard Categories */}
-      <Box
-        sx={{
-          display: 'grid',
-          gridTemplateColumns: activeCategory === 'all'
-            ? { xs: '1fr', md: 'repeat(3, minmax(0, 1fr))' }
-            : 'minmax(0, 1fr)',
-          gap: 2,
-          width: '100%',
-        }}
+      <div
+        className={cn(
+          'grid gap-4 w-full',
+          activeCategory === 'all'
+            ? 'grid-cols-1 md:grid-cols-3'
+            : 'grid-cols-1'
+        )}
       >
         {(activeCategory === 'all' || activeCategory === 'tracks') &&
           renderCategoryCard('tracks', 'Top Tracks', Music, topSongs, handleTrackClick)}
@@ -663,69 +409,30 @@ export const StatsLeaderboards: React.FC<StatsLeaderboardsProps> = ({
 
         {(activeCategory === 'all' || activeCategory === 'albums') &&
           renderCategoryCard('albums', 'Top Albums', Disc, topAlbums, handleAlbumClick)}
-      </Box>
+      </div>
 
-      {/* Consolidated Master Pagination Controls (Increases/Collapses all categories together) */}
+      {/* Consolidated Master Pagination Controls */}
       {maxAvailable > 0 && (
-        <Box
-          sx={{
-            display: 'flex',
-            flexDirection: { xs: 'column', sm: 'row' },
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            p: 1.75,
-            borderRadius: '16px',
-            bgcolor: 'rgba(22, 22, 28, 0.5)',
-            backdropFilter: 'blur(16px)',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            gap: 1.5,
-            width: '100%',
-            boxSizing: 'border-box',
-          }}
-        >
-          <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline' }}>
-            <Typography
-              variant="body2"
-              sx={{ fontWeight: 600, color: '#ffffff', fontSize: '12px', lineHeight: 1.4 }}
-            >
+        <div className="flex flex-col sm:flex-row items-center justify-between p-3.5 rounded-2xl bg-[rgba(22,22,28,0.5)] backdrop-blur-2xl border border-white/8 gap-3 w-full box-border">
+          <div className="flex items-baseline gap-2">
+            <span className="font-semibold text-white text-xs leading-snug">
               {`Showing Top ${Math.min(visibleCount, maxAvailable)} across ${
                 activeCategory === 'all' ? 'all categories' : activeCategory
               }`}
-            </Typography>
-            <Typography
-              variant="caption"
-              sx={{
-                color: 'text.secondary',
-                fontSize: '11px',
-                fontFamily: 'monospace',
-                lineHeight: 1.4,
-              }}
-            >
+            </span>
+            <span className="text-zinc-400 text-[11px] font-mono leading-snug">
               {`(${maxAvailable} total logged)`}
-            </Typography>
-          </Stack>
+            </span>
+          </div>
 
-          <Stack direction="row" spacing={1.25}>
+          <div className="flex items-center gap-2.5">
             {visibleCount < maxAvailable && (
               <Button
-                size="small"
-                variant="contained"
+                size="sm"
+                variant="primary"
                 onClick={handleShowMoreAll}
                 endIcon={<ChevronDown size={14} />}
-                sx={{
-                  bgcolor: 'var(--color-stop-1, #6366f1)',
-                  color: '#ffffff',
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  textTransform: 'none',
-                  px: 2,
-                  py: 0.6,
-                  borderRadius: '8px',
-                  '&:hover': {
-                    bgcolor: 'var(--color-stop-1, #6366f1)',
-                    opacity: 0.9,
-                  },
-                }}
+                className="text-[11px] font-semibold px-4 py-1.5 h-auto rounded-lg"
               >
                 Show More (+5)
               </Button>
@@ -733,33 +440,20 @@ export const StatsLeaderboards: React.FC<StatsLeaderboardsProps> = ({
 
             {visibleCount > 5 && (
               <Button
-                size="small"
-                variant="outlined"
+                size="sm"
+                variant="outline"
                 onClick={handleCollapseAll}
                 endIcon={<ChevronUp size={14} />}
-                sx={{
-                  borderColor: 'rgba(255, 255, 255, 0.15)',
-                  color: '#ffffff',
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  textTransform: 'none',
-                  px: 2,
-                  py: 0.6,
-                  borderRadius: '8px',
-                  '&:hover': {
-                    bgcolor: 'rgba(255, 255, 255, 0.08)',
-                    borderColor: 'rgba(255, 255, 255, 0.25)',
-                  },
-                }}
+                className="border-white/15 text-white text-[11px] font-semibold px-4 py-1.5 h-auto rounded-lg hover:bg-white/8 hover:border-white/25"
               >
                 Collapse to Top 5
               </Button>
             )}
-          </Stack>
-        </Box>
+          </div>
+        </div>
       )}
 
       <TrackContextMenu menu={contextMenu} onClose={handleCloseContextMenu} />
-    </Box>
+    </div>
   );
 };

@@ -5,9 +5,7 @@ import { Track, DjQuery, DjQueryResult } from '../types/player';
 import { ArtistLinks } from './common/ArtistLinks';
 import { filterAndSortTracksByRelevance } from '../utils/searchRelevance';
 import { invoke } from '@tauri-apps/api/core';
-import Slider from '@mui/material/Slider';
-import Checkbox from '@mui/material/Checkbox';
-import { ThemeProvider } from '@mui/material/styles';
+import { Slider, Checkbox } from './ui';
 import { isWordSyncedLrc, hasLrcTimestamps } from '../utils/lrclibFetcher';
 import { hasTranslationInLyrics } from '../utils/lyricsParser';
 import {
@@ -32,8 +30,6 @@ import {
 } from 'lucide-react';
 
 type LyricsFilterType = 'translation' | 'wordSynced' | 'synced' | 'unsynced';
-
-import { prismDarkTheme } from '../theme/prismTheme';
 
 // Lazy-loaded Track Row with Album Art Thumbnail & Hover Play Button
 const FilterTrackRow: React.FC<{
@@ -669,7 +665,6 @@ let savedFilterScrollTop = 0;
   }, []);
 
   return (
-    <ThemeProvider theme={prismDarkTheme}>
       <div 
         ref={scrollContainerRef}
         onScroll={(e) => {
@@ -1274,21 +1269,17 @@ let savedFilterScrollTop = 0;
             )}
           </div>
 
-          {/* Row 3: Material UI Range Sliders (@mui/material/Slider) */}
+          {/* Row 3: Range Sliders */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-3 border-t border-white/5">
-            {/* MUI Range Slider: Release Year */}
+            {/* Range Slider: Release Year */}
             <div className="flex flex-col gap-1 p-3.5 rounded-2xl bg-white/5 border border-white/5">
               <div className="flex items-center justify-between text-xs mb-1">
-                <span className="font-semibold text-zinc-300 flex items-center gap-1">
+                <span className="font-semibold text-zinc-300 flex items-center gap-2">
                   <Checkbox
                     checked={useYearFilter}
-                    onChange={(e) => handleYearFilterChange(e.target.checked)}
-                    size="small"
-                    sx={{
-                      color: 'var(--color-stop-1, #6366f1)',
-                      p: 0.5,
-                      '&.Mui-checked': { color: 'var(--color-stop-1, #6366f1)' },
-                    }}
+                    onChange={(checked) => handleYearFilterChange(checked)}
+                    size="sm"
+                    aria-label="Enable Release Year filter"
                   />
                   Release Year Range
                 </span>
@@ -1296,52 +1287,29 @@ let savedFilterScrollTop = 0;
                   {useYearFilter ? `${yearRange[0]} - ${yearRange[1]}` : 'Any Year'}
                 </span>
               </div>
-              <div className="px-2 pt-1">
+              <div className={`px-2 pt-1 ${useYearFilter ? 'opacity-100' : 'opacity-60'}`}>
                 <Slider
                   value={yearRange}
-                  onChange={(_, val) => {
+                  onChange={(val) => {
                     setYearRange(val as [number, number]);
                     if (!useYearFilter) handleYearFilterChange(true);
                   }}
-                  onPointerDown={() => {
-                    if (!useYearFilter) handleYearFilterChange(true);
-                  }}
-                  valueLabelDisplay="auto"
                   min={minLibraryYear}
                   max={maxLibraryYear}
-                  sx={{
-                    color: 'var(--color-stop-1, #6366f1)',
-                    opacity: useYearFilter ? 1 : 0.6,
-                    '& .MuiSlider-thumb': {
-                      width: 16,
-                      height: 16,
-                      border: '2px solid var(--color-stop-1, #6366f1)',
-                      '&:hover, &.Mui-focusVisible': {
-                        boxShadow: '0px 0px 0px 8px color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
-                      },
-                    },
-                    '& .MuiSlider-rail': {
-                      backgroundColor: 'rgba(255, 255, 255, 0.15)',
-                      opacity: 1,
-                    },
-                  }}
+                  aria-label="Release Year Range"
                 />
               </div>
             </div>
 
-            {/* MUI Range Slider: Bitrate (kbps) */}
+            {/* Range Slider: Bitrate (kbps) */}
             <div className="flex flex-col gap-1 p-3.5 rounded-2xl bg-white/5 border border-white/5">
               <div className="flex items-center justify-between text-xs mb-1">
-                <span className="font-semibold text-zinc-300 flex items-center gap-1">
+                <span className="font-semibold text-zinc-300 flex items-center gap-2">
                   <Checkbox
                     checked={useBitrateFilter}
-                    onChange={(e) => setUseBitrateFilter(e.target.checked)}
-                    size="small"
-                    sx={{
-                      color: 'var(--color-stop-3, #ec4899)',
-                      p: 0.5,
-                      '&.Mui-checked': { color: 'var(--color-stop-3, #ec4899)' },
-                    }}
+                    onChange={(checked) => setUseBitrateFilter(checked)}
+                    size="sm"
+                    aria-label="Enable Bitrate filter"
                   />
                   Bitrate Range (kbps)
                 </span>
@@ -1349,53 +1317,30 @@ let savedFilterScrollTop = 0;
                   {useBitrateFilter ? `${bitrateRange[0]} - ${bitrateRange[1]} kbps` : 'Any Bitrate'}
                 </span>
               </div>
-              <div className="px-2 pt-1">
+              <div className={`px-2 pt-1 ${useBitrateFilter ? 'opacity-100' : 'opacity-60'}`}>
                 <Slider
                   value={bitrateRange}
-                  onChange={(_, val) => {
+                  onChange={(val) => {
                     setBitrateRange(val as [number, number]);
                     if (!useBitrateFilter) setUseBitrateFilter(true);
                   }}
-                  onPointerDown={() => {
-                    if (!useBitrateFilter) setUseBitrateFilter(true);
-                  }}
-                  valueLabelDisplay="auto"
                   min={minLibraryBitrate}
                   max={maxLibraryBitrate}
                   step={maxLibraryBitrate > 6000 ? 64 : 32}
-                  sx={{
-                    color: 'var(--color-stop-3, #ec4899)',
-                    opacity: useBitrateFilter ? 1 : 0.6,
-                    '& .MuiSlider-thumb': {
-                      width: 16,
-                      height: 16,
-                      border: '2px solid var(--color-stop-3, #ec4899)',
-                      '&:hover, &.Mui-focusVisible': {
-                        boxShadow: '0px 0px 0px 8px color-mix(in srgb, var(--color-stop-3, #ec4899) 20%, transparent)',
-                      },
-                    },
-                    '& .MuiSlider-rail': {
-                      backgroundColor: 'rgba(255, 255, 255, 0.15)',
-                      opacity: 1,
-                    },
-                  }}
+                  aria-label="Bitrate Range"
                 />
               </div>
             </div>
 
-            {/* MUI Range Slider: BPM */}
+            {/* Range Slider: BPM */}
             <div className="flex flex-col gap-1 p-3.5 rounded-2xl bg-white/5 border border-white/5">
               <div className="flex items-center justify-between text-xs mb-1">
-                <span className="font-semibold text-zinc-300 flex items-center gap-1">
+                <span className="font-semibold text-zinc-300 flex items-center gap-2">
                   <Checkbox
                     checked={useBpmFilter}
-                    onChange={(e) => setUseBpmFilter(e.target.checked)}
-                    size="small"
-                    sx={{
-                      color: 'var(--color-stop-4, #d946ef)',
-                      p: 0.5,
-                      '&.Mui-checked': { color: 'var(--color-stop-4, #d946ef)' },
-                    }}
+                    onChange={(checked) => setUseBpmFilter(checked)}
+                    size="sm"
+                    aria-label="Enable BPM filter"
                   />
                   BPM Tag Range
                 </span>
@@ -1403,36 +1348,17 @@ let savedFilterScrollTop = 0;
                   {useBpmFilter ? `${bpmRange[0]} - ${bpmRange[1]} BPM` : 'Any BPM'}
                 </span>
               </div>
-              <div className="px-2 pt-1">
+              <div className={`px-2 pt-1 ${useBpmFilter ? 'opacity-100' : 'opacity-60'}`}>
                 <Slider
                   value={bpmRange}
-                  onChange={(_, val) => {
+                  onChange={(val) => {
                     setBpmRange(val as [number, number]);
                     if (!useBpmFilter) setUseBpmFilter(true);
                   }}
-                  onPointerDown={() => {
-                    if (!useBpmFilter) setUseBpmFilter(true);
-                  }}
-                  valueLabelDisplay="auto"
                   min={minLibraryBpm}
                   max={maxLibraryBpm}
                   step={5}
-                  sx={{
-                    color: 'var(--color-stop-4, #d946ef)',
-                    opacity: useBpmFilter ? 1 : 0.6,
-                    '& .MuiSlider-thumb': {
-                      width: 16,
-                      height: 16,
-                      border: '2px solid var(--color-stop-4, #d946ef)',
-                      '&:hover, &.Mui-focusVisible': {
-                        boxShadow: '0px 0px 0px 8px color-mix(in srgb, var(--color-stop-4, #d946ef) 20%, transparent)',
-                      },
-                    },
-                    '& .MuiSlider-rail': {
-                      backgroundColor: 'rgba(255, 255, 255, 0.15)',
-                      opacity: 1,
-                    },
-                  }}
+                  aria-label="BPM Tag Range"
                 />
               </div>
             </div>
@@ -1696,6 +1622,5 @@ let savedFilterScrollTop = 0;
           )}
         </div>
       </div>
-    </ThemeProvider>
   );
 };

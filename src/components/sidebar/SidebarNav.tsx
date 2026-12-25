@@ -1,6 +1,4 @@
 import React, { useState } from 'react';
-import Box from '@mui/material/Box';
-import Typography from '@mui/material/Typography';
 import {
   Library,
   Heart,
@@ -19,6 +17,7 @@ import {
 import { ActiveTab } from '../../types/player';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { SidebarPlaylists } from './SidebarPlaylists';
+import { cn } from '../../utils/cn';
 
 export interface SidebarNavProps {
   onOpenContextMenu: (pos: { top: number; left: number }, id: string, name: string) => void;
@@ -60,114 +59,68 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({ onOpenContextMenu }) => 
   };
 
   return (
-    <Box component="nav" sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-      <Typography
-        variant="caption"
-        sx={{
-          px: 1.5,
-          fontSize: '11px',
-          fontWeight: 700,
-          color: 'text.secondary',
-          textTransform: 'uppercase',
-          letterSpacing: '0.05em',
-          mb: 0.5,
-          userSelect: 'none',
-        }}
-      >
+    <nav className="flex flex-col gap-1">
+      <span className="px-3 text-[11px] font-bold text-zinc-400 uppercase tracking-[0.05em] mb-1 select-none">
         Navigation
-      </Typography>
+      </span>
 
       {navItems.map((item) => {
         const isActive = activeTab === item.id;
         const isPlaylists = item.id === 'playlists';
 
         return (
-          <Box key={item.id} sx={{ display: 'flex', flexDirection: 'column' }}>
-            <Box
-              component="button"
+          <div key={item.id} className="flex flex-col">
+            <button
+              type="button"
               onClick={() => handleNavClick(item.id)}
-              sx={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                px: 1.75,
-                py: 1.25,
-                borderRadius: '12px',
-                border: '1px solid',
-                borderColor: isActive ? 'rgba(255, 255, 255, 0.1)' : 'transparent',
-                bgcolor: isActive ? 'rgba(255, 255, 255, 0.12)' : 'transparent',
-                color: isActive ? '#ffffff' : '#a1a1aa',
-                cursor: 'pointer',
-                textAlign: 'left',
-                transition: 'all 0.15s ease',
-                '&:hover': {
-                  color: '#ffffff',
-                  bgcolor: isActive ? 'rgba(255, 255, 255, 0.15)' : 'rgba(255, 255, 255, 0.05)',
-                },
-              }}
+              className={cn(
+                'flex items-center justify-between px-3.5 py-2.5 rounded-xl border cursor-pointer text-left transition-all duration-150',
+                isActive
+                  ? 'border-white/10 bg-white/12 text-white hover:bg-white/15'
+                  : 'border-transparent bg-transparent text-zinc-400 hover:text-white hover:bg-white/5',
+              )}
             >
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                <Box
-                  sx={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    color: isActive ? 'var(--color-stop-1, #6366f1)' : '#a1a1aa',
-                  }}
+              <div className="flex items-center gap-3">
+                <span
+                  className="flex items-center"
+                  style={{ color: isActive ? 'var(--color-stop-1, #6366f1)' : '#a1a1aa' }}
                 >
                   {item.icon}
-                </Box>
-                <Typography variant="body2" sx={{ fontSize: '13px', fontWeight: isActive ? 600 : 500 }}>
+                </span>
+                <span className={cn('text-[13px]', isActive ? 'font-semibold' : 'font-medium')}>
                   {item.label}
-                </Typography>
-              </Box>
+                </span>
+              </div>
 
               {item.id === 'settings' && latestUpdateResult?.hasUpdate && (
-                <Box
-                  sx={{
-                    px: 0.75,
-                    py: 0.25,
-                    borderRadius: '10px',
-                    fontSize: '10px',
-                    fontWeight: 700,
-                    bgcolor: 'var(--color-stop-1, #6366f1)',
-                    color: '#ffffff',
-                    animation: 'pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite',
-                  }}
+                <span
+                  className="px-1.5 py-0.5 rounded-[10px] text-[10px] font-bold text-white animate-pulse"
+                  style={{ backgroundColor: 'var(--color-stop-1, #6366f1)' }}
                 >
                   Update
-                </Box>
+                </span>
               )}
 
               {isPlaylists && (
-                <Box
+                <span
                   onClick={(e) => {
                     e.stopPropagation();
                     setShowPlaylists(!showPlaylists);
                   }}
-                  sx={{
-                    p: 0.5,
-                    borderRadius: '6px',
-                    color: '#71717a',
-                    display: 'flex',
-                    alignItems: 'center',
-                    '&:hover': {
-                      color: '#ffffff',
-                      bgcolor: 'rgba(255, 255, 255, 0.1)',
-                    },
-                  }}
+                  className="p-1 rounded-md text-zinc-500 flex items-center hover:text-white hover:bg-white/10"
                 >
                   {showPlaylists ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-                </Box>
+                </span>
               )}
-            </Box>
+            </button>
 
             {/* Expandable Playlists Subtree */}
             {isPlaylists && showPlaylists && (
               <SidebarPlaylists onOpenContextMenu={onOpenContextMenu} />
             )}
-          </Box>
+          </div>
         );
       })}
-    </Box>
+    </nav>
   );
 };

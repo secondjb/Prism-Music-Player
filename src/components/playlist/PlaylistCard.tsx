@@ -1,6 +1,4 @@
 import React, { useState } from 'react';
-import Box from '@mui/material/Box';
-import Typography from '@mui/material/Typography';
 import { Music, Play, Heart } from 'lucide-react';
 import { Playlist, Track } from '../../types/player';
 import { useTrackArt } from '../../utils/useTrackArt';
@@ -35,168 +33,95 @@ export const PlaylistCard: React.FC<PlaylistCardProps> = ({
   const art = useTrackArt(firstTrack, { thumbnail: true, maxSize: 256 });
 
   return (
-    <Box
+    <div
       onClick={onClick}
       onContextMenu={onContextMenu}
       onDragEnter={(e) => e.preventDefault()}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
-      sx={{
-        borderRadius: '16px',
-        p: 2,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 1.5,
-        cursor: 'pointer',
-        transition: 'all 0.2s ease',
-        bgcolor: isDragOver
+      className={`group rounded-2xl p-4 flex flex-col gap-3 cursor-pointer transition-all duration-200 bg-gradient-to-br from-white/[0.045] to-white/[0.015] border hover:bg-[rgba(28,28,36,0.65)] hover:-translate-y-1 hover:shadow-[0_12px_28px_-4px_rgba(0,0,0,0.45)] hover:border-white/[0.16] ${
+        isDragOver ? 'border-accent' : 'border-white/[0.08] shadow-[0_4px_20px_-2px_rgba(0,0,0,0.25)]'
+      }`}
+      style={{
+        backgroundColor: isDragOver
           ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 25%, rgba(22, 22, 28, 0.7))'
           : 'rgba(22, 22, 28, 0.5)',
-        backgroundImage: 'linear-gradient(135deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.015) 100%)',
-        /* GPU perf: avoid per-card backdropFilter layer */
-        border: '1px solid',
-        borderColor: isDragOver
-          ? 'var(--color-stop-1, #6366f1)'
-          : 'rgba(255, 255, 255, 0.08)',
         boxShadow: isDragOver
           ? '0 0 20px color-mix(in srgb, var(--color-stop-1, #6366f1) 40%, transparent)'
-          : '0 4px 20px -2px rgba(0, 0, 0, 0.25)',
-        '&:hover': {
-          bgcolor: 'rgba(28, 28, 36, 0.65)',
-          transform: 'translateY(-4px)',
-          boxShadow: '0 12px 28px -4px rgba(0, 0, 0, 0.45)',
-          borderColor: 'rgba(255, 255, 255, 0.16)',
-          '& .playlist-play-overlay': { opacity: 1 },
-          '& .playlist-cover': { transform: 'scale(1.04)' },
-        },
+          : undefined,
       }}
     >
       {/* Artwork Box */}
-      <Box
-        sx={{
-          position: 'relative',
-          width: '100%',
-          aspectRatio: '1/1',
-          borderRadius: '12px',
-          overflow: 'hidden',
-          bgcolor: '#18181b',
-          border: '1px solid rgba(255, 255, 255, 0.1)',
-          boxShadow: '0 4px 12px rgba(0, 0, 0, 0.3)',
-        }}
-      >
+      <div className="relative w-full aspect-square rounded-xl overflow-hidden bg-zinc-900 border border-white/10 shadow-[0_4px_12px_rgba(0,0,0,0.3)]">
         {isLiked ? (
-          <Box
-            sx={{
-              width: '100%',
-              height: '100%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              background: 'linear-gradient(135deg, #ec4899 0%, #a855f7 100%)',
-            }}
+          <div
+            className="w-full h-full flex items-center justify-center"
+            style={{ background: 'linear-gradient(135deg, #ec4899 0%, #a855f7 100%)' }}
           >
             <Heart size={44} fill="#ffffff" color="#ffffff" />
-          </Box>
+          </div>
         ) : playlist.customCoverUri && !imgFailed ? (
           playlist.customCoverUri.startsWith('color:') ? (
-            <Box
-              sx={{
-                width: '100%',
-                height: '100%',
-                bgcolor: playlist.customCoverUri.slice(6),
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
+            <div
+              className="w-full h-full flex items-center justify-center"
+              style={{ backgroundColor: playlist.customCoverUri.slice(6) }}
             >
               <Music size={40} style={{ color: 'rgba(255, 255, 255, 0.85)' }} />
-            </Box>
+            </div>
           ) : (
-            <Box
-              component="img"
+            <img
               src={playlist.customCoverUri}
               alt={playlist.name}
               onError={() => setImgFailed(true)}
-              className="playlist-cover"
-              sx={{ width: '100%', height: '100%', objectFit: 'cover', transition: 'transform 0.3s ease' }}
+              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
             />
           )
         ) : art ? (
-          <Box
-            component="img"
+          <img
             src={art}
             alt={playlist.name}
-            className="playlist-cover"
-            sx={{ width: '100%', height: '100%', objectFit: 'cover', transition: 'transform 0.3s ease' }}
+            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
           />
         ) : (
-          <Box
-            sx={{
-              width: '100%',
-              height: '100%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
+          <div
+            className="w-full h-full flex items-center justify-center"
+            style={{
               background:
                 'linear-gradient(135deg, color-mix(in srgb, var(--color-stop-1, #6366f1) 40%, #18181b), color-mix(in srgb, var(--color-stop-2, #8b5cf6) 20%, #09090b))',
             }}
           >
             <Music size={40} style={{ color: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 75%, white)' }} />
-          </Box>
+          </div>
         )}
 
         {/* Hover Play Button */}
         {tracks.length > 0 && (
-          <Box
-            className="playlist-play-overlay"
+          <div
             onClick={onPlay}
-            sx={{
-              position: 'absolute',
-              inset: 0,
-              bgcolor: 'rgba(0, 0, 0, 0.45)',
-              opacity: 0,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              transition: 'opacity 0.2s ease',
-            }}
+            className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity duration-200"
           >
-            <Box
-              sx={{
-                width: 48,
-                height: 48,
-                borderRadius: '50%',
-                bgcolor: 'var(--color-stop-1, #6366f1)',
-                color: '#ffffff',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
+            <div
+              className="w-12 h-12 rounded-full bg-accent text-white flex items-center justify-center transition-transform duration-150 hover:scale-110"
+              style={{
                 boxShadow: '0 8px 24px color-mix(in srgb, var(--color-stop-1, #6366f1) 45%, transparent)',
-                transition: 'transform 0.15s ease',
-                '&:hover': { transform: 'scale(1.1)' },
               }}
             >
               <Play size={22} fill="#ffffff" style={{ marginLeft: 2 }} />
-            </Box>
-          </Box>
+            </div>
+          </div>
         )}
-      </Box>
+      </div>
 
       {/* Title & Count */}
-      <Box sx={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-        <Typography
-          variant="subtitle2"
-          noWrap
-          title={playlist.name}
-          sx={{ fontWeight: 700, color: '#ffffff', fontSize: '13px' }}
-        >
+      <div className="min-w-0 flex flex-col">
+        <span title={playlist.name} className="font-bold text-white text-[13px] truncate">
           {playlist.name}
-        </Typography>
-        <Typography variant="caption" sx={{ color: '#71717a', fontSize: '11px', fontFamily: 'monospace', mt: 0.25 }}>
+        </span>
+        <span className="text-zinc-500 text-[11px] font-mono mt-0.5">
           {tracks.length} track{tracks.length !== 1 ? 's' : ''}
-        </Typography>
-      </Box>
-    </Box>
+        </span>
+      </div>
+    </div>
   );
 };

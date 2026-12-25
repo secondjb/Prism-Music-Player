@@ -1,11 +1,6 @@
 import React, { useState, useMemo } from 'react';
-import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
-import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
-import ToggleButton from '@mui/material/ToggleButton';
-import Tooltip from '@mui/material/Tooltip';
-import Typography from '@mui/material/Typography';
 import { PlusCircle, LayoutGrid, List } from 'lucide-react';
+import { Button, ToggleGroup, ToggleGroupItem, Tooltip } from './ui';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { Track, Playlist } from '../types/player';
 import { TrackTableView } from './TrackTableView';
@@ -127,7 +122,7 @@ export const PlaylistView: React.FC = () => {
       : tracks;
 
     return (
-      <Box sx={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', pr: 1 }}>
+      <div className="w-full h-full flex flex-col overflow-hidden pr-2">
         <PlaylistDetailHeader
           playlistId={activePlaylist.id}
           playlistName={activePlaylist.name}
@@ -157,109 +152,64 @@ export const PlaylistView: React.FC = () => {
           />
         )}
 
-        <Box sx={{ flex: 1, minHeight: 0 }}>
+        <div className="flex-1 min-h-0">
           <TrackTableView
             tracks={playlistTracks}
             playlistId={activePlaylist.id}
             onRemoveFromPlaylist={isLiked ? (tid) => usePlayerStore.getState().toggleLikeTrack(tid) : (tid) => removeTrackFromPlaylist(activePlaylist.id, tid)}
           />
-        </Box>
-      </Box>
+        </div>
+      </div>
     );
   }
 
   // Playlist Grid / List Index View
   return (
-    <Box sx={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+    <div className="w-full h-full flex flex-col overflow-hidden">
       {/* Header Bar */}
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 3 }}>
-        <Typography variant="h6" sx={{ fontWeight: 700, color: '#ffffff' }}>
+      <div className="flex items-center justify-between mb-6">
+        <h6 className="text-xl font-bold text-white">
           Playlists
-        </Typography>
+        </h6>
 
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+        <div className="flex items-center gap-3">
           <Button
-            variant="contained"
+            variant="primary"
             onClick={() => setShowCreateModal(true)}
             startIcon={<PlusCircle size={16} />}
-            sx={{
-              bgcolor: 'var(--color-stop-1, #6366f1)',
-              color: '#ffffff',
-              borderRadius: '12px',
-              py: 0.75,
-              px: 2,
-              fontSize: '13px',
-              fontWeight: 600,
-              textTransform: 'none',
-              boxShadow: 'none',
-              '&:hover': {
-                bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 85%, #000000)',
-              },
-            }}
+            className="rounded-xl py-1.5 px-4 text-[13px] font-semibold"
           >
             Create Playlist
           </Button>
 
           {/* View mode toggle */}
-          <ToggleButtonGroup
-            size="small"
+          <ToggleGroup
+            size="sm"
             value={viewMode}
             exclusive
-            onChange={(_, val) => {
-              if (val) handleToggleViewMode(val);
+            onValueChange={(val) => {
+              if (val) handleToggleViewMode(val as 'grid' | 'list');
             }}
-            sx={{
-              bgcolor: 'rgba(255, 255, 255, 0.05)',
-              border: '1px solid rgba(255, 255, 255, 0.1)',
-              borderRadius: '12px',
-              p: 0.25,
-              '& .MuiToggleButtonGroup-grouped': {
-                border: 0,
-                borderRadius: '8px !important',
-                mx: 0.25,
-                p: 0.75,
-                color: '#a1a1aa',
-                '&.Mui-selected': {
-                  bgcolor: 'rgba(255, 255, 255, 0.15)',
-                  color: '#ffffff',
-                },
-                '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.1)', color: '#ffffff' },
-              },
-            }}
+            className="rounded-xl p-0.5"
           >
-            <ToggleButton value="grid" aria-label="Grid view">
-              <Tooltip title="Grid View" arrow>
-                <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                  <LayoutGrid size={16} />
-                </Box>
-              </Tooltip>
-            </ToggleButton>
-            <ToggleButton value="list" aria-label="List view">
-              <Tooltip title="List View" arrow>
-                <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                  <List size={16} />
-                </Box>
-              </Tooltip>
-            </ToggleButton>
-          </ToggleButtonGroup>
-        </Box>
-      </Box>
+            <Tooltip title="Grid View">
+              <ToggleGroupItem value="grid" aria-label="Grid view" className="rounded-lg p-1.5">
+                <LayoutGrid size={16} />
+              </ToggleGroupItem>
+            </Tooltip>
+            <Tooltip title="List View">
+              <ToggleGroupItem value="list" aria-label="List view" className="rounded-lg p-1.5">
+                <List size={16} />
+              </ToggleGroupItem>
+            </Tooltip>
+          </ToggleGroup>
+        </div>
+      </div>
 
       {/* Grid or List of Playlists */}
-      <Box sx={{ overflowY: 'auto', flex: 1, pr: 1 }} className="custom-scrollbar">
+      <div className="overflow-y-auto flex-1 pr-1 custom-scrollbar">
         {viewMode === 'grid' ? (
-          <Box
-            sx={{
-              display: 'grid',
-              gridTemplateColumns: {
-                xs: 'repeat(auto-fill, minmax(150px, 1fr))',
-                sm: 'repeat(auto-fill, minmax(170px, 1fr))',
-                md: 'repeat(auto-fill, minmax(190px, 1fr))',
-              },
-              gap: 2.5,
-              pb: 6,
-            }}
-          >
+          <div className="grid gap-5 pb-6 grid-cols-[repeat(auto-fill,minmax(150px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(170px,1fr))] md:grid-cols-[repeat(auto-fill,minmax(190px,1fr))]">
             {/* Liked Songs Pseudo-Playlist Card */}
             <PlaylistCard
               playlist={{ id: '__liked__', name: 'Liked Songs', trackIds: likedTrackIds, createdAt: 0 }}
@@ -313,9 +263,9 @@ export const PlaylistView: React.FC = () => {
                 />
               );
             })}
-          </Box>
+          </div>
         ) : (
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, pb: 6 }}>
+          <div className="flex flex-col gap-1 pb-6">
             {/* Liked Songs Row */}
             <PlaylistListRow
               playlist={{ id: '__liked__', name: 'Liked Songs', trackIds: likedTrackIds, createdAt: 0 }}
@@ -368,9 +318,9 @@ export const PlaylistView: React.FC = () => {
                 />
               );
             })}
-          </Box>
+          </div>
         )}
-      </Box>
+      </div>
 
       {/* Playlist Context Menu */}
       <PlaylistContextMenu
@@ -401,6 +351,6 @@ export const PlaylistView: React.FC = () => {
         onClose={() => setShowCreateModal(false)}
         onConfirm={(name) => createPlaylist(name)}
       />
-    </Box>
+    </div>
   );
 };

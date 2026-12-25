@@ -1,12 +1,7 @@
 import React, { useState } from 'react';
-import Box from '@mui/material/Box';
-import Stack from '@mui/material/Stack';
-import Typography from '@mui/material/Typography';
-import Drawer from '@mui/material/Drawer';
-import IconButton from '@mui/material/IconButton';
-import Tooltip from '@mui/material/Tooltip';
 import { ListMusic, X, Trash2, Shuffle } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
+import { Drawer, IconButton, Tooltip } from './ui';
 import { usePlayerStore, getEffectiveReplayGain } from '../store/usePlayerStore';
 import { Track } from '../types/player';
 import { QueueItemRow } from './queue/QueueItemRow';
@@ -149,43 +144,37 @@ const QueueDrawerContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   return (
     <>
       {/* Drawer Header */}
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pb: 2, borderBottom: '1px solid rgba(255, 255, 255, 0.1)' }}>
-        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-          <Box
-            sx={{
-              width: 36,
-              height: 36,
-              borderRadius: '10px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
+      <div className="flex items-center justify-between pb-4 border-b border-white/10">
+        <div className="flex items-center gap-3">
+          <div
+            className="w-9 h-9 rounded-[10px] flex items-center justify-center border"
+            style={{
+              backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
               color: 'var(--color-stop-1, #6366f1)',
-              border: '1px solid color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, transparent)',
+              borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, transparent)',
             }}
           >
             <ListMusic size={18} />
-          </Box>
-          <Box>
-            <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#ffffff', fontSize: '15px' }}>
+          </div>
+          <div>
+            <h2 className="font-bold text-white text-[15px] leading-tight">
               Play Queue
-            </Typography>
-            <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 500 }}>
+            </h2>
+            <span className="text-xs text-zinc-400 font-medium">
               {totalUpcoming} track{totalUpcoming !== 1 ? 's' : ''} next
-            </Typography>
-          </Box>
-        </Stack>
+            </span>
+          </div>
+        </div>
 
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+        <div className="flex items-center gap-2">
           {upcomingContext.length > 1 && (
-            <Tooltip title="Reshuffle Upcoming Play Queue" arrow>
+            <Tooltip title="Reshuffle Upcoming Play Queue">
               <IconButton
-                size="small"
+                size="sm"
+                variant="ghost"
                 onClick={reshuffleUpcomingContext}
-                sx={{
-                  color: '#a1a1aa',
-                  '&:hover': { color: 'var(--color-stop-1, #6366f1)', bgcolor: 'rgba(99, 102, 241, 0.1)' },
-                }}
+                aria-label="Reshuffle Upcoming Play Queue"
+                className="text-zinc-400 hover:text-accent hover:bg-indigo-500/10"
               >
                 <Shuffle size={18} />
               </IconButton>
@@ -193,34 +182,39 @@ const QueueDrawerContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           )}
 
           {(queue.length > 0 || userQueue.length > 0) && (
-            <Tooltip title="Clear Queue" arrow>
+            <Tooltip title="Clear Queue">
               <IconButton
-                size="small"
+                size="sm"
+                variant="ghost"
                 onClick={clearQueue}
-                sx={{
-                  color: '#a1a1aa',
-                  '&:hover': { color: '#fb7185', bgcolor: 'rgba(239, 68, 68, 0.1)' },
-                }}
+                aria-label="Clear Queue"
+                className="text-zinc-400 hover:text-rose-400 hover:bg-red-500/10"
               >
                 <Trash2 size={18} />
               </IconButton>
             </Tooltip>
           )}
 
-          <IconButton size="small" onClick={onClose} sx={{ color: '#a1a1aa', '&:hover': { color: '#ffffff' } }}>
+          <IconButton
+            size="sm"
+            variant="ghost"
+            onClick={onClose}
+            aria-label="Close Queue"
+            className="text-zinc-400 hover:text-white"
+          >
             <X size={20} />
           </IconButton>
-        </Stack>
-      </Box>
+        </div>
+      </div>
 
       {/* Queue Scrollable Body */}
-      <Box sx={{ flex: 1, overflowY: 'auto', my: 2, display: 'flex', flexDirection: 'column', gap: 3 }} className="custom-scrollbar">
+      <div className="flex-1 overflow-y-auto my-4 flex flex-col gap-6 custom-scrollbar">
         {/* 1. Now Playing Section */}
         {currentTrack && (
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-            <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+          <div className="flex flex-col gap-2">
+            <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-[0.05em]">
               Now Playing
-            </Typography>
+            </span>
             <QueueItemRow
               track={currentTrack}
               idx={-1}
@@ -237,30 +231,25 @@ const QueueDrawerContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 });
               }}
             />
-          </Box>
+          </div>
         )}
 
         {/* 2. Priority User Queue Section ("Next Up") */}
         {userQueue.length > 0 && (
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-            <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
-              <Typography
-                variant="caption"
-                sx={{
-                  fontWeight: 700,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
-                  color: 'var(--color-stop-1, #6366f1)',
-                }}
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <span
+                className="text-[11px] font-bold uppercase tracking-[0.05em]"
+                style={{ color: 'var(--color-stop-1, #6366f1)' }}
               >
                 Next Up
-              </Typography>
-              <Typography variant="caption" sx={{ fontFamily: 'monospace', color: 'text.secondary' }}>
+              </span>
+              <span className="text-[11px] font-mono text-zinc-400">
                 {formatTotalDuration(userQueueDuration)}
-              </Typography>
-            </Stack>
+              </span>
+            </div>
 
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+            <div className="flex flex-col gap-1">
               {userQueue.map((t, idx) => (
                 <QueueItemRow
                   key={`user-q-${t.id}-${idx}`}
@@ -286,18 +275,18 @@ const QueueDrawerContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                   dropIndicator={draggedType === 'user' && dragOverInfo?.idx === idx && draggedIdx !== idx ? dragOverInfo.pos : null}
                 />
               ))}
-            </Box>
-          </Box>
+            </div>
+          </div>
         )}
 
         {/* 3. Upcoming Context Queue Section */}
         {upcomingContext.length > 0 && (
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, flex: 1, minHeight: 0 }}>
-            <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+          <div className="flex flex-col gap-2 flex-1 min-h-0">
+            <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-[0.05em]">
               Next from Playlist / Album
-            </Typography>
+            </span>
 
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+            <div className="flex flex-col gap-1">
               {upcomingContext.slice(0, 100).map((t, idx) => (
                 <QueueItemRow
                   key={`ctx-${t.id}-${idx}`}
@@ -331,10 +320,10 @@ const QueueDrawerContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                   dropIndicator={draggedType === 'context' && dragOverInfo?.idx === idx && draggedIdx !== idx ? dragOverInfo.pos : null}
                 />
               ))}
-            </Box>
-          </Box>
+            </div>
+          </div>
         )}
-      </Box>
+      </div>
 
       {/* Queue Context Menu */}
       <QueueContextMenu
@@ -380,30 +369,11 @@ const QueueDrawerContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 export const QueueDrawer: React.FC<QueueDrawerProps> = ({ isOpen, onClose }) => {
   return (
     <Drawer
-      anchor="right"
+      side="right"
       open={isOpen}
       onClose={onClose}
-      slotProps={{
-        backdrop: {
-          sx: {
-            bgcolor: 'rgba(0, 0, 0, 0.45)',
-            backdropFilter: 'blur(4px)',
-          },
-        },
-        paper: {
-          sx: {
-            width: { xs: 320, sm: 380, md: 420 },
-            bgcolor: 'rgba(12, 12, 18, 0.88)',
-            backdropFilter: 'blur(32px)',
-            WebkitBackdropFilter: 'blur(32px)',
-            borderLeft: '1px solid rgba(255, 255, 255, 0.1)',
-            boxShadow: '0 0 50px rgba(0, 0, 0, 0.8)',
-            p: 3,
-            display: 'flex',
-            flexDirection: 'column',
-          },
-        },
-      }}
+      widthClassName="w-[320px] sm:w-[380px] md:w-[420px]"
+      className="bg-[rgba(12,12,18,0.88)] backdrop-blur-3xl border-l border-white/10 shadow-[0_0_50px_rgba(0,0,0,0.8)] p-6 flex flex-col"
     >
       {isOpen ? <QueueDrawerContent onClose={onClose} /> : null}
     </Drawer>

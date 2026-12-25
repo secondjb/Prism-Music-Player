@@ -1,15 +1,12 @@
 import React, { useState, useRef } from 'react';
-import Box from '@mui/material/Box';
-import Stack from '@mui/material/Stack';
-import Typography from '@mui/material/Typography';
-import IconButton from '@mui/material/IconButton';
-import Tooltip from '@mui/material/Tooltip';
 import { Heart, Sparkles } from 'lucide-react';
+import { IconButton, Tooltip } from '../ui';
 import { Track } from '../../types/player';
 import { useTrackArt } from '../../utils/useTrackArt';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { PlayerContextMenu } from './PlayerContextMenu';
 import { ArtistLinks } from '../common/ArtistLinks';
+import { cn } from '../../utils/cn';
 
 export interface PlayerTrackInfoProps {
   currentTrack: Track | null;
@@ -80,203 +77,110 @@ export const PlayerTrackInfo: React.FC<PlayerTrackInfoProps> = ({
 
   if (!currentTrack) {
     return (
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 200, flex: 1, maxWidth: { xs: '35%', sm: '40%', md: '35%', lg: '30%' } }}>
-        <Box
-          sx={{
-            width: 52,
-            height: 52,
-            borderRadius: '12px',
-            bgcolor: 'rgba(255, 255, 255, 0.05)',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: 'zinc.600',
-            flexShrink: 0,
-          }}
-        >
+      <div className="flex items-center gap-3 min-w-[200px] flex-1 max-w-[35%] sm:max-w-[40%] md:max-w-[35%] lg:max-w-[30%]">
+        <div className="w-[52px] h-[52px] rounded-xl bg-white/5 border border-white/8 flex items-center justify-center text-zinc-600 shrink-0">
           <Sparkles size={20} className="text-zinc-600" />
-        </Box>
-        <Box sx={{ minWidth: 0 }}>
-          <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.secondary', fontSize: '13px' }}>
+        </div>
+        <div className="min-w-0">
+          <div className="font-semibold text-zinc-400 text-[13px]">
             No track playing
-          </Typography>
-          <Typography variant="caption" sx={{ color: 'text.secondary', opacity: 0.6, fontSize: '11px' }}>
+          </div>
+          <div className="text-zinc-500 text-[11px]">
             Select a song to start listening
-          </Typography>
-        </Box>
-      </Box>
+          </div>
+        </div>
+      </div>
     );
   }
 
   return (
-    <Box
+    <div
       ref={containerRef}
       onContextMenu={handleContextMenu}
-      sx={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 1.5,
-        minWidth: 0,
-        flex: 1,
-        maxWidth: { xs: '35%', sm: '40%', md: '35%', lg: '30%' },
-        overflow: 'hidden',
-      }}
+      className="flex items-center gap-3 min-w-0 flex-1 max-w-[35%] sm:max-w-[40%] md:max-w-[35%] lg:max-w-[30%] overflow-hidden"
     >
       {/* Album Art (Drag source) */}
-      <Box
+      <div
         draggable
         onDragStart={(e) => handleTrackDragStart(e, currentTrack)}
         title="Drag song to playlist or right-click for options"
-        sx={{
-          position: 'relative',
-          width: 52,
-          height: 52,
-          borderRadius: '12px',
-          overflow: 'hidden',
-          flexShrink: 0,
-          border: '1px solid rgba(255, 255, 255, 0.1)',
-          bgcolor: '#18181b',
-          cursor: 'grab',
-          '&:active': { cursor: 'grabbing' },
-          userSelect: 'none',
-          boxShadow: '0 4px 12px rgba(0, 0, 0, 0.3)',
-        }}
+        className="relative w-[52px] h-[52px] rounded-xl overflow-hidden shrink-0 border border-white/10 bg-zinc-900 cursor-grab active:cursor-grabbing select-none shadow-[0_4px_12px_rgba(0,0,0,0.3)]"
       >
         {trackArt ? (
-          <Box
-            component="img"
+          <img
             src={trackArt}
             alt={currentTrack.title}
-            sx={{ width: '100%', height: '100%', objectFit: 'cover', pointerEvents: 'none' }}
+            className="w-full h-full object-cover pointer-events-none"
           />
         ) : (
-          <Box
-            sx={{
-              width: '100%',
-              height: '100%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
+          <div
+            className="w-full h-full flex items-center justify-center"
+            style={{
               background:
                 'linear-gradient(135deg, color-mix(in srgb, var(--color-stop-1, #6366f1) 40%, #18181b), color-mix(in srgb, var(--color-stop-2, #8b5cf6) 20%, #09090b))',
             }}
           >
             <Sparkles size={20} style={{ color: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 75%, white)' }} />
-          </Box>
+          </div>
         )}
-      </Box>
+      </div>
 
       {/* Song Details & Badges */}
-      <Box sx={{ minWidth: 0, flex: 1, overflow: 'hidden' }}>
-        <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', minWidth: 0, maxWidth: '100%', overflow: 'hidden' }}>
-          <Typography
-            noWrap
+      <div className="min-w-0 flex-1 overflow-hidden">
+        <div className="flex items-center gap-1 min-w-0 max-w-full overflow-hidden">
+          <div
             title={currentTrack.title}
-            sx={{
-              fontWeight: 600,
-              fontSize: '13px',
-              color: 'text.primary',
-              minWidth: 0,
-              flexShrink: 1,
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-              display: 'block',
-              maxWidth: '100%',
-            }}
+            className="font-semibold text-[13px] text-white min-w-0 shrink truncate block max-w-full"
           >
             {currentTrack.title}
-          </Typography>
+          </div>
 
-          <Tooltip title={isLiked ? 'Unlike' : 'Like'} arrow>
+          <Tooltip title={isLiked ? 'Unlike' : 'Like'}>
             <IconButton
-              size="small"
+              size="sm"
+              variant="ghost"
+              aria-label={isLiked ? 'Unlike' : 'Like'}
               onClick={() => onToggleLike(currentTrack.id)}
-              sx={{
-                p: '3px',
-                flexShrink: 0,
-                color: isLiked ? '#ef4444' : '#a1a1aa',
-                '&:hover': { color: '#ef4444' },
-              }}
+              className={cn(
+                'p-[3px] shrink-0 hover:text-red-500',
+                isLiked ? 'text-red-500' : 'text-zinc-400',
+              )}
             >
               <Heart size={14} fill={isLiked ? '#ef4444' : 'transparent'} />
             </IconButton>
           </Tooltip>
-        </Stack>
+        </div>
 
-        <Typography
-          noWrap
+        <div
           title={currentTrack.artist}
-          sx={{
-            fontSize: '11px',
-            color: '#a1a1aa',
-            minWidth: 0,
-            maxWidth: '100%',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-            display: 'block',
-          }}
+          className="text-[11px] text-zinc-400 min-w-0 max-w-full truncate block"
         >
           <ArtistLinks
             track={currentTrack}
             linkClassName="hover:text-[var(--color-stop-1,#818cf8)]"
           />
-        </Typography>
+        </div>
 
         {showAudioSpecs && (
-          <Stack
-            direction="row"
-            spacing={0.75}
-            sx={{
-              alignItems: 'center',
-              mt: 0.5,
-              minWidth: 0,
-              overflow: 'hidden',
-              flexWrap: 'nowrap',
-            }}
-          >
-            <Box
-              component="span"
-              sx={{
-                flexShrink: 0,
-                px: 0.75,
-                py: '1px',
-                fontSize: '9px',
-                fontFamily: 'monospace',
-                fontWeight: 700,
-                borderRadius: '4px',
-                bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
+          <div className="flex items-center gap-1.5 mt-1 min-w-0 overflow-hidden flex-nowrap">
+            <span
+              className="shrink-0 px-1.5 py-[1px] text-[9px] font-mono font-bold rounded border leading-[1.2] whitespace-nowrap"
+              style={{
+                backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
                 borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, transparent)',
                 color: 'var(--color-stop-1, #6366f1)',
-                border: '1px solid',
-                lineHeight: 1.2,
-                whiteSpace: 'nowrap',
               }}
             >
               FLAC
-            </Box>
-            <Typography
-              variant="caption"
-              noWrap
-              sx={{
-                fontFamily: 'monospace',
-                color: '#71717a',
-                fontSize: '10px',
-                minWidth: 0,
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-            >
+            </span>
+            <span className="font-mono text-zinc-500 text-[10px] min-w-0 truncate whitespace-nowrap">
               {(currentTrack.sample_rate / 1000).toFixed(1)}kHz / {currentTrack.bit_depth}bit
-            </Typography>
-          </Stack>
+            </span>
+          </div>
         )}
-      </Box>
+      </div>
 
-      {/* MUI Context Menu */}
+      {/* Context Menu */}
       <PlayerContextMenu
         anchorEl={contextMenuAnchor}
         open={Boolean(contextMenuAnchor)}
@@ -291,6 +195,6 @@ export const PlayerTrackInfo: React.FC<PlayerTrackInfoProps> = ({
         onPlayNext={() => playNext(currentTrack)}
         onOpenDetails={() => setInfoModalTrack(currentTrack)}
       />
-    </Box>
+    </div>
   );
 };

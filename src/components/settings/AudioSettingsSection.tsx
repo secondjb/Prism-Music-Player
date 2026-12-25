@@ -4,8 +4,7 @@ import {
   Waves,
   ChevronDown,
 } from 'lucide-react';
-import Slider from '@mui/material/Slider';
-import Checkbox from '@mui/material/Checkbox';
+import { Slider, Checkbox } from '../ui';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { M3Selector } from '../M3Selector';
 
@@ -105,13 +104,9 @@ export const AudioSettingsSection: React.FC<AudioSettingsSectionProps> = ({
               </div>
               <Checkbox
                 checked={isGaplessEnabled}
-                onChange={toggleGaplessEnabled}
-                size="small"
-                sx={{
-                  color: 'var(--color-stop-1, #6366f1)',
-                  '&.Mui-checked': { color: 'var(--color-stop-1, #6366f1)' },
-                  p: 0.5,
-                }}
+                onChange={() => toggleGaplessEnabled()}
+                size="sm"
+                aria-label="Gapless Playback"
               />
             </div>
 
@@ -128,13 +123,9 @@ export const AudioSettingsSection: React.FC<AudioSettingsSectionProps> = ({
               </div>
               <Checkbox
                 checked={rememberPerDeviceVolume}
-                onChange={(e) => setRememberPerDeviceVolume(e.target.checked)}
-                size="small"
-                sx={{
-                  color: 'var(--color-stop-1, #6366f1)',
-                  '&.Mui-checked': { color: 'var(--color-stop-1, #6366f1)' },
-                  p: 0.5,
-                }}
+                onChange={(checked) => setRememberPerDeviceVolume(checked)}
+                size="sm"
+                aria-label="Per-Device Volume Memory"
               />
             </div>
 
@@ -167,9 +158,10 @@ export const AudioSettingsSection: React.FC<AudioSettingsSectionProps> = ({
                     { value: 10, label: '10s' },
                     { value: 12, label: '12s' },
                   ]}
-                  onChange={(_, val) => setCrossfadeDuration(val as number)}
+                  onChange={(val) => setCrossfadeDuration(val as number)}
                   valueLabelDisplay="auto"
                   valueLabelFormat={(val) => `${val}s`}
+                  aria-label="Crossfade Duration"
                 />
               </div>
             </div>

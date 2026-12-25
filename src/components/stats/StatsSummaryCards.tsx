@@ -1,9 +1,8 @@
 import React from 'react';
-import Box from '@mui/material/Box';
-import Typography from '@mui/material/Typography';
 import { Clock } from 'lucide-react';
 import { formatDuration } from '../../utils/statsAggregation';
 import { Line } from 'react-chartjs-2';
+import { cn } from '../../utils/cn';
 
 export interface StatsSummaryCardsProps {
   totalListeningTime: number;
@@ -25,108 +24,69 @@ export const StatsSummaryCards: React.FC<StatsSummaryCardsProps> = ({
   timeChartOptions,
 }) => {
   return (
-    <Box
-      sx={{
-        display: 'grid',
-        gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
-        gap: 2,
-      }}
-    >
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
       {/* Total Time Card */}
-      <Box
-        sx={{
-          borderRadius: '16px',
-          p: 2.25,
-          border: '1px solid rgba(255, 255, 255, 0.08)',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'center',
-          position: 'relative',
-          overflow: 'hidden',
+      <div
+        className="rounded-2xl p-[18px] border border-white/8 flex flex-col justify-center relative overflow-hidden bg-[rgba(22,22,28,0.5)] backdrop-blur-2xl"
+        style={{
           background: `linear-gradient(135deg, ${themeColors.stop1}15 0%, ${themeColors.stop2}08 100%)`,
-          bgcolor: 'rgba(22, 22, 28, 0.5)',
-          backdropFilter: 'blur(16px)',
         }}
       >
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, mb: 0.5 }}>
+        <div className="flex items-center gap-2.5 mb-1">
           <Clock size={16} style={{ color: themeColors.stop1 }} />
-          <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.05em', fontSize: '10px' }}>
+          <span className="font-bold text-zinc-400 uppercase tracking-wider text-[10px]">
             Total Time Listened
-          </Typography>
-        </Box>
-        <Typography
-          variant="h3"
-          sx={{
-            fontWeight: 900,
-            fontFamily: 'monospace',
-            letterSpacing: '-0.03em',
-            fontSize: { xs: '1.75rem', sm: '2.25rem' },
+          </span>
+        </div>
+        <div
+          className="font-black font-mono tracking-tight text-[1.75rem] sm:text-[2.25rem] leading-tight"
+          style={{
             background: `linear-gradient(to right, #ffffff, ${themeColors.stop1})`,
             WebkitBackgroundClip: 'text',
             WebkitTextFillColor: 'transparent',
           }}
         >
           {formatDuration(totalListeningTime)}
-        </Typography>
-        <Typography variant="caption" sx={{ color: 'text.secondary', mt: 0.5, fontFamily: 'monospace', fontSize: '11px' }}>
+        </div>
+        <span className="text-zinc-400 mt-1 font-mono text-[11px]">
           {totalPlays} total plays logged
-        </Typography>
-      </Box>
+        </span>
+      </div>
 
       {/* Period Line Chart Card */}
-      <Box
-        sx={{
-          borderRadius: '16px',
-          p: 2.25,
-          border: '1px solid rgba(255, 255, 255, 0.08)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 1.5,
-          bgcolor: 'rgba(22, 22, 28, 0.5)',
-          backdropFilter: 'blur(16px)',
-        }}
-      >
-        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Typography variant="caption" sx={{ fontWeight: 700, color: '#ffffff', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+      <div className="rounded-2xl p-[18px] border border-white/8 flex flex-col gap-3 bg-[rgba(22,22,28,0.5)] backdrop-blur-2xl">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-bold text-white uppercase tracking-wider">
             Listening History
-          </Typography>
+          </span>
 
           {/* Time Period Selector */}
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, bgcolor: 'rgba(0, 0, 0, 0.4)', p: 0.5, borderRadius: '10px', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
+          <div className="flex items-center gap-1 bg-black/40 p-1 rounded-[10px] border border-white/8">
             {(['day', 'week', 'month'] as const).map((p) => {
               const isSelected = timePeriod === p;
               return (
-                <Box
+                <button
                   key={p}
-                  component="button"
+                  type="button"
                   onClick={() => setTimePeriod(p)}
-                  sx={{
-                    px: 1.25,
-                    py: 0.25,
-                    fontSize: '10px',
-                    fontWeight: 700,
-                    textTransform: 'uppercase',
-                    borderRadius: '6px',
-                    cursor: 'pointer',
-                    border: 'none',
-                    transition: 'all 0.15s ease',
-                    bgcolor: isSelected ? 'var(--color-stop-1, #6366f1)' : 'transparent',
-                    color: isSelected ? '#ffffff' : '#a1a1aa',
-                    boxShadow: isSelected ? '0 2px 8px rgba(99, 102, 241, 0.4)' : 'none',
-                    '&:hover': { color: '#ffffff' },
-                  }}
+                  className={cn(
+                    'px-2.5 py-0.5 text-[10px] font-bold uppercase rounded-md cursor-pointer border-0 transition-all',
+                    isSelected
+                      ? 'bg-accent text-white shadow-[0_2px_8px_rgba(99,102,241,0.4)]'
+                      : 'bg-transparent text-zinc-400 hover:text-white'
+                  )}
                 >
                   {p}
-                </Box>
+                </button>
               );
             })}
-          </Box>
-        </Box>
+          </div>
+        </div>
 
-        <Box sx={{ height: 160, width: '100%' }}>
+        <div className="h-[160px] w-full">
           <Line data={timeChartData} options={timeChartOptions} />
-        </Box>
-      </Box>
-    </Box>
+        </div>
+      </div>
+    </div>
   );
 };

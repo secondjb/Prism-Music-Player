@@ -1,5 +1,4 @@
 import React, { useMemo } from 'react';
-import Box from '@mui/material/Box';
 import { useShallow } from 'zustand/react/shallow';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { Track } from '../types/player';
@@ -39,7 +38,7 @@ export const ArtistView: React.FC = () => {
   const sortedAlbums = Object.keys(albumsMap).sort();
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', overflowY: 'auto', pr: 1, pb: 16 }} className="custom-scrollbar">
+    <div className="flex flex-col h-full overflow-y-auto pr-1 pb-16 custom-scrollbar">
       <ArtistDetailHeader
         artistName={selectedArtist}
         totalSongs={artistTracks.length}
@@ -47,7 +46,7 @@ export const ArtistView: React.FC = () => {
         onBack={() => setActiveTab('artists')}
       />
 
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+      <div className="flex flex-col gap-2">
         {sortedAlbums.map((albumName) => (
           <ArtistAlbumSection
             key={albumName}
@@ -56,7 +55,7 @@ export const ArtistView: React.FC = () => {
             artistName={selectedArtist}
           />
         ))}
-      </Box>
-    </Box>
+      </div>
+    </div>
   );
 };

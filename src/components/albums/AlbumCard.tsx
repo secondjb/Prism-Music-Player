@@ -1,6 +1,4 @@
 import React, { useState, useEffect, useRef } from 'react';
-import Box from '@mui/material/Box';
-import Typography from '@mui/material/Typography';
 import { Disc, Play } from 'lucide-react';
 import { Track } from '../../types/player';
 import { useTrackArt } from '../../utils/useTrackArt';
@@ -34,149 +32,75 @@ export const AlbumCard: React.FC<AlbumCardProps> = React.memo(({
   const art = useTrackArt(isVisible ? firstTrack : null, { thumbnail: true, maxSize: 256 });
 
   return (
-    <Box
+    <div
       ref={cardRef}
       onClick={onNavigate}
-      sx={{
-        borderRadius: '16px',
-        p: 2,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 1.5,
-        cursor: 'pointer',
-        transition: 'all 0.2s ease',
-        bgcolor: 'rgba(22, 22, 28, 0.5)',
-        backgroundImage: 'linear-gradient(135deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.015) 100%)',
-        border: '1px solid rgba(255, 255, 255, 0.08)',
-        boxShadow: '0 4px 20px -2px rgba(0, 0, 0, 0.25)',
-        '&:hover': {
-          bgcolor: 'rgba(28, 28, 36, 0.65)',
-          transform: 'translateY(-4px)',
-          boxShadow: '0 12px 28px -4px rgba(0, 0, 0, 0.45)',
-          borderColor: 'rgba(255, 255, 255, 0.16)',
-          '& .album-play-overlay': { opacity: 1 },
-          '& .album-cover-img': { transform: 'scale(1.04)' },
-        },
-      }}
+      className="group rounded-2xl p-4 flex flex-col gap-3 cursor-pointer transition-all duration-200 bg-[rgba(22,22,28,0.5)] bg-gradient-to-br from-white/[0.045] to-white/[0.015] border border-white/[0.08] shadow-[0_4px_20px_-2px_rgba(0,0,0,0.25)] hover:bg-[rgba(28,28,36,0.65)] hover:-translate-y-1 hover:shadow-[0_12px_28px_-4px_rgba(0,0,0,0.45)] hover:border-white/[0.16]"
     >
       {/* Cover Art Container */}
-      <Box
-        sx={{
-          position: 'relative',
-          width: '100%',
-          aspectRatio: '1/1',
-          borderRadius: '12px',
-          overflow: 'hidden',
-          bgcolor: '#18181b',
-          border: '1px solid rgba(255, 255, 255, 0.1)',
-          boxShadow: '0 4px 12px rgba(0, 0, 0, 0.3)',
-        }}
-      >
+      <div className="relative w-full aspect-square rounded-xl overflow-hidden bg-zinc-900 border border-white/10 shadow-[0_4px_12px_rgba(0,0,0,0.3)]">
         {art ? (
-          <Box
-            component="img"
+          <img
             src={art}
             alt={albumName}
-            className="album-cover-img"
+            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
             loading="lazy"
-            sx={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover',
-              transition: 'transform 0.3s ease',
-            }}
           />
         ) : (
-          <Box
-            sx={{
-              width: '100%',
-              height: '100%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
+          <div
+            className="w-full h-full flex items-center justify-center"
+            style={{
               background:
                 'linear-gradient(135deg, color-mix(in srgb, var(--color-stop-1, #6366f1) 40%, #18181b), color-mix(in srgb, var(--color-stop-2, #8b5cf6) 20%, #09090b))',
             }}
           >
             <Disc size={44} style={{ color: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 75%, white)' }} />
-          </Box>
+          </div>
         )}
 
         {/* Hover Play Button Overlay */}
-        <Box
-          className="album-play-overlay"
+        <div
           onClick={(e) => {
             e.stopPropagation();
             onPlay();
           }}
-          sx={{
-            position: 'absolute',
-            inset: 0,
-            bgcolor: 'rgba(0, 0, 0, 0.4)',
-            opacity: 0,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            transition: 'opacity 0.2s ease',
-          }}
+          className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity duration-200"
         >
-          <Box
-            sx={{
-              width: 48,
-              height: 48,
-              borderRadius: '50%',
-              bgcolor: 'var(--color-stop-1, #6366f1)',
-              color: '#ffffff',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
+          <div
+            className="w-12 h-12 rounded-full bg-accent text-white flex items-center justify-center transition-transform duration-150 hover:scale-110"
+            style={{
               boxShadow: '0 8px 24px color-mix(in srgb, var(--color-stop-1, #6366f1) 45%, transparent)',
-              transition: 'transform 0.15s ease',
-              '&:hover': { transform: 'scale(1.1)' },
             }}
           >
             <Play size={22} fill="#ffffff" style={{ marginLeft: 2 }} />
-          </Box>
-        </Box>
-      </Box>
+          </div>
+        </div>
+      </div>
 
       {/* Album Info */}
-      <Box sx={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-        <Typography
-          variant="subtitle2"
-          noWrap
+      <div className="min-w-0 flex flex-col">
+        <span
           title={albumName}
-          sx={{
-            fontWeight: 700,
-            color: '#ffffff',
-            fontSize: '13px',
-            '&:hover': { textDecoration: 'underline' },
-          }}
+          className="font-bold text-white text-[13px] truncate hover:underline"
         >
           {albumName}
-        </Typography>
+        </span>
 
-        <Typography
-          variant="caption"
-          noWrap
+        <span
           title={artist}
-          sx={{
-            color: '#a1a1aa',
-            fontSize: '11px',
-            mt: 0.25,
-          }}
+          className="text-zinc-400 text-[11px] truncate mt-0.5"
         >
           <ArtistLinks
             track={firstTrack}
             artistText={artist}
             linkClassName="hover:text-[var(--color-stop-1,#818cf8)]"
           />
-        </Typography>
+        </span>
 
-        <Typography variant="caption" sx={{ color: '#71717a', fontSize: '11px', fontFamily: 'monospace', mt: 0.5 }}>
+        <span className="text-zinc-500 text-[11px] font-mono mt-1">
           {albumTracks.length} track{albumTracks.length > 1 ? 's' : ''}
-        </Typography>
-      </Box>
-    </Box>
+        </span>
+      </div>
+    </div>
   );
 });

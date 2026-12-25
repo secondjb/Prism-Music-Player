@@ -17,7 +17,9 @@ function makeTracks(count: number): Track[] {
     artist: `Artist ${i}`,
     album: `Album 0`,
     duration_secs: 180,
-    format: 'FLAC',
+    sample_rate: 44100,
+    bit_depth: 16,
+    channels: 2,
   }));
 }
 

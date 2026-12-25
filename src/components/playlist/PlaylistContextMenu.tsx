@@ -1,10 +1,6 @@
 import React from 'react';
-import Menu from '@mui/material/Menu';
-import MenuItem from '@mui/material/MenuItem';
-import ListItemIcon from '@mui/material/ListItemIcon';
-import Typography from '@mui/material/Typography';
-import Divider from '@mui/material/Divider';
 import { Play, ListPlus, ListVideo, Pencil, Trash2 } from 'lucide-react';
+import { ContextPointMenu, DropdownMenuItem, DropdownMenuSeparator } from '../ui';
 import { Playlist } from '../../types/player';
 
 export interface PlaylistContextMenuProps {
@@ -33,108 +29,82 @@ export const PlaylistContextMenu: React.FC<PlaylistContextMenuProps> = ({
   const isLiked = playlist.id === '__liked__';
 
   return (
-    <Menu
+    <ContextPointMenu
       open={Boolean(anchorPosition)}
+      anchorPosition={anchorPosition}
       onClose={onClose}
-      anchorReference="anchorPosition"
-      anchorPosition={anchorPosition || undefined}
-      slotProps={{
-        paper: {
-          sx: {
-            minWidth: 190,
-            p: 0.5,
-          },
-        },
-      }}
+      className="min-w-[190px] p-1"
     >
-      <Typography
-        variant="caption"
-        sx={{
-          display: 'block',
-          px: 1.5,
-          py: 0.5,
-          fontWeight: 700,
-          color: 'text.secondary',
-          fontSize: '11px',
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          whiteSpace: 'nowrap',
-          borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-          mb: 0.5,
-        }}
-      >
+      <div className="block px-3 py-1 font-bold text-zinc-400 text-[11px] truncate border-b border-white/[0.08] mb-1">
         {playlist.name}
-      </Typography>
+      </div>
 
-      <MenuItem
+      <DropdownMenuItem
         onClick={() => {
           onPlay(playlist);
           onClose();
         }}
       >
-        <ListItemIcon sx={{ minWidth: 28, color: 'var(--color-stop-1, #6366f1)' }}>
+        <span className="inline-flex w-5 shrink-0 items-center text-accent">
           <Play size={16} />
-        </ListItemIcon>
-        <Typography sx={{ fontSize: '12px', fontWeight: 500 }}>Play Now</Typography>
-      </MenuItem>
+        </span>
+        <span className="text-xs font-medium">Play Now</span>
+      </DropdownMenuItem>
 
-      <MenuItem
+      <DropdownMenuItem
         onClick={() => {
           onPlayNext(playlist.id);
           onClose();
         }}
       >
-        <ListItemIcon sx={{ minWidth: 28, color: 'var(--color-stop-1, #6366f1)' }}>
+        <span className="inline-flex w-5 shrink-0 items-center text-accent">
           <ListPlus size={16} />
-        </ListItemIcon>
-        <Typography sx={{ fontSize: '12px', fontWeight: 500 }}>Play Next</Typography>
-      </MenuItem>
+        </span>
+        <span className="text-xs font-medium">Play Next</span>
+      </DropdownMenuItem>
 
-      <MenuItem
+      <DropdownMenuItem
         onClick={() => {
           onAddToQueue(playlist.id);
           onClose();
         }}
       >
-        <ListItemIcon sx={{ minWidth: 28, color: 'text.secondary' }}>
+        <span className="inline-flex w-5 shrink-0 items-center text-zinc-400">
           <ListVideo size={16} />
-        </ListItemIcon>
-        <Typography sx={{ fontSize: '12px', fontWeight: 500 }}>Add to Queue</Typography>
-      </MenuItem>
+        </span>
+        <span className="text-xs font-medium">Add to Queue</span>
+      </DropdownMenuItem>
 
       {!isLiked && (
         <>
-          <Divider sx={{ my: 0.5, borderColor: 'rgba(255, 255, 255, 0.08)' }} />
+          <DropdownMenuSeparator />
 
-          <MenuItem
+          <DropdownMenuItem
             onClick={() => {
               onRename(playlist);
               onClose();
             }}
           >
-            <ListItemIcon sx={{ minWidth: 28, color: 'text.secondary' }}>
+            <span className="inline-flex w-5 shrink-0 items-center text-zinc-400">
               <Pencil size={15} />
-            </ListItemIcon>
-            <Typography sx={{ fontSize: '12px', fontWeight: 500 }}>Rename</Typography>
-          </MenuItem>
+            </span>
+            <span className="text-xs font-medium">Rename</span>
+          </DropdownMenuItem>
 
-          <MenuItem
+          <DropdownMenuItem
             onClick={() => {
               onDelete(playlist.id);
               onClose();
             }}
-            sx={{
-              color: '#fb7185',
-              '&:hover': { bgcolor: 'rgba(239, 68, 68, 0.15)', color: '#f87171' },
-            }}
+            className="text-rose-400 hover:bg-red-500/15 hover:text-red-400"
           >
-            <ListItemIcon sx={{ minWidth: 28, color: 'inherit' }}>
+            <span className="inline-flex w-5 shrink-0 items-center">
               <Trash2 size={15} />
-            </ListItemIcon>
-            <Typography sx={{ fontSize: '12px', fontWeight: 500 }}>Delete</Typography>
-          </MenuItem>
+            </span>
+            <span className="text-xs font-medium">Delete</span>
+          </DropdownMenuItem>
         </>
       )}
-    </Menu>
+    </ContextPointMenu>
   );
 };

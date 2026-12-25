@@ -1,13 +1,10 @@
 import React, { useState } from 'react';
-import Box from '@mui/material/Box';
-import Stack from '@mui/material/Stack';
-import IconButton from '@mui/material/IconButton';
-import Badge from '@mui/material/Badge';
-import Tooltip from '@mui/material/Tooltip';
 import { ListMusic, Timer, Speaker, Mic2 } from 'lucide-react';
+import { IconButton, Badge, Tooltip } from '../ui';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { SleepTimerModal } from '../SleepTimerModal';
 import { AudioDeviceModal } from '../AudioDeviceModal';
+import { cn } from '../../utils/cn';
 
 export const PlayerActions: React.FC = () => {
   const isQueueOpen = usePlayerStore((s) => s.isQueueOpen);
@@ -20,38 +17,22 @@ export const PlayerActions: React.FC = () => {
   const [isDeviceModalOpen, setIsDeviceModalOpen] = useState(false);
 
   return (
-    <Stack direction="row" spacing={{ xs: 0.5, sm: 1 }} sx={{ alignItems: 'center', flexShrink: 0 }}>
+    <div className="flex items-center gap-1 sm:gap-2 shrink-0">
       {/* Play Queue Drawer Button */}
-      <Tooltip title="Play Queue" arrow>
+      <Tooltip title="Play Queue">
         <IconButton
-          size="small"
+          size="sm"
+          variant="ghost"
+          aria-label="Play Queue"
           onClick={() => usePlayerStore.setState((s) => ({ isQueueOpen: !s.isQueueOpen }))}
-          sx={{
-            p: 1,
-            borderRadius: '12px',
-            color: isQueueOpen ? '#ffffff' : '#a1a1aa',
-            bgcolor: isQueueOpen ? 'rgba(255, 255, 255, 0.1)' : 'transparent',
-            '&:hover': {
-              color: '#ffffff',
-              bgcolor: 'rgba(255, 255, 255, 0.08)',
-            },
-          }}
+          className={cn(
+            'p-2 rounded-xl hover:text-white hover:bg-white/8',
+            isQueueOpen ? 'text-white bg-white/10' : 'text-zinc-400 bg-transparent',
+          )}
         >
           <Badge
-            badgeContent={queueLength > 0 ? queueLength : 0}
+            count={queueLength > 0 ? queueLength : 0}
             invisible={queueLength === 0}
-            sx={{
-              '& .MuiBadge-badge': {
-                bgcolor: 'var(--color-stop-1, #6366f1)',
-                color: '#ffffff',
-                fontSize: '9px',
-                fontWeight: 700,
-                fontFamily: 'monospace',
-                height: 16,
-                minWidth: 16,
-                px: 0.5,
-              },
-            }}
           >
             <ListMusic size={20} />
           </Badge>
@@ -59,34 +40,24 @@ export const PlayerActions: React.FC = () => {
       </Tooltip>
 
       {/* Sleep Timer Button */}
-      <Box sx={{ position: 'relative', display: { xs: 'none', md: 'inline-flex' } }}>
-        <Tooltip title="Sleep Timer" arrow>
+      <div className="relative hidden md:inline-flex">
+        <Tooltip title="Sleep Timer">
           <IconButton
-            size="small"
+            size="sm"
+            variant="ghost"
+            aria-label="Sleep Timer"
             onClick={() => setIsTimerModalOpen(!isTimerModalOpen)}
-            sx={{
-              p: 1,
-              borderRadius: '12px',
-              color: sleepTimerActive ? 'var(--color-stop-1, #6366f1)' : '#a1a1aa',
-              bgcolor: 'transparent',
-              border: 'none',
-              '&:hover': {
-                color: '#ffffff',
-                bgcolor: 'rgba(255, 255, 255, 0.08)',
-              },
-            }}
+            className={cn(
+              'relative p-2 rounded-xl bg-transparent border-0 hover:text-white hover:bg-white/8',
+              sleepTimerActive ? 'text-accent' : 'text-zinc-400',
+            )}
           >
             <Timer size={20} />
             {sleepTimerActive && (
-              <Box
-                sx={{
-                  position: 'absolute',
-                  top: 2,
-                  right: 2,
-                  width: 8,
-                  height: 8,
-                  borderRadius: '50%',
-                  bgcolor: 'var(--color-stop-1, #6366f1)',
+              <span
+                className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full"
+                style={{
+                  backgroundColor: 'var(--color-stop-1, #6366f1)',
                   boxShadow: '0 0 6px var(--color-stop-1, #6366f1)',
                 }}
               />
@@ -94,61 +65,47 @@ export const PlayerActions: React.FC = () => {
           </IconButton>
         </Tooltip>
         <SleepTimerModal isOpen={isTimerModalOpen} onClose={() => setIsTimerModalOpen(false)} />
-      </Box>
+      </div>
 
       {/* Audio Output Devices Button */}
-      <Box sx={{ position: 'relative', display: { xs: 'none', md: 'inline-flex' } }}>
-        <Tooltip title="Audio Output & Quality" arrow>
+      <div className="relative hidden md:inline-flex">
+        <Tooltip title="Audio Output & Quality">
           <IconButton
             data-audio-speaker-btn="true"
-            size="small"
+            size="sm"
+            variant="ghost"
+            aria-label="Audio Output & Quality"
             onClick={() => setIsDeviceModalOpen(!isDeviceModalOpen)}
-            sx={{
-              p: 1,
-              borderRadius: '12px',
-              color: isDeviceModalOpen ? '#ffffff' : '#a1a1aa',
-              bgcolor: isDeviceModalOpen ? 'var(--color-stop-1, #6366f1)' : 'transparent',
-              boxShadow: isDeviceModalOpen
-                ? '0 0 14px color-mix(in srgb, var(--color-stop-1, #6366f1) 40%, transparent)'
-                : 'none',
-              '&:hover': {
-                color: '#ffffff',
-                bgcolor: isDeviceModalOpen
-                  ? 'var(--color-stop-1, #6366f1)'
-                  : 'rgba(255, 255, 255, 0.08)',
-              },
-            }}
+            className={cn(
+              'p-2 rounded-xl hover:text-white',
+              isDeviceModalOpen
+                ? 'text-white bg-accent shadow-[0_0_14px_color-mix(in_srgb,var(--color-stop-1,#6366f1)_40%,transparent)] hover:bg-accent'
+                : 'text-zinc-400 bg-transparent hover:bg-white/8',
+            )}
           >
             <Speaker size={20} />
           </IconButton>
         </Tooltip>
         <AudioDeviceModal isOpen={isDeviceModalOpen} onClose={() => setIsDeviceModalOpen(false)} />
-      </Box>
+      </div>
 
       {/* Fullscreen Lyrics / Karaoke Toggle Button */}
-      <Tooltip title="Karaoke / Fullscreen Lyrics" arrow>
+      <Tooltip title="Karaoke / Fullscreen Lyrics">
         <IconButton
-          size="small"
+          size="sm"
+          variant="ghost"
+          aria-label="Karaoke / Fullscreen Lyrics"
           onClick={() => setShowLyricsFullscreen(!showLyricsFullscreen)}
-          sx={{
-            p: 1,
-            borderRadius: '12px',
-            color: showLyricsFullscreen ? '#ffffff' : '#a1a1aa',
-            bgcolor: showLyricsFullscreen ? 'var(--color-stop-1, #6366f1)' : 'transparent',
-            boxShadow: showLyricsFullscreen
-              ? '0 0 14px color-mix(in srgb, var(--color-stop-1, #6366f1) 40%, transparent)'
-              : 'none',
-            '&:hover': {
-              color: '#ffffff',
-              bgcolor: showLyricsFullscreen
-                ? 'var(--color-stop-1, #6366f1)'
-                : 'rgba(255, 255, 255, 0.08)',
-            },
-          }}
+          className={cn(
+            'p-2 rounded-xl hover:text-white',
+            showLyricsFullscreen
+              ? 'text-white bg-accent shadow-[0_0_14px_color-mix(in_srgb,var(--color-stop-1,#6366f1)_40%,transparent)] hover:bg-accent'
+              : 'text-zinc-400 bg-transparent hover:bg-white/8',
+          )}
         >
           <Mic2 size={20} />
         </IconButton>
       </Tooltip>
-    </Stack>
+    </div>
   );
 };

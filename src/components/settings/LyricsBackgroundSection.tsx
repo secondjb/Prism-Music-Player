@@ -4,7 +4,7 @@ import {
   Columns,
   ChevronDown,
 } from 'lucide-react';
-import Slider from '@mui/material/Slider';
+import { Slider } from '../ui';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { M3Selector } from '../M3Selector';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -194,9 +194,10 @@ export const LyricsBackgroundSection: React.FC<LyricsBackgroundSectionProps> = (
                     min={0}
                     max={60}
                     step={2}
-                    onChange={(_, val) => setBgBlurAmount(val as number)}
+                    onChange={(val) => setBgBlurAmount(val as number)}
                     valueLabelDisplay="auto"
                     valueLabelFormat={(val) => `${val}px`}
+                    aria-label="Background Blur"
                   />
                 </div>
 
@@ -210,9 +211,10 @@ export const LyricsBackgroundSection: React.FC<LyricsBackgroundSectionProps> = (
                     min={0}
                     max={0.9}
                     step={0.05}
-                    onChange={(_, val) => setBgDimOpacity(val as number)}
+                    onChange={(val) => setBgDimOpacity(val as number)}
                     valueLabelDisplay="auto"
                     valueLabelFormat={(val) => `${Math.round(val * 100)}%`}
+                    aria-label="Background Dimming"
                   />
                 </div>
               </>

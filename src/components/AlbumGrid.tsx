@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import Box from '@mui/material/Box';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { Track } from '../types/player';
 import { ViewHeaderControls, SortOption } from './common/ViewHeaderControls';
@@ -141,7 +140,7 @@ export const AlbumGrid: React.FC<AlbumGridProps> = ({ tracks }) => {
   }, [albumList, handlePlayAlbum, navigateToAlbum]);
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
+    <div className="flex flex-col h-full overflow-hidden">
       <ViewHeaderControls
         sortOptions={ALBUM_SORT_OPTIONS}
         sortKey={sortKey}
@@ -153,20 +152,9 @@ export const AlbumGrid: React.FC<AlbumGridProps> = ({ tracks }) => {
         countLabel={`${albumList.length} albums`}
       />
 
-      <Box sx={{ overflowY: 'auto', flex: 1, pr: 1 }} className="custom-scrollbar">
+      <div className="overflow-y-auto flex-1 pr-1 custom-scrollbar">
         {viewMode === 'grid' ? (
-          <Box
-            sx={{
-              display: 'grid',
-              gridTemplateColumns: {
-                xs: 'repeat(auto-fill, minmax(150px, 1fr))',
-                sm: 'repeat(auto-fill, minmax(170px, 1fr))',
-                md: 'repeat(auto-fill, minmax(190px, 1fr))',
-              },
-              gap: 2.5,
-              pb: 6,
-            }}
-          >
+          <div className="grid gap-5 pb-6 grid-cols-[repeat(auto-fill,minmax(150px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(170px,1fr))] md:grid-cols-[repeat(auto-fill,minmax(190px,1fr))]">
             {visibleAlbums.map(([albumName, albumTracks]) => {
               const cbs = albumCallbacks.get(albumName)!;
               return (
@@ -180,9 +168,9 @@ export const AlbumGrid: React.FC<AlbumGridProps> = ({ tracks }) => {
                 />
               );
             })}
-          </Box>
+          </div>
         ) : (
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, pb: 6 }}>
+          <div className="flex flex-col gap-1 pb-6">
             {visibleAlbums.map(([albumName, albumTracks]) => {
               const cbs = albumCallbacks.get(albumName)!;
               return (
@@ -196,26 +184,18 @@ export const AlbumGrid: React.FC<AlbumGridProps> = ({ tracks }) => {
                 />
               );
             })}
-          </Box>
+          </div>
         )}
 
         {hasMore && (
-          <Box
+          <div
             ref={sentinelRef}
-            sx={{
-              width: '100%',
-              height: 48,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: 'text.secondary',
-              fontSize: '12px',
-            }}
+            className="w-full h-12 flex items-center justify-center text-zinc-400 text-xs"
           >
             Loading more albums...
-          </Box>
+          </div>
         )}
-      </Box>
-    </Box>
+      </div>
+    </div>
   );
 };

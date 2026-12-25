@@ -6,10 +6,7 @@ import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 import Badge from '@mui/material/Badge';
 import InputBase from '@mui/material/InputBase';
-import SearchIcon from '@mui/icons-material/Search';
-import SettingsIcon from '@mui/icons-material/Settings';
-import PhoneAndroidIcon from '@mui/icons-material/PhoneAndroid';
-import { X, PanelLeft } from 'lucide-react';
+import { Search, Settings, Smartphone, X, PanelLeft } from 'lucide-react';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { computeEffectiveStatsOnly } from '../utils/p2pSync';
 
@@ -162,7 +159,7 @@ export const Header: React.FC = () => {
             },
           }}
         >
-          <SearchIcon sx={{ color: '#a1a1aa', fontSize: 20, mr: 1, flexShrink: 0 }} />
+          <Search size={20} style={{ color: '#a1a1aa', marginRight: 8, flexShrink: 0 }} />
           <InputBase
             value={searchQuery}
             onChange={handleChange}
@@ -245,7 +242,7 @@ export const Header: React.FC = () => {
                 },
               }}
             >
-              <PhoneAndroidIcon fontSize="small" />
+              <Smartphone size={20} />
             </Badge>
           </IconButton>
         </Tooltip>
@@ -268,7 +265,7 @@ export const Header: React.FC = () => {
               },
             }}
           >
-            <SettingsIcon fontSize="small" />
+            <Settings size={20} />
           </IconButton>
         </Tooltip>
       </Stack>

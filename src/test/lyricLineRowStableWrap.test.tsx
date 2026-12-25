@@ -1,4 +1,3 @@
-import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, it, expect } from 'vitest';
 import { LyricLineRow, LyricLineRowProps } from '../components/lyrics/LyricLineRow';

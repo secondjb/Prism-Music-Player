@@ -4,8 +4,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import IconButton from '@mui/material/IconButton';
 import InputBase from '@mui/material/InputBase';
-import SearchIcon from '@mui/icons-material/Search';
-import { Plus, Check, X } from 'lucide-react';
+import { Search, Plus, Check, X } from 'lucide-react';
 import { Track } from '../../types/player';
 
 export interface PlaylistAddSongsPanelProps {
@@ -64,7 +63,7 @@ export const PlaylistAddSongsPanel: React.FC<PlaylistAddSongsPanelProps> = ({
           },
         }}
       >
-        <SearchIcon sx={{ color: '#a1a1aa', fontSize: 18, mr: 1 }} />
+        <Search size={18} style={{ color: '#a1a1aa', marginRight: 8, flexShrink: 0 }} />
         <InputBase
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}

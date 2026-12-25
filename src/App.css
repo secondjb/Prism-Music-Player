@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+@theme inline {
+  --color-accent: var(--color-stop-1, #6366f1);
+}
+
+#root {
+  isolation: isolate;
+}
+
 @layer utilities {
   /* Glassmorphism background effect */
   .glass {

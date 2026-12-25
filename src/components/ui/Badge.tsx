@@ -34,7 +34,7 @@ export function Badge({
             className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-accent ring-2 ring-black/60"
           />
         ) : (
-          <span className="absolute -top-1.5 -right-2 inline-flex min-w-4 h-4 px-1 items-center justify-center rounded-full bg-accent text-[10px] font-semibold leading-none text-white">
+          <span className="absolute top-0 -right-1 translate-x-1/2 -translate-y-1/2 inline-flex min-w-4 h-4 px-1 items-center justify-center rounded-full bg-accent text-[10px] font-semibold leading-none text-white">
             {displayCount}
           </span>
         ))}

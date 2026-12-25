@@ -126,34 +126,34 @@ export const PlayerTrackInfo: React.FC<PlayerTrackInfoProps> = ({
       </div>
 
       {/* Song Details & Badges */}
-      <div className="min-w-0 flex-1 overflow-hidden">
-        <div className="flex items-center gap-1 min-w-0 max-w-full overflow-hidden">
+      <div className="min-w-0 flex-1 overflow-hidden flex flex-col justify-center">
+        <div className="flex items-center gap-1 min-w-0 max-w-full overflow-hidden leading-tight">
           <div
             title={currentTrack.title}
-            className="font-semibold text-[13px] text-white min-w-0 shrink truncate block max-w-full"
+            className="font-semibold text-[13px] leading-tight text-white min-w-0 shrink truncate block max-w-full"
           >
             {currentTrack.title}
           </div>
 
           <Tooltip title={isLiked ? 'Unlike' : 'Like'}>
             <IconButton
-              size="sm"
+              size="xs"
               variant="ghost"
               aria-label={isLiked ? 'Unlike' : 'Like'}
               onClick={() => onToggleLike(currentTrack.id)}
               className={cn(
-                'p-[3px] shrink-0 hover:text-red-500',
+                'h-5 w-5 p-0.5 rounded-full shrink-0 hover:text-red-500',
                 isLiked ? 'text-red-500' : 'text-zinc-400',
               )}
             >
-              <Heart size={14} fill={isLiked ? '#ef4444' : 'transparent'} />
+              <Heart size={13} fill={isLiked ? '#ef4444' : 'transparent'} />
             </IconButton>
           </Tooltip>
         </div>
 
         <div
           title={currentTrack.artist}
-          className="text-[11px] text-zinc-400 min-w-0 max-w-full truncate block"
+          className="text-[11px] leading-tight text-zinc-400 min-w-0 max-w-full truncate block"
         >
           <ArtistLinks
             track={currentTrack}
@@ -162,7 +162,7 @@ export const PlayerTrackInfo: React.FC<PlayerTrackInfoProps> = ({
         </div>
 
         {showAudioSpecs && (
-          <div className="flex items-center gap-1.5 mt-1 min-w-0 overflow-hidden flex-nowrap">
+          <div className="flex items-center gap-1.5 mt-0.5 min-w-0 overflow-hidden flex-nowrap">
             <span
               className="shrink-0 px-1.5 py-[1px] text-[9px] font-mono font-bold rounded border leading-[1.2] whitespace-nowrap"
               style={{

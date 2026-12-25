@@ -12,7 +12,7 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Search, X, Check, Music2, Sparkles, Globe, ChevronDown, ChevronUp } from 'lucide-react';
-import { searchAllLyricSources, LyricSearchResultItem } from '../../utils/lrclibFetcher';
+import { searchAllLyricSources, LyricSearchResultItem, LYRIC_PROVIDERS } from '../../utils/lrclibFetcher';
 import { Track } from '../../types/player';
 
 export interface LyricsSearchModalProps {
@@ -32,10 +32,12 @@ export const LyricsSearchModal: React.FC<LyricsSearchModalProps> = ({
   const [searchArtist, setSearchArtist] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const [results, setResults] = useState<LyricSearchResultItem[]>([]);
+  const [settledCount, setSettledCount] = useState(0);
   const [hasSearched, setHasSearched] = useState(false);
-  const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
-  const [appliedIndex, setAppliedIndex] = useState<number | null>(null);
+  const [expandedProvider, setExpandedProvider] = useState<string | null>(null);
+  const [appliedProvider, setAppliedProvider] = useState<string | null>(null);
 
+  const totalProviders = LYRIC_PROVIDERS.length;
   const abortControllerRef = useRef<AbortController | null>(null);
 
   // Sync inputs when opened
@@ -44,9 +46,10 @@ export const LyricsSearchModal: React.FC<LyricsSearchModalProps> = ({
       setSearchTitle(currentTrack.title || '');
       setSearchArtist(currentTrack.artist || '');
       setResults([]);
+      setSettledCount(0);
       setHasSearched(false);
-      setExpandedIndex(null);
-      setAppliedIndex(null);
+      setExpandedProvider(null);
+      setAppliedProvider(null);
       // Auto-trigger search on initial open
       performSearch(currentTrack.title || '', currentTrack.artist || '');
     }
@@ -64,23 +67,36 @@ export const LyricsSearchModal: React.FC<LyricsSearchModalProps> = ({
 
     setIsSearching(true);
     setHasSearched(true);
-    setExpandedIndex(null);
+    setResults([]);
+    setSettledCount(0);
+    setExpandedProvider(null);
+    setAppliedProvider(null);
 
     try {
-      const discovered = await searchAllLyricSources(
+      await searchAllLyricSources(
         title.trim(),
         artist.trim(),
         currentTrack?.album,
         currentTrack?.duration_secs,
-        controller.signal
+        controller.signal,
+        {
+          onResult: (item) => {
+            if (controller.signal.aborted) return;
+            setResults((prev) => {
+              if (prev.some((existing) => existing.provider === item.provider)) {
+                return prev;
+              }
+              return [...prev, item];
+            });
+          },
+          onProviderSettled: () => {
+            if (controller.signal.aborted) return;
+            setSettledCount((prev) => prev + 1);
+          },
+        }
       );
-      if (!controller.signal.aborted) {
-        setResults(discovered);
-      }
     } catch {
-      if (!controller.signal.aborted) {
-        setResults([]);
-      }
+      // Keep any results that already streamed in
     } finally {
       if (!controller.signal.aborted) {
         setIsSearching(false);
@@ -93,8 +109,8 @@ export const LyricsSearchModal: React.FC<LyricsSearchModalProps> = ({
     performSearch(searchTitle, searchArtist);
   };
 
-  const handleApply = (item: LyricSearchResultItem, index: number) => {
-    setAppliedIndex(index);
+  const handleApply = (item: LyricSearchResultItem) => {
+    setAppliedProvider(item.provider);
     onApplyLyrics(item.lyrics, item.provider);
     setTimeout(() => {
       onClose();
@@ -170,7 +186,7 @@ export const LyricsSearchModal: React.FC<LyricsSearchModalProps> = ({
                 mt: 0.35,
               }}
             >
-              Queries Apple Music, Kugou, BetterLyrics, Unison & NetEase
+              Queries Apple Music, Kugou, BetterLyrics, Unison, NetEase & LRCLIB
             </Typography>
           </Box>
         </Stack>
@@ -299,31 +315,42 @@ export const LyricsSearchModal: React.FC<LyricsSearchModalProps> = ({
             >
               <CircularProgress size={32} sx={{ color: 'var(--color-stop-1, #6366f1)' }} />
               <Typography variant="body2" sx={{ fontWeight: 500, color: 'text.secondary' }}>
-                Querying Apple Music, Kugou, BetterLyrics, Unison & NetEase...
+                Querying Apple Music, Kugou, BetterLyrics, Unison, NetEase & LRCLIB...
+              </Typography>
+              <Typography variant="caption" sx={{ color: 'text.disabled' }}>
+                Checked {settledCount} of {totalProviders} providers
               </Typography>
             </Box>
           ) : results.length > 0 ? (
             <Stack spacing={1.5}>
-              <Typography
-                variant="caption"
-                sx={{
-                  color: 'text.secondary',
-                  fontWeight: 600,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
-                  display: 'block',
-                  px: 0.5,
-                }}
-              >
-                Found {results.length} Lyric Source{results.length === 1 ? '' : 's'}
-              </Typography>
-              {results.map((item, idx) => {
-                const isExpanded = expandedIndex === idx;
-                const isApplied = appliedIndex === idx;
+              <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', px: 0.5 }}>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: 'text.secondary',
+                    fontWeight: 600,
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.05em',
+                  }}
+                >
+                  Found {results.length} Lyric Source{results.length === 1 ? '' : 's'}
+                </Typography>
+                {isSearching && (
+                  <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+                    <CircularProgress size={12} sx={{ color: 'var(--color-stop-1, #6366f1)' }} />
+                    <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.7rem' }}>
+                      Checking remaining ({settledCount}/{totalProviders})...
+                    </Typography>
+                  </Stack>
+                )}
+              </Stack>
+              {results.map((item) => {
+                const isExpanded = expandedProvider === item.provider;
+                const isApplied = appliedProvider === item.provider;
 
                 return (
                   <Box
-                    key={`${item.provider}-${idx}`}
+                    key={item.provider}
                     sx={{
                       p: 1.75,
                       borderRadius: '14px',
@@ -424,7 +451,7 @@ export const LyricsSearchModal: React.FC<LyricsSearchModalProps> = ({
                       <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexShrink: 0 }}>
                         <IconButton
                           size="small"
-                          onClick={() => setExpandedIndex(isExpanded ? null : idx)}
+                          onClick={() => setExpandedProvider(isExpanded ? null : item.provider)}
                           sx={{
                             color: 'text.secondary',
                             '&:hover': { color: 'text.primary', bgcolor: 'rgba(255, 255, 255, 0.08)' },
@@ -436,7 +463,7 @@ export const LyricsSearchModal: React.FC<LyricsSearchModalProps> = ({
                         <Button
                           size="small"
                           variant="contained"
-                          onClick={() => handleApply(item, idx)}
+                          onClick={() => handleApply(item)}
                           startIcon={isApplied ? <Check size={14} /> : undefined}
                           sx={{
                             borderRadius: '10px',

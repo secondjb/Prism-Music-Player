@@ -168,15 +168,23 @@ export async function searchEnhancedLyrics(
   return null;
 }
 
+export interface SearchAllLyricSourcesOptions {
+  onResult?: (item: LyricSearchResultItem) => void;
+  onProviderSettled?: (providerName: string, found: boolean) => void;
+}
+
 /**
  * Queries all available providers in parallel to collect multiple lyric sources for user selection.
+ * Optionally invokes `options.onResult` immediately as each provider resolves so the UI can
+ * stream results without waiting for slower/timing-out providers.
  */
 export async function searchAllLyricSources(
   trackName: string,
   artistName: string,
   albumName?: string,
   durationSecs?: number,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: SearchAllLyricSourcesOptions
 ): Promise<LyricSearchResultItem[]> {
   if (!trackName || !trackName.trim()) return [];
 
@@ -189,11 +197,17 @@ export async function searchAllLyricSources(
     waitForRateLimit: false,
   };
 
+  const results: LyricSearchResultItem[] = [];
+
   const tasks = LYRIC_PROVIDERS.map(async (provider): Promise<LyricSearchResultItem | null> => {
     if (signal?.aborted) return null;
     try {
       const raw = await provider.fetch(query);
-      if (!raw || !raw.trim()) return null;
+      if (signal?.aborted) return null;
+      if (!raw || !raw.trim()) {
+        options?.onProviderSettled?.(provider.name, false);
+        return null;
+      }
 
       const hasWordSync = isWordSyncedLrc(raw);
       const isSynced = hasLrcTimestamps(raw);
@@ -203,7 +217,7 @@ export async function searchAllLyricSources(
       const lines = raw.split(/\r?\n/).map((l) => l.replace(/\[\d{1,2}:\d{2}[^\]]*\]/g, '').replace(/<\d{1,2}:\d{2}[^>]*>/g, '').trim()).filter((l) => l.length > 2 && !/^(作词|作曲|by:|ti:|ar:|al:)/i.test(l));
       const sampleLine = lines.slice(0, 2).join(' / ') || undefined;
 
-      return {
+      const item: LyricSearchResultItem = {
         provider: provider.name,
         lyrics: raw.trim(),
         isSynced,
@@ -211,19 +225,19 @@ export async function searchAllLyricSources(
         hasTranslation,
         sampleLine,
       };
+      results.push(item);
+      options?.onResult?.(item);
+      options?.onProviderSettled?.(provider.name, true);
+      return item;
     } catch {
+      if (!signal?.aborted) {
+        options?.onProviderSettled?.(provider.name, false);
+      }
       return null;
     }
   });
 
-  const settled = await Promise.allSettled(tasks);
-  const results: LyricSearchResultItem[] = [];
-  for (const item of settled) {
-    if (item.status === 'fulfilled' && item.value) {
-      results.push(item.value);
-    }
-  }
-
+  await Promise.allSettled(tasks);
   return results;
 }
 

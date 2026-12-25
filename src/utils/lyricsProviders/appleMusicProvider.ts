@@ -36,7 +36,8 @@ export function isAppleMusicRateLimited(): boolean {
 async function acquireItunesSlot(
   signal?: AbortSignal,
   waitForRateLimit: boolean = true,
-  onRateLimitWait?: (remainingSecs: number, providerName: string) => void
+  onRateLimitWait?: (remainingSecs: number, providerName: string) => void,
+  onProviderRateLimited?: (providerName: 'Apple Music') => void
 ): Promise<boolean> {
   let releaseSlot: () => void = () => {};
   const currentSlot = new Promise<void>((resolve) => {
@@ -63,14 +64,15 @@ async function acquireItunesSlot(
       releaseSlot();
       return false;
     }
-    if (!waitForRateLimit || itunesCooldownUntil - Date.now() > 3000) {
-      // Immediately bypass Apple Music if waiting is disabled or cooldown is lengthy
+    if (!waitForRateLimit) {
+      // Immediately bypass Apple Music if waiting is disabled (caller can circle back later)
+      onProviderRateLimited?.('Apple Music');
       releaseSlot();
       return false;
     }
     const remSec = Math.ceil((itunesCooldownUntil - Date.now()) / 1000);
     onRateLimitWait?.(remSec, 'Apple Music');
-    const sleepMs = Math.min(1000, itunesCooldownUntil - Date.now());
+    const sleepMs = Math.min(1000, Math.max(50, itunesCooldownUntil - Date.now()));
     await new Promise((r) => setTimeout(r, sleepMs));
   }
 
@@ -108,7 +110,16 @@ export class AppleMusicLyricsProvider implements LyricsProvider {
   readonly supportsWordSync = true;
 
   async fetch(query: LyricsSearchQuery): Promise<string | null> {
-    const { trackName, artistName, albumName, durationSecs, signal, waitForRateLimit = true, onRateLimitWait } = query;
+    const {
+      trackName,
+      artistName,
+      albumName,
+      durationSecs,
+      signal,
+      waitForRateLimit = true,
+      onRateLimitWait,
+      onProviderRateLimited,
+    } = query;
     if (signal?.aborted) return null;
 
     const cTitle = cleanTitle(trackName);
@@ -116,7 +127,12 @@ export class AppleMusicLyricsProvider implements LyricsProvider {
     if (!cTitle) return null;
 
     // Acquire slot in iTunes request queue
-    const slotGranted = await acquireItunesSlot(signal, waitForRateLimit, onRateLimitWait);
+    const slotGranted = await acquireItunesSlot(
+      signal,
+      waitForRateLimit,
+      onRateLimitWait,
+      onProviderRateLimited
+    );
     if (!slotGranted || signal?.aborted) return null;
 
     try {
@@ -140,19 +156,20 @@ export class AppleMusicLyricsProvider implements LyricsProvider {
         itunesCooldownUntil = Date.now() + 65 * 1000;
         console.warn(`[AppleMusicProvider] 403/429 rate limit hit from Apple. Cooldown active for 65s.`);
 
-        if (waitForRateLimit && !signal?.aborted && itunesCooldownUntil - Date.now() <= 3000) {
-          // Patiently wait out cooldown only if very short
+        if (waitForRateLimit && !signal?.aborted) {
+          // Patiently wait out cooldown, ticking live countdown to caller
           while (Date.now() < itunesCooldownUntil) {
             if (signal?.aborted) return null;
             const remaining = Math.ceil((itunesCooldownUntil - Date.now()) / 1000);
             onRateLimitWait?.(remaining, 'Apple Music');
-            const sleepMs = Math.min(1000, itunesCooldownUntil - Date.now());
+            const sleepMs = Math.min(1000, Math.max(50, itunesCooldownUntil - Date.now()));
             await new Promise((r) => setTimeout(r, sleepMs));
           }
 
           if (signal?.aborted) return null;
 
-          // Retry request once
+          // Retry request once after cooldown clears
+          lastItunesCallTime = Date.now();
           itunesResp = await fetchWithTimeout(
             itunesUrl,
             {
@@ -162,9 +179,10 @@ export class AppleMusicLyricsProvider implements LyricsProvider {
               },
               signal,
             },
-            3500
+            4500
           );
         } else {
+          onProviderRateLimited?.('Apple Music');
           return null;
         }
       }

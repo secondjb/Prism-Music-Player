@@ -65,6 +65,7 @@ export async function searchEnhancedLyrics(
   let strategy: ProviderStrategy = 'patient-fallback';
   let waitForRateLimit = true;
   let onRateLimitWait: ((remainingSecs: number, providerName: string) => void) | undefined;
+  let onProviderRateLimited: ((providerName: import('./types').LyricProviderSource) => void) | undefined;
 
   if (signalOrOptions instanceof AbortSignal) {
     signal = signalOrOptions;
@@ -73,6 +74,7 @@ export async function searchEnhancedLyrics(
       if (extraOptions.strategy) strategy = extraOptions.strategy;
       if (extraOptions.waitForRateLimit !== undefined) waitForRateLimit = extraOptions.waitForRateLimit;
       if (extraOptions.onRateLimitWait) onRateLimitWait = extraOptions.onRateLimitWait;
+      if (extraOptions.onProviderRateLimited) onProviderRateLimited = extraOptions.onProviderRateLimited;
     }
   } else if (signalOrOptions && typeof signalOrOptions === 'object') {
     signal = signalOrOptions.signal;
@@ -80,12 +82,14 @@ export async function searchEnhancedLyrics(
     if (signalOrOptions.strategy) strategy = signalOrOptions.strategy;
     if (signalOrOptions.waitForRateLimit !== undefined) waitForRateLimit = signalOrOptions.waitForRateLimit;
     if (signalOrOptions.onRateLimitWait) onRateLimitWait = signalOrOptions.onRateLimitWait;
+    if (signalOrOptions.onProviderRateLimited) onProviderRateLimited = signalOrOptions.onProviderRateLimited;
   } else {
     requireWordSync = Boolean(requireWordSyncArg);
     if (extraOptions) {
       if (extraOptions.strategy) strategy = extraOptions.strategy;
       if (extraOptions.waitForRateLimit !== undefined) waitForRateLimit = extraOptions.waitForRateLimit;
       if (extraOptions.onRateLimitWait) onRateLimitWait = extraOptions.onRateLimitWait;
+      if (extraOptions.onProviderRateLimited) onProviderRateLimited = extraOptions.onProviderRateLimited;
     }
   }
 
@@ -104,6 +108,7 @@ export async function searchEnhancedLyrics(
       signal,
       waitForRateLimit,
       onRateLimitWait,
+      onProviderRateLimited,
     };
 
     const providersToQuery =

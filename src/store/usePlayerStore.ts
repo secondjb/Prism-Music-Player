@@ -524,7 +524,10 @@ interface PlayerState {
   // Track Multi-Selection
   selectedTrackIds: string[];
   lastSelectedTrackId: string | null;
+  lyricsFinderTargetTrackIds: string[] | null;
   setSelectedTrackIds: (ids: string[]) => void;
+  setLyricsFinderTargetTrackIds: (ids: string[] | null) => void;
+  openLyricsFinderForTracks: (ids: string[]) => void;
   selectSingleTrack: (trackId: string) => void;
   toggleSelectTrack: (trackId: string) => void;
   selectTrackRange: (targetTrackId: string, currentTrackList: Track[], isAdditive?: boolean) => void;
@@ -1777,6 +1780,7 @@ export const usePlayerStore = create<PlayerState>()(
       // Track Multi-Selection
       selectedTrackIds: [],
       lastSelectedTrackId: null,
+      lyricsFinderTargetTrackIds: null,
 
       setScanStatusMessage: (msg) => set({ scanStatusMessage: msg }),
 
@@ -3044,6 +3048,26 @@ export const usePlayerStore = create<PlayerState>()(
 
       // Track Multi-Selection actions
       setSelectedTrackIds: (ids) => set({ selectedTrackIds: ids }),
+
+      setLyricsFinderTargetTrackIds: (ids) =>
+        set({
+          lyricsFinderTargetTrackIds: ids && ids.length > 0 ? Array.from(new Set(ids)) : null,
+        }),
+
+      openLyricsFinderForTracks: (ids) => {
+        const uniqueIds = Array.from(new Set(ids.filter(Boolean)));
+        try {
+          sessionStorage.setItem('prism_settings_initial_category', 'lyrics');
+          sessionStorage.setItem('prism_settings_focus_section', 'lyrics_finder');
+        } catch {}
+        set({
+          lyricsFinderTargetTrackIds: uniqueIds.length > 0 ? uniqueIds : null,
+          selectedTrackIds: [],
+          lastSelectedTrackId: null,
+          activeTab: 'settings',
+          infoModalTrack: null,
+        });
+      },
 
       selectSingleTrack: (trackId) =>
         set({ selectedTrackIds: [trackId], lastSelectedTrackId: trackId }),

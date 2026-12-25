@@ -137,6 +137,8 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
 
   const tracks = usePlayerStore((s) => s.tracks);
   const setTracks = usePlayerStore((s) => s.setTracks);
+  const lyricsFinderTargetTrackIds = usePlayerStore((s) => s.lyricsFinderTargetTrackIds);
+  const setLyricsFinderTargetTrackIds = usePlayerStore((s) => s.setLyricsFinderTargetTrackIds);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const playTrack = usePlayerStore((s) => s.playTrack);
@@ -173,6 +175,14 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
     return 'patient-fallback';
   });
 
+  const [circleBackAppleMusic, setCircleBackAppleMusic] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('prism_word_sync_circle_back_apple');
+      if (saved !== null) return saved === 'true';
+    } catch {}
+    return true;
+  });
+
   const [rateLimitStatus, setRateLimitStatus] = useState<{
     provider: string;
     remainingSecs: number;
@@ -183,6 +193,12 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
       localStorage.setItem('prism_word_sync_provider_strategy', providerStrategy);
     } catch {}
   }, [providerStrategy]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('prism_word_sync_circle_back_apple', String(circleBackAppleMusic));
+    } catch {}
+  }, [circleBackAppleMusic]);
 
   // Persistence across app sessions
   const [candidates, setCandidates] = useState<WordSyncCandidate[]>(() => {
@@ -243,6 +259,8 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
   const nextTrackIdxRef = useRef<number>(0);
   const targetTracksRef = useRef<Track[]>([]);
   const completedCountRef = useRef<number>(0);
+  const deferredAppleTracksRef = useRef<Track[]>([]);
+  const circleBackStartedRef = useRef<boolean>(false);
 
   const lyricsScrollContainerRef = useRef<HTMLDivElement | null>(null);
   const activeLineRef = useRef<HTMLDivElement | null>(null);
@@ -281,8 +299,26 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
     [onlyMissingWordSync, onlyMissingTranslation, inferWordSyncedLyrics]
   );
 
-  // Unscanned remaining tracks count (for "Continue Search")
+  // Resolve scoped tracks when navigated from multi-selection BatchActionPill
+  const scopedTracks = useMemo(() => {
+    if (!lyricsFinderTargetTrackIds || lyricsFinderTargetTrackIds.length === 0) {
+      return null;
+    }
+    const byId = new Map<string, Track>();
+    for (const t of tracks) byId.set(t.id, t);
+    const resolved = lyricsFinderTargetTrackIds
+      .map((id) => byId.get(id))
+      .filter((t): t is Track => Boolean(t));
+    return resolved.length > 0 ? resolved : null;
+  }, [lyricsFinderTargetTrackIds, tracks]);
+
+  const activeSourceTracks = scopedTracks ?? tracks;
+
+  // Unscanned remaining tracks count (for "Continue Search" / scoped selection search)
   const unscannedRemainingCount = useMemo(() => {
+    if (scopedTracks) {
+      return scopedTracks.filter((t) => isEligibleTrack(t)).length;
+    }
     const candidateIds = new Set(candidates.map((c) => c.track.id));
     return tracks.filter((t) => {
       if (candidateIds.has(t.id)) return false;
@@ -290,7 +326,7 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
       if (rejectedTrackIds.has(t.id)) return false;
       return isEligibleTrack(t);
     }).length;
-  }, [tracks, scannedTrackIds, candidates, rejectedTrackIds, isEligibleTrack]);
+  }, [tracks, scopedTracks, scannedTrackIds, candidates, rejectedTrackIds, isEligibleTrack]);
 
   // Counts for each category
   const wordSyncCount = useMemo(
@@ -719,6 +755,11 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
         if (!track) break;
 
         try {
+          const shouldWaitInline =
+            providerStrategy === 'apple-only' ||
+            (providerStrategy === 'patient-fallback' && !circleBackAppleMusic);
+          let skippedAppleDueToRateLimit = false;
+
           const discovered = await searchEnhancedLyrics(
             track.title,
             track.artist,
@@ -728,15 +769,33 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
             strictWordSyncOnly,
             {
               strategy: providerStrategy,
-              waitForRateLimit: providerStrategy !== 'fast-cascade',
+              waitForRateLimit: shouldWaitInline,
               onRateLimitWait: (remSec, prov) => {
                 setRateLimitStatus({ provider: prov, remainingSecs: remSec });
+              },
+              onProviderRateLimited: (prov) => {
+                if (prov === 'Apple Music') {
+                  skippedAppleDueToRateLimit = true;
+                }
               },
             }
           );
 
           if (!isAppleMusicRateLimited()) {
             setRateLimitStatus(null);
+          }
+
+          // If Apple Music was skipped due to rate-limit cooldown and circle-back is enabled,
+          // queue this track to re-check against Apple Music at the end of the scan pass.
+          if (
+            skippedAppleDueToRateLimit &&
+            circleBackAppleMusic &&
+            providerStrategy !== 'apple-only' &&
+            !abortControllerRef.current?.signal.aborted
+          ) {
+            if (!deferredAppleTracksRef.current.some((t) => t.id === track.id)) {
+              deferredAppleTracksRef.current.push(track);
+            }
           }
 
           // Mark track as scanned
@@ -753,7 +812,7 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
               (discovered.hasTranslation && !trackHasTranslation) ||
               (discovered.isSynced && !trackHasSynced);
 
-            if ((isUpgrade || !onlyMissingWordSync) && !rejectedTrackIdsRef.current.has(track.id)) {
+            if ((isUpgrade || !onlyMissingWordSync || Boolean(scopedTracks)) && !rejectedTrackIdsRef.current.has(track.id)) {
               const candidate: WordSyncCandidate = {
                 track,
                 lyrics: discovered.lyrics,
@@ -801,15 +860,114 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
         setScannedTrackIds(new Set(scannedTrackIdsRef.current));
       } catch {}
 
-      // If all workers finished, finalize scanning state
+      // If all pass-1 workers finished, either run the Apple Music circle-back pass or finalize
       if (activeWorkersCountRef.current <= 0 && isScanningRef.current) {
-        setIsScanning(false);
-        isScanningRef.current = false;
-        setRomanizerBatchMode(false);
-        setScanProgress(null);
-        setRateLimitStatus(null);
-        abortControllerRef.current = null;
+        if (
+          !circleBackStartedRef.current &&
+          deferredAppleTracksRef.current.length > 0 &&
+          !abortControllerRef.current?.signal.aborted
+        ) {
+          circleBackStartedRef.current = true;
+          runAppleCircleBackPass();
+        } else if (!circleBackStartedRef.current) {
+          setIsScanning(false);
+          isScanningRef.current = false;
+          setRomanizerBatchMode(false);
+          setScanProgress(null);
+          setRateLimitStatus(null);
+          abortControllerRef.current = null;
+        }
       }
+    }
+  };
+
+  // Phase 2: Circle back to Apple Music for any tracks skipped due to rate limits during Pass 1
+  const runAppleCircleBackPass = async () => {
+    const deferred = [...deferredAppleTracksRef.current];
+    deferredAppleTracksRef.current = [];
+
+    try {
+      let completed = 0;
+      setScanProgress({
+        current: 0,
+        total: deferred.length,
+        currentTitle: `Circling back to Apple Music for ${deferred.length} rate-limited track(s)...`,
+        activeWorkers: 1,
+      });
+
+      for (const track of deferred) {
+        if (abortControllerRef.current?.signal.aborted || !isScanningRef.current) {
+          break;
+        }
+
+        try {
+          const discovered = await searchEnhancedLyrics(
+            track.title,
+            track.artist,
+            track.album,
+            track.duration_secs,
+            abortControllerRef.current?.signal,
+            strictWordSyncOnly,
+            {
+              strategy: 'apple-only',
+              waitForRateLimit: true,
+              onRateLimitWait: (remSec, prov) => {
+                setRateLimitStatus({ provider: prov, remainingSecs: remSec });
+              },
+            }
+          );
+
+          if (!isAppleMusicRateLimited()) {
+            setRateLimitStatus(null);
+          }
+
+          if (discovered && discovered.lyrics?.trim() && !rejectedTrackIdsRef.current.has(track.id)) {
+            const discoveredHasWordSync =
+              discovered.hasWordSync || Boolean(inferWordSyncedLyrics && discovered.isSynced);
+            const appleCandidate: WordSyncCandidate = {
+              track,
+              lyrics: discovered.lyrics,
+              status: 'found',
+              hasWordSync: discoveredHasWordSync,
+              hasTranslation: discovered.hasTranslation,
+              isSynced: discovered.isSynced,
+              source: discovered.source,
+            };
+
+            setCandidates((prev) => {
+              const existingIdx = prev.findIndex((c) => c.track.id === track.id);
+              if (existingIdx !== -1) {
+                // Upgrade existing un-embedded fallback candidate with Apple Music result
+                if (prev[existingIdx].status === 'embedded') return prev;
+                const next = [...prev];
+                next[existingIdx] = appleCandidate;
+                return next;
+              }
+              return [...prev, appleCandidate];
+            });
+          }
+        } catch {
+          // Ignore individual retry errors
+        } finally {
+          completed++;
+          if (!abortControllerRef.current?.signal.aborted && isScanningRef.current) {
+            setScanProgress({
+              current: completed,
+              total: deferred.length,
+              currentTitle: `Apple Music retry: ${track.title} • ${track.artist}`,
+              activeWorkers: 1,
+            });
+          }
+        }
+      }
+    } finally {
+      circleBackStartedRef.current = false;
+      setIsScanning(false);
+      isScanningRef.current = false;
+      setRomanizerBatchMode(false);
+      setScanProgress(null);
+      setRateLimitStatus(null);
+      abortControllerRef.current = null;
     }
   };
 
@@ -819,7 +977,17 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
     let targetTracks: Track[] = [];
     const candidateIds = new Set(candidates.map((c) => c.track.id));
 
-    if (mode === 'all') {
+    if (scopedTracks) {
+      // Scoped to tracks chosen via multi-selection BatchActionPill
+      if (mode === 'all') {
+        targetTracks = scopedTracks.filter((t) => isEligibleTrack(t));
+      } else {
+        targetTracks = scopedTracks.filter((t) => {
+          if (rejectedTrackIdsRef.current.has(t.id)) return false;
+          return isEligibleTrack(t);
+        });
+      }
+    } else if (mode === 'all') {
       if (
         candidates.length > 0 &&
         !window.confirm('Rescan all tracks from scratch? This will clear current candidate results.')
@@ -846,7 +1014,11 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
     }
 
     if (targetTracks.length === 0) {
-      alert('All eligible library tracks have already been scanned! You can click "Rescan All" to re-verify.');
+      alert(
+        scopedTracks
+          ? 'None of the selected tracks match the current filter checkboxes (e.g. they may already have word-by-word sync). Uncheck a filter above to scan them anyway.'
+          : 'All eligible library tracks have already been scanned! You can click "Rescan All" to re-verify.'
+      );
       return;
     }
 
@@ -860,6 +1032,8 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
     nextTrackIdxRef.current = 0;
     completedCountRef.current = 0;
     activeWorkersCountRef.current = 0;
+    deferredAppleTracksRef.current = [];
+    circleBackStartedRef.current = false;
 
     const numWorkers = Math.min(scanConcurrencyRef.current, targetTracks.length);
 
@@ -881,6 +1055,8 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
       abortControllerRef.current = null;
     }
     isScanningRef.current = false;
+    deferredAppleTracksRef.current = [];
+    circleBackStartedRef.current = false;
     setIsScanning(false);
     setRomanizerBatchMode(false);
     setScanProgress(null);
@@ -960,11 +1136,50 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
       {/* Accordion Content */}
       {!isCollapsed && (
         <div className="p-5 pt-0 border-t border-white/5 flex flex-col gap-5 mt-1">
+          {/* Scoped Multi-Selection Filter Banner */}
+          {scopedTracks && (
+            <div
+              className="mt-3 p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 animate-in fade-in"
+              style={{
+                backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 14%, transparent)',
+                borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, transparent)',
+              }}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <List className="w-4 h-4 shrink-0" style={{ color: 'var(--color-stop-1, #6366f1)' }} />
+                <div className="flex flex-col min-w-0">
+                  <span className="text-xs font-bold text-white">
+                    Scoped to {scopedTracks.length} Selected Track{scopedTracks.length === 1 ? '' : 's'}
+                  </span>
+                  <span className="text-[11px] text-zinc-300 truncate">
+                    {scopedTracks
+                      .slice(0, 3)
+                      .map((t) => t.title)
+                      .join(', ')}
+                    {scopedTracks.length > 3 ? ` +${scopedTracks.length - 3} more` : ''}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isScanning}
+                onClick={() => setLyricsFinderTargetTrackIds(null)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold text-zinc-200 hover:text-white bg-black/30 hover:bg-black/50 border border-white/10 transition-all cursor-pointer disabled:opacity-50 shrink-0 self-start sm:self-auto"
+                title="Clear track filter and return to full library scanning"
+              >
+                <XCircle className="w-3.5 h-3.5" />
+                <span>Clear Filter (All Library)</span>
+              </button>
+            </div>
+          )}
+
           {/* Action Toolbar & Description */}
           <div className="flex flex-col gap-3 pt-3">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <p className="text-xs text-zinc-400 max-w-xl leading-relaxed">
-                Scan your music library for word-by-word syllable timestamps and dual-language translations. Audition tracks with real-time synchronized karaoke and embed directly into audio tags.
+                {scopedTracks
+                  ? `Searching only the ${scopedTracks.length} selected song(s). Configure your filter and provider options below, then start the search.`
+                  : 'Scan your music library for word-by-word syllable timestamps and dual-language translations. Audition tracks with real-time synchronized karaoke and embed directly into audio tags.'}
               </p>
 
               {/* Scan Actions: Continue Search, Pause Search, Rescan All, Clear Results */}
@@ -981,20 +1196,24 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
                   <>
                     <button
                       onClick={() => handleStartSearch('continue')}
-                      disabled={tracks.length === 0}
+                      disabled={activeSourceTracks.length === 0}
                       className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold text-white transition-all shadow-md hover:scale-105 active:scale-95 cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
                       style={{
                         background: 'linear-gradient(135deg, var(--color-stop-1, #6366f1), var(--color-stop-2, #8b5cf6))',
                       }}
                       title={
-                        candidates.length > 0
+                        scopedTracks
+                          ? `Search ${unscannedRemainingCount} eligible track(s) from your ${scopedTracks.length} selected track(s)`
+                          : candidates.length > 0
                           ? `Keep existing ${candidates.length} candidates and search ${unscannedRemainingCount} remaining tracks`
                           : 'Start scanning library tracks'
                       }
                     >
                       <Search className="w-4 h-4" />
                       <span>
-                        {candidates.length > 0
+                        {scopedTracks
+                          ? `Search Selected (${unscannedRemainingCount} eligible)`
+                          : candidates.length > 0
                           ? unscannedRemainingCount > 0
                             ? `Continue Search (${unscannedRemainingCount} left)`
                             : 'Scan New Tracks'
@@ -1202,6 +1421,36 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
             )}
           </span>
         </div>
+
+        {/* Circle-Back Retry Toggle (when not strictly apple-only) */}
+        {providerStrategy !== 'apple-only' && (
+          <div className="border-t border-white/5 pt-2.5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <RefreshCw className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--color-stop-1, #6366f1)' }} />
+              <div className="flex flex-col min-w-0">
+                <span className="text-xs font-semibold text-white">
+                  Circle back to Apple Music for rate-limited tracks at the end
+                </span>
+                <span className="text-[11px] text-zinc-400">
+                  If Apple Music hits a cooldown mid-scan, keep scanning with fallback providers now and automatically wait out the limit at the end to re-check skipped tracks with Apple Music.
+                </span>
+              </div>
+            </div>
+            <Checkbox
+              checked={circleBackAppleMusic}
+              onChange={(e) => setCircleBackAppleMusic(e.target.checked)}
+              disabled={isScanning}
+              size="small"
+              sx={{
+                color: 'var(--color-stop-1, #6366f1)',
+                '&.Mui-checked': {
+                  color: 'var(--color-stop-1, #6366f1)',
+                },
+                p: 0.5,
+              }}
+            />
+          </div>
+        )}
       </div>
 
       {/* Parallel Worker Agents Selector */}

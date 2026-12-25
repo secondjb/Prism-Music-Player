@@ -94,6 +94,34 @@ export const SettingsView: React.FC = () => {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    let focusSection: string | null = null;
+    try {
+      focusSection = sessionStorage.getItem('prism_settings_focus_section');
+      if (focusSection) {
+        sessionStorage.removeItem('prism_settings_focus_section');
+      }
+    } catch {}
+
+    if (focusSection === 'lyrics_finder') {
+      setSelectedCategory('lyrics');
+      setCollapsedSections((prev) => {
+        if (!prev.has('lyrics_finder')) return prev;
+        const next = new Set(prev);
+        next.delete('lyrics_finder');
+        try {
+          localStorage.setItem(SETTINGS_COLLAPSE_STORAGE_KEY, JSON.stringify(Array.from(next)));
+        } catch {}
+        return next;
+      });
+      setTimeout(() => {
+        const el = document.getElementById('section-lyrics_finder');
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }, 120);
+      return;
+    }
+
     if (scrollContainerRef.current && savedSettingsScrollTop > 0) {
       scrollContainerRef.current.scrollTop = savedSettingsScrollTop;
     }

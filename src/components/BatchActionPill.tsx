@@ -14,6 +14,7 @@ import {
   X,
   Plus,
   Trash2,
+  Mic2,
 } from 'lucide-react';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { Track } from '../types/player';
@@ -37,6 +38,7 @@ export const BatchActionPill: React.FC = () => {
   const addTracksToPlaylist = usePlayerStore((s) => s.addTracksToPlaylist);
   const removeTracksFromPlaylist = usePlayerStore((s) => s.removeTracksFromPlaylist);
   const createPlaylist = usePlayerStore((s) => s.createPlaylist);
+  const openLyricsFinderForTracks = usePlayerStore((s) => s.openLyricsFinderForTracks);
 
   const [batchQueueAdded, setBatchQueueAdded] = useState(false);
   const [batchNextAdded, setBatchNextAdded] = useState(false);
@@ -385,6 +387,28 @@ export const BatchActionPill: React.FC = () => {
           Remove
         </Button>
       )}
+
+      {/* Search Lyrics Button */}
+      <Button
+        size="small"
+        onClick={() => openLyricsFinderForTracks(selectedTrackIds)}
+        startIcon={<Mic2 size={14} style={{ color: 'var(--color-stop-1, #6366f1)' }} />}
+        sx={{
+          bgcolor: 'rgba(255, 255, 255, 0.08)',
+          color: '#ffffff',
+          borderRadius: '10px',
+          px: 1.5,
+          py: 0.5,
+          fontSize: '12px',
+          fontWeight: 600,
+          textTransform: 'none',
+          whiteSpace: 'nowrap',
+          '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.15)' },
+        }}
+        title="Search lyrics for selected tracks in Settings"
+      >
+        Lyrics
+      </Button>
 
       {/* Like / Unlike Button */}
       <IconButton

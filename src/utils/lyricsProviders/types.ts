@@ -10,6 +10,7 @@ export interface LyricsSearchQuery {
   signal?: AbortSignal;
   waitForRateLimit?: boolean;
   onRateLimitWait?: (remainingSecs: number, providerName: string) => void;
+  onProviderRateLimited?: (providerName: LyricProviderSource) => void;
 }
 
 export type LyricProviderSource =
@@ -29,6 +30,7 @@ export interface SearchLyricsOptions {
   strategy?: ProviderStrategy;
   waitForRateLimit?: boolean;
   onRateLimitWait?: (remainingSecs: number, providerName: string) => void;
+  onProviderRateLimited?: (providerName: LyricProviderSource) => void;
 }
 
 export interface DiscoveredLyrics {

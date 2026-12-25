@@ -120,11 +120,11 @@ export const MarqueeText: React.FC<MarqueeTextProps> = ({
       style={{
         maskImage:
           overflow > 0
-            ? 'linear-gradient(to right, transparent 0, black 16px, black calc(100% - 16px), transparent 100%)'
+            ? 'linear-gradient(to right, transparent 0, black 6px, black calc(100% - 6px), transparent 100%)'
             : undefined,
         WebkitMaskImage:
           overflow > 0
-            ? 'linear-gradient(to right, transparent 0, black 16px, black calc(100% - 16px), transparent 100%)'
+            ? 'linear-gradient(to right, transparent 0, black 6px, black calc(100% - 6px), transparent 100%)'
             : undefined,
       }}
     >
@@ -133,6 +133,8 @@ export const MarqueeText: React.FC<MarqueeTextProps> = ({
         style={{
           display: 'inline-block',
           whiteSpace: 'nowrap',
+          paddingLeft: overflow > 0 ? 4 : undefined,
+          paddingRight: overflow > 0 ? 6 : undefined,
           ...style,
         }}
         className={className}

@@ -202,10 +202,13 @@ Prism utilizes `@revolist/react-datagrid` (RevoGrid) backed by Stencil web compo
     - `apple-only`: Exclusively queries Apple Music for studio-grade syllable TTML. Patiently waits out rate limit windows and never falls back to community or line-synced providers.
     - `fast-cascade`: High-speed scan that immediately bypasses Apple Music during rate-limit cooldown windows to query secondary providers without waiting.
 
-### 5.2 Romanization Pipeline (`src/utils/romanization.ts`)
-- Automatically detects Japanese (Kanji/Kana), Korean (Hangul), and Chinese (Hanzi).
+### 5.2 Compact Romanization Storage & Ephemeral Worker (`src/utils/japaneseRomanizer.ts` & `src/workers/romanizer.worker.ts`)
+- **Compact Overlay Schema (`CompactRomanizationV1`)**: Instead of caching full `ParsedLyricLine[]` graphs in SQLite, `lyrics_romanization_cache` stores only romanization diffs keyed by content-only `v2:<length>:<fnv1a32>` hash (independent of `trackId` and `inferWordSync`). Tuple form stores `[lineRom, syllableRoms]` for explicit word-synced lines and plain `string` for line-synced lines (`null` for Latin/unchanged). Pure rehydration (`applyCompactRomanization`) validates both line count (`n`) and explicit syllable count before applying `romanizedText`.
+- **Ephemeral Self-Destructing Web Worker (`src/workers/romanizer.worker.ts`)**: All dynamic imports of `@sglkc/kuroshiro`, `@sglkc/kuroshiro-analyzer-kuromoji`, `lyric-romanizer`, and `transliteration` are isolated inside the worker (with a `globalThis.window` shim for Kuromoji and main-thread-resolved `dictPath` via `new URL('./dict', window.location.href).href`). Japanese-only tracks skip loading `lyric-romanizer`. `vite.config.ts` excludes romanizer packages from `manualChunks` so main-thread entry chunks stay free of romanizer code.
+- **Deterministic Teardown & Coordination**: `terminateRomanizerWorker()` calls `worker.terminate()` to deterministically return OS RAM and immediately rejects pending requests in `pendingRequests` (callers degrade cleanly). Triggered after 15s idle (suppressed only during active `WordSyncedLyricsFinder` batch scans and always cleared on unmount), or immediately when `isRomanizationEnabled` toggles off. Concurrent requests for the same hash are deduplicated via `inFlightByHash`; `LyricsPopoutView` yields briefly (`deferMs: 250`) and re-checks SQLite to avoid dual-worker races; `WordSyncedLyricsFinder` and `LyricsView` pre-romanize and persist compact overlays at embed/save time.
+- **Inferred Word-Sync Parity**: In `LyricLineRow.tsx` (`renderSubRomGroups`) and `WordSyncedLyricsFinder.tsx` preview, when `hasSylRom` is false on inferred word-sync lines, `line.romanized` words are distributed proportionally across `line.durationMs` in `below` mode (matching `replace` mode and translation sublines) rather than falling back to original CJK text.
 - Supports modes:
-  - `side_by_side`: Displays original script with romanized pronunciation above/below.
+  - `below` / `side_by_side`: Displays original script with romanized pronunciation below.
   - `replace`: Replaces script directly with romanized text (both full line and syllable view).
 
 ### 5.3 Rendering, Direct-DOM `rAF` Syllable Animation & Smooth Auto-Scrolling

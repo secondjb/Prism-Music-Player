@@ -26,7 +26,7 @@
   * [`src/components/lyrics/`](src/components/lyrics/): Modular lyrics components (`LyricLineRow.tsx`, `LyricsSplitLayout.tsx`, `LyricsCenteredLayout.tsx`, `LyricsHeader.tsx`, `LyricsSeekbar.tsx`, `LyricsSettingsModal.tsx`).
   * [`src/utils/lyricsParser.ts`](src/utils/lyricsParser.ts): Parses standard LRC, enhanced word-level LRC (`<mm:ss.xx>`), syllable timings, and translations.
   * [`src/utils/lrclibFetcher.ts`](src/utils/lrclibFetcher.ts): LRCLIB API client for online synced/plain lyrics retrieval.
-  * [`src/utils/romanization.ts`](src/utils/romanization.ts) & [`japaneseRomanizer.ts`](src/utils/japaneseRomanizer.ts): Japanese / Korean / Chinese lyric romanization.
+  * [`src/utils/japaneseRomanizer.ts`](src/utils/japaneseRomanizer.ts) & [`src/workers/romanizer.worker.ts`](src/workers/romanizer.worker.ts): Compact overlay (`CompactRomanizationV1`) SQLite-cached romanization coordinator and ephemeral self-destructing Web Worker for Japanese / Korean / Chinese lyrics.
 * **Settings & Stats**:
   * [`src/components/SettingsView.tsx`](src/components/SettingsView.tsx): Categorized settings (Library, Audio, Lyrics Typography & Background, Stats, System Reset). Uses custom dark MUI controls.
   * [`src/components/StatsView.tsx`](src/components/StatsView.tsx): Listening analytics, top artists/albums, play count charts.

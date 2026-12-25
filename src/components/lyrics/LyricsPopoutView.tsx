@@ -403,7 +403,8 @@ export const LyricsPopoutView: React.FC = () => {
             currentTrack?.id || currentTrack?.path || 'unknown',
             rawLrc,
             formatted,
-            inferWordSyncedLyrics
+            inferWordSyncedLyrics,
+            { deferMs: 250 }
           );
         } catch (e) {
           console.warn('Romanization enrichment in popout failed:', e);

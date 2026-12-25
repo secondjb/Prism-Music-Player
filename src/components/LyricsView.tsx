@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useTrackArt } from '../utils/useTrackArt';
 import { fetchLrclibLyrics } from '../utils/lrclibFetcher';
 import { parseRichLyrics, ParsedLyricLine, hasExplicitWordSync } from '../utils/lyricsParser';
-import { enrichLyricsWithCache } from '../utils/japaneseRomanizer';
+import { enrichLyricsWithCache, hasNonLatinScript } from '../utils/japaneseRomanizer';
 import { ensureLyricsFontsLoaded } from '../utils/lyricsFonts';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -497,6 +497,17 @@ export const LyricsView: React.FC = () => {
       try {
         if ((window as any).__TAURI_INTERNALS__) {
           await invoke('embed_lyrics', { path: currentTrack.path, lyrics: rawLrc });
+          if (usePlayerStore.getState().isRomanizationEnabled) {
+            const parsedForCache = parseRichLyrics(rawLrc, { inferWordSync: false });
+            if (hasNonLatinScript(parsedForCache.map((l) => l.content))) {
+              enrichLyricsWithCache(
+                currentTrack.id || currentTrack.path || 'unknown',
+                rawLrc,
+                parsedForCache,
+                false
+              ).catch(() => {});
+            }
+          }
           const { currentTrack: ct, tracks, setTracks } = usePlayerStore.getState();
           if (ct && ct.id === currentTrack.id) {
             usePlayerStore.setState({
@@ -984,6 +995,17 @@ export const LyricsView: React.FC = () => {
     try {
       if ((window as any).__TAURI_INTERNALS__) {
         await invoke('embed_lyrics', { path: currentTrack.path, lyrics: rawLrc });
+      }
+      if (usePlayerStore.getState().isRomanizationEnabled) {
+        const parsedForCache = parseRichLyrics(rawLrc, { inferWordSync: false });
+        if (hasNonLatinScript(parsedForCache.map((l) => l.content))) {
+          enrichLyricsWithCache(
+            currentTrack.id || currentTrack.path || 'unknown',
+            rawLrc,
+            parsedForCache,
+            false
+          ).catch(() => {});
+        }
       }
       const { currentTrack: ct, tracks, setTracks } = usePlayerStore.getState();
       if (ct && ct.id === currentTrack.id) {

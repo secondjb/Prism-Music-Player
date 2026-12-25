@@ -214,6 +214,7 @@ export const PlaylistDetailHeader: React.FC<PlaylistDetailHeaderProps> = ({
                 <span className="text-[13px]">Upload image</span>
               </DropdownMenuItem>
               <DropdownMenuItem
+                closeOnClick={false}
                 onClick={() => setShowColorPicker((v) => !v)}
               >
                 <Palette size={16} className="text-white shrink-0" />

@@ -63,6 +63,7 @@ export function DropdownMenuContent({
 export interface DropdownMenuItemProps {
   onClick?: () => void;
   disabled?: boolean;
+  closeOnClick?: boolean;
   className?: string;
   children: ReactNode;
 }
@@ -70,12 +71,14 @@ export interface DropdownMenuItemProps {
 export function DropdownMenuItem({
   onClick,
   disabled,
+  closeOnClick,
   className,
   children,
 }: DropdownMenuItemProps) {
   return (
     <BaseMenu.Item
       disabled={disabled}
+      closeOnClick={closeOnClick}
       onClick={onClick}
       className={cn(MENU_ITEM_CLASS, className)}
     >

@@ -3,6 +3,16 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { PlaylistContextMenu } from '../components/playlist/PlaylistContextMenu';
 import { PlaylistAddSongsPanel } from '../components/playlist/PlaylistAddSongsPanel';
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  ToggleGroup,
+  ToggleGroupItem,
+  Tooltip,
+  TooltipProvider,
+} from '../components/ui';
 import type { Playlist, Track } from '../types/player';
 
 const samplePlaylist: Playlist = {
@@ -103,5 +113,45 @@ describe('libraryComponents (MUI-free)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Add Solar Drift' }));
     expect(onAddTrack).toHaveBeenCalledWith('t-2');
+  });
+
+  it('DropdownMenuItem with closeOnClick={false} keeps menu open when clicked', () => {
+    const onItemClick = vi.fn();
+
+    render(
+      <DropdownMenu open>
+        <DropdownMenuTrigger render={<button type="button">Open Menu</button>} />
+        <DropdownMenuContent>
+          <DropdownMenuItem closeOnClick={false} onClick={onItemClick}>
+            Set theme color
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    );
+
+    const item = screen.getByText('Set theme color');
+    fireEvent.click(item);
+
+    expect(onItemClick).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Set theme color')).toBeTruthy();
+  });
+
+  it('Tooltip wrapping ToggleGroupItem shows tooltip content on focus', async () => {
+    render(
+      <TooltipProvider delay={0}>
+        <ToggleGroup value="grid" onValueChange={vi.fn()} exclusive>
+          <Tooltip title="Grid View" delay={0}>
+            <ToggleGroupItem value="grid" aria-label="Grid view">
+              Grid
+            </ToggleGroupItem>
+          </Tooltip>
+        </ToggleGroup>
+      </TooltipProvider>,
+    );
+
+    const button = screen.getByRole('button', { name: 'Grid view' });
+    fireEvent.focus(button);
+
+    expect(await screen.findByText('Grid View')).toBeTruthy();
   });
 });

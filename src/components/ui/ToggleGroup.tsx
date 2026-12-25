@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, type ButtonHTMLAttributes, type ReactNode, type Ref } from 'react';
 import { ToggleGroup as BaseToggleGroup } from '@base-ui/react/toggle-group';
 import { Toggle as BaseToggle } from '@base-ui/react/toggle';
 import { cn } from '../../utils/cn';
@@ -64,12 +64,12 @@ export function ToggleGroup({
   );
 }
 
-export interface ToggleGroupItemProps {
+export interface ToggleGroupItemProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   value: string;
   disabled?: boolean;
   className?: string;
   children: ReactNode;
-  'aria-label'?: string;
+  ref?: Ref<HTMLButtonElement>;
 }
 
 export function ToggleGroupItem({
@@ -77,15 +77,16 @@ export function ToggleGroupItem({
   disabled,
   className,
   children,
-  'aria-label': ariaLabel,
+  ref,
+  ...props
 }: ToggleGroupItemProps) {
   const size = useContext(ToggleGroupSizeContext);
 
   return (
     <BaseToggle
+      ref={ref}
       value={value}
       disabled={disabled}
-      aria-label={ariaLabel}
       className={cn(
         'inline-flex items-center justify-center rounded-md border border-transparent font-medium text-white/75 transition-colors select-none cursor-pointer',
         TOGGLE_ITEM_SIZES[size],
@@ -95,6 +96,7 @@ export function ToggleGroupItem({
         'disabled:opacity-50 disabled:pointer-events-none',
         className
       )}
+      {...props}
     >
       {children}
     </BaseToggle>

@@ -1,9 +1,6 @@
 import React from 'react';
-import Box from '@mui/material/Box';
-import Stack from '@mui/material/Stack';
-import Typography from '@mui/material/Typography';
-import IconButton from '@mui/material/IconButton';
 import { ChevronLeft, Play, Disc } from 'lucide-react';
+import { IconButton } from '../ui';
 import { ArtistLinks } from '../common/ArtistLinks';
 
 export interface AlbumDetailHeaderProps {
@@ -25,141 +22,66 @@ export const AlbumDetailHeader: React.FC<AlbumDetailHeaderProps> = ({
 }) => {
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, mb: 4 }}>
+    <div className="flex flex-col gap-6 mb-8">
       {/* Back button sticky glass bar */}
-      <Box
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 2,
-          position: 'sticky',
-          top: 0,
-          bgcolor: 'rgba(255, 255, 255, 0.05)',
-          backdropFilter: 'blur(20px)',
-          border: '1px solid rgba(255, 255, 255, 0.1)',
-          borderRadius: '16px',
-          px: 2,
-          py: 1,
-          zIndex: 10,
-          boxShadow: '0 4px 20px rgba(0, 0, 0, 0.2)',
-          my: 1,
-        }}
-      >
+      <div className="flex items-center gap-4 sticky top-0 bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl px-4 py-2 z-10 shadow-[0_4px_20px_rgba(0,0,0,0.2)] my-2">
         <IconButton
           onClick={onBack}
-          sx={{
-            color: '#ffffff',
-            p: 1,
-            borderRadius: '10px',
-            '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.1)' },
-          }}
+          aria-label="Back to Albums"
+          className="text-white p-2 rounded-[10px] hover:bg-white/10"
         >
           <ChevronLeft size={22} />
         </IconButton>
-      </Box>
+      </div>
 
       {/* Hero Banner: Album Artwork + Details */}
-      <Stack
-        direction={{ xs: 'column', sm: 'row' }}
-        spacing={{ xs: 2.5, sm: 4 }}
-        sx={{
-          alignItems: { xs: 'center', sm: 'flex-end' },
-          textAlign: { xs: 'center', sm: 'left' },
-          px: { xs: 1, sm: 2 },
-        }}
-      >
+      <div className="flex flex-col sm:flex-row gap-5 sm:gap-8 items-center sm:items-end text-center sm:text-left px-2 sm:px-4">
         {/* Cover Art with Play Overlay */}
-        <Box
-          sx={{
-            position: 'relative',
-            width: { xs: 140, sm: 180, md: 200 },
-            height: { xs: 140, sm: 180, md: 200 },
-            borderRadius: '16px',
-            overflow: 'hidden',
-            boxShadow: '0 16px 40px rgba(0, 0, 0, 0.6)',
-            border: '1px solid rgba(255, 255, 255, 0.12)',
-            flexShrink: 0,
-            cursor: 'pointer',
-            '&:hover .hero-play-overlay': { opacity: 1 },
-          }}
+        <div
           onClick={onPlayAlbum}
+          className="group relative w-[140px] h-[140px] sm:w-[180px] sm:h-[180px] md:w-[200px] md:h-[200px] rounded-2xl overflow-hidden shadow-[0_16px_40px_rgba(0,0,0,0.6)] border border-white/[0.12] shrink-0 cursor-pointer"
         >
           {artUrl ? (
-            <Box component="img" src={artUrl} alt={albumName} sx={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            <img src={artUrl} alt={albumName} className="w-full h-full object-cover" />
           ) : (
-            <Box sx={{ width: '100%', height: '100%', bgcolor: '#18181b', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div className="w-full h-full bg-zinc-900 flex items-center justify-center">
               <Disc size={64} className="text-zinc-600" />
-            </Box>
+            </div>
           )}
 
-          <Box
-            className="hero-play-overlay"
-            sx={{
-              position: 'absolute',
-              inset: 0,
-              bgcolor: 'rgba(0, 0, 0, 0.45)',
-              opacity: 0,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              transition: 'opacity 0.2s ease',
-            }}
-          >
-            <Box
-              sx={{
-                width: 56,
-                height: 56,
-                borderRadius: '50%',
-                bgcolor: 'var(--color-stop-1, #6366f1)',
-                color: '#ffffff',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
+          <div className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity duration-200">
+            <div
+              className="w-14 h-14 rounded-full bg-accent text-white flex items-center justify-center transition-transform duration-150 hover:scale-110"
+              style={{
                 boxShadow: '0 8px 24px color-mix(in srgb, var(--color-stop-1, #6366f1) 45%, transparent)',
-                transition: 'transform 0.15s',
-                '&:hover': { transform: 'scale(1.1)' },
               }}
             >
               <Play size={26} fill="#ffffff" style={{ marginLeft: 3 }} />
-            </Box>
-          </Box>
-        </Box>
+            </div>
+          </div>
+        </div>
 
         {/* Album Metadata */}
-        <Box sx={{ minWidth: 0, flex: 1, pb: 1 }}>
-          <Typography
-            variant="h4"
-            noWrap
+        <div className="min-w-0 flex-1 pb-2">
+          <h4
             title={albumName}
-            sx={{
-              fontWeight: 800,
-              color: '#ffffff',
-              letterSpacing: '-0.02em',
-              fontSize: { xs: '1.5rem', sm: '2rem', md: '2.25rem' },
-            }}
+            className="font-extrabold text-white tracking-[-0.02em] truncate text-2xl sm:text-[2rem] md:text-[2.25rem] leading-tight"
           >
             {albumName}
-          </Typography>
+          </h4>
 
-          <Typography
-            variant="subtitle1"
-            noWrap
+          <div
             title={artistName}
-            sx={{
-              color: 'var(--color-stop-1, #818cf8)',
-              fontWeight: 600,
-              mt: 0.5,
-              display: 'inline-block',
-            }}
+            className="text-accent font-semibold mt-1 inline-block truncate max-w-full text-base"
           >
             <ArtistLinks artistText={artistName} />
-          </Typography>
+          </div>
 
-          <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.5 }}>
+          <p className="text-zinc-400 text-sm mt-1">
             {songCount} song{songCount > 1 ? 's' : ''}
-          </Typography>
-        </Box>
-      </Stack>
-    </Box>
+          </p>
+        </div>
+      </div>
+    </div>
   );
 };

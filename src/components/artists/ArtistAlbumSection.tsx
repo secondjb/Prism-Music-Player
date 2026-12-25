@@ -1,7 +1,4 @@
 import React, { useState, useEffect, useRef } from 'react';
-import Box from '@mui/material/Box';
-import Stack from '@mui/material/Stack';
-import Typography from '@mui/material/Typography';
 import { Play } from 'lucide-react';
 import { Track } from '../../types/player';
 import { useTrackArt } from '../../utils/useTrackArt';
@@ -46,110 +43,58 @@ export const ArtistAlbumSection: React.FC<ArtistAlbumSectionProps> = ({
   };
 
   return (
-    <Box
+    <div
       ref={sectionRef}
-      sx={{
-        mb: 4,
-        bgcolor: 'rgba(255, 255, 255, 0.05)',
-        borderRadius: '16px',
-        p: { xs: 2, sm: 3 },
-        border: '1px solid rgba(255, 255, 255, 0.1)',
-        boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25)',
-      }}
+      className="mb-8 bg-white/5 rounded-2xl p-4 sm:p-6 border border-white/10 shadow-[0_8px_24px_rgba(0,0,0,0.25)]"
     >
-      <Stack
-        direction={{ xs: 'column', sm: 'row' }}
-        spacing={2.5}
-        sx={{
-          alignItems: { xs: 'center', sm: 'flex-end' },
-          textAlign: { xs: 'center', sm: 'left' },
-          mb: 2.5,
-        }}
-      >
+      <div className="flex flex-col sm:flex-row gap-5 items-center sm:items-end text-center sm:text-left mb-5">
         {/* Cover Art Thumbnail with Play Overlay */}
-        <Box
-          sx={{
-            position: 'relative',
-            width: { xs: 110, sm: 120 },
-            height: { xs: 110, sm: 120 },
-            borderRadius: '12px',
-            overflow: 'hidden',
-            boxShadow: '0 8px 20px rgba(0, 0, 0, 0.4)',
-            border: '1px solid rgba(255, 255, 255, 0.1)',
-            flexShrink: 0,
-            cursor: 'pointer',
-            '&:hover .album-play-overlay': { opacity: 1 },
-          }}
+        <div
           onClick={() => navigateToAlbum(albumName)}
+          className="group relative w-[110px] h-[110px] sm:w-[120px] sm:h-[120px] rounded-xl overflow-hidden shadow-[0_8px_20px_rgba(0,0,0,0.4)] border border-white/10 shrink-0 cursor-pointer"
         >
           {art ? (
-            <Box component="img" src={art} alt={albumName} sx={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            <img src={art} alt={albumName} className="w-full h-full object-cover" />
           ) : (
-            <Box sx={{ width: '100%', height: '100%', bgcolor: '#18181b', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Typography variant="caption" sx={{ color: 'text.secondary' }}>No Art</Typography>
-            </Box>
+            <div className="w-full h-full bg-zinc-900 flex items-center justify-center">
+              <span className="text-xs text-zinc-400">No Art</span>
+            </div>
           )}
 
-          <Box
-            className="album-play-overlay"
+          <div
             onClick={(e) => {
               e.stopPropagation();
               playAlbum();
             }}
-            sx={{
-              position: 'absolute',
-              inset: 0,
-              bgcolor: 'rgba(0, 0, 0, 0.45)',
-              opacity: 0,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              transition: 'opacity 0.2s ease',
-            }}
+            className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity duration-200"
           >
-            <Box
-              sx={{
-                width: 42,
-                height: 42,
-                borderRadius: '50%',
-                bgcolor: 'var(--color-stop-1, #6366f1)',
-                color: '#ffffff',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
+            <div
+              className="w-[42px] h-[42px] rounded-full bg-accent text-white flex items-center justify-center transition-transform duration-150 hover:scale-110"
+              style={{
                 boxShadow: '0 6px 18px color-mix(in srgb, var(--color-stop-1, #6366f1) 45%, transparent)',
-                transition: 'transform 0.15s',
-                '&:hover': { transform: 'scale(1.1)' },
               }}
             >
               <Play size={20} fill="#ffffff" style={{ marginLeft: 2 }} />
-            </Box>
-          </Box>
-        </Box>
+            </div>
+          </div>
+        </div>
 
         {/* Album Name and Song Count */}
-        <Box sx={{ minWidth: 0, flex: 1, pb: 0.5 }}>
-          <Typography
-            variant="h6"
-            noWrap
+        <div className="min-w-0 flex-1 pb-1">
+          <h6
             title={albumName}
             onClick={() => navigateToAlbum(albumName)}
-            sx={{
-              fontWeight: 700,
-              color: '#ffffff',
-              cursor: 'pointer',
-              '&:hover': { textDecoration: 'underline' },
-            }}
+            className="text-lg font-bold text-white truncate cursor-pointer hover:underline"
           >
             {albumName}
-          </Typography>
-          <Typography variant="caption" sx={{ color: '#a1a1aa', mt: 0.25, display: 'block' }}>
+          </h6>
+          <span className="text-xs text-zinc-400 mt-0.5 block">
             {artistName} • {tracks.length} song{tracks.length > 1 ? 's' : ''}
-          </Typography>
-        </Box>
-      </Stack>
+          </span>
+        </div>
+      </div>
 
       <TrackList tracks={tracks} hideControls autoHeight />
-    </Box>
+    </div>
   );
 };

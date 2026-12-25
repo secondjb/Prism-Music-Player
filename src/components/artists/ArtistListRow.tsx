@@ -1,9 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import Box from '@mui/material/Box';
-import Stack from '@mui/material/Stack';
-import Typography from '@mui/material/Typography';
-import IconButton from '@mui/material/IconButton';
 import { User, Play } from 'lucide-react';
+import { IconButton } from '../ui';
 import { Track } from '../../types/player';
 import { useArtistImage } from '../../utils/artistImageFetcher';
 
@@ -43,88 +40,44 @@ export const ArtistListRow: React.FC<ArtistListRowProps> = React.memo(({
   );
 
   return (
-    <Box
+    <div
       ref={rowRef}
       onClick={onNavigate}
-      sx={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        p: 1.5,
-        borderRadius: '12px',
-        border: '1px solid transparent',
-        cursor: 'pointer',
-        transition: 'all 0.15s ease',
-        '&:hover': {
-          bgcolor: 'rgba(255, 255, 255, 0.05)',
-          borderColor: 'rgba(255, 255, 255, 0.08)',
-          '& .artist-list-play': { opacity: 1 },
-        },
-      }}
+      className="group flex items-center justify-between p-3 rounded-xl border border-transparent cursor-pointer transition-all duration-150 hover:bg-white/5 hover:border-white/[0.08]"
     >
-      <Stack direction="row" spacing={2} sx={{ alignItems: 'center', minWidth: 0, flex: 1 }}>
+      <div className="flex flex-row items-center gap-4 min-w-0 flex-1">
         {/* Circular Avatar */}
-        <Box
-          sx={{
-            position: 'relative',
-            width: 44,
-            height: 44,
-            borderRadius: '50%',
-            overflow: 'hidden',
-            bgcolor: '#18181b',
-            border: '1px solid rgba(255, 255, 255, 0.1)',
-            flexShrink: 0,
-          }}
-        >
+        <div className="relative w-11 h-11 rounded-full overflow-hidden bg-zinc-900 border border-white/10 shrink-0">
           {art ? (
-            <Box component="img" src={art} alt={artistName} sx={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            <img src={art} alt={artistName} className="w-full h-full object-cover" />
           ) : (
-            <Box sx={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div className="w-full h-full flex items-center justify-center">
               <User size={20} className="text-zinc-500" />
-            </Box>
+            </div>
           )}
 
           {/* Hover Play Button */}
           <IconButton
-            size="small"
-            className="artist-list-play"
+            size="sm"
+            aria-label={`Play ${artistName}`}
             onClick={(e) => {
               e.stopPropagation();
               onPlay();
             }}
-            sx={{
-              position: 'absolute',
-              inset: 0,
-              bgcolor: 'rgba(0, 0, 0, 0.5)',
-              color: '#ffffff',
-              borderRadius: 0,
-              opacity: 0,
-              transition: 'opacity 0.15s ease',
-              '&:hover': { bgcolor: 'rgba(0, 0, 0, 0.6)' },
-            }}
+            className="absolute inset-0 w-full h-full bg-black/50 text-white rounded-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 hover:bg-black/60"
           >
             <Play size={16} fill="#ffffff" />
           </IconButton>
-        </Box>
+        </div>
 
-        <Typography
-          noWrap
-          variant="body2"
-          sx={{
-            fontWeight: 600,
-            color: '#ffffff',
-            fontSize: '13px',
-            flex: 1,
-            '&:hover': { textDecoration: 'underline' },
-          }}
-        >
+        <span className="font-semibold text-white text-[13px] flex-1 truncate hover:underline">
           {artistName}
-        </Typography>
-      </Stack>
+        </span>
+      </div>
 
-      <Typography variant="caption" sx={{ color: '#71717a', fontSize: '11px', fontFamily: 'monospace', ml: 2, flexShrink: 0 }}>
+      <span className="text-zinc-500 text-[11px] font-mono ml-4 shrink-0">
         {artistTracks.length} tracks
-      </Typography>
-    </Box>
+      </span>
+    </div>
   );
 });

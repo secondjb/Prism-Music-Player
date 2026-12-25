@@ -4,6 +4,7 @@ import { TooltipProvider, ToastProvider } from '../components/ui';
 import { LyricsPopoutView } from '../components/lyrics/LyricsPopoutView';
 import { CompanionPairingModal } from '../components/CompanionPairingModal';
 import { LyricsSettingsModal } from '../components/lyrics/LyricsSettingsModal';
+import { usePlayerStore } from '../store/usePlayerStore';
 
 describe('Modals and Lyrics components (no MUI ThemeProvider)', () => {
   it('LyricsPopoutView controls render inside TooltipProvider without MUI ThemeProvider', () => {
@@ -16,6 +17,32 @@ describe('Modals and Lyrics components (no MUI ThemeProvider)', () => {
     );
 
     expect(screen.getByRole('button', { name: /minimize/i })).toBeInTheDocument();
+  });
+
+  it('LyricsPopoutView split_left layout renders restored split-layout Tailwind classes', () => {
+    const prevSettings = usePlayerStore.getState().popoutLyricsSettings;
+    usePlayerStore.setState({
+      popoutLyricsSettings: { ...prevSettings, layoutMode: 'split_left' },
+    });
+
+    try {
+      const { container } = render(
+        <TooltipProvider>
+          <ToastProvider>
+            <LyricsPopoutView />
+          </ToastProvider>
+        </TooltipProvider>,
+      );
+
+      expect(container.querySelector('.w-full.h-full.flex.items-center.justify-center.text-zinc-500')).toBeInTheDocument();
+      expect(container.querySelector('.absolute.top-1\\.5.right-1\\.5.z-10')).toBeInTheDocument();
+      expect(container.querySelector('.shrink-0.w-full.max-w-full.text-center.pt-1\\.5.pb-0\\.5.px-2.min-w-0')).toBeInTheDocument();
+      expect(container.querySelector('.font-extrabold.text-white.truncate.leading-tight')).toBeInTheDocument();
+      expect(container.querySelector('.font-medium.truncate.leading-tight.mt-1')).toBeInTheDocument();
+      expect(container.querySelector('.w-1\\/2.h-full.min-w-0.min-h-0.flex.flex-col.overflow-hidden.relative')).toBeInTheDocument();
+    } finally {
+      usePlayerStore.setState({ popoutLyricsSettings: prevSettings });
+    }
   });
 
   it('CompanionPairingModal opens and closes cleanly on Escape without MUI ThemeProvider', () => {

@@ -829,7 +829,7 @@ export const LyricsPopoutView: React.FC = () => {
                     />
                   ) : (
                     <div
-                      
+                      className="w-full h-full flex items-center justify-center text-zinc-500"
                     >
                       <Music style={{ width: '3rem', height: '3rem' }} />
                     </div>
@@ -837,8 +837,7 @@ export const LyricsPopoutView: React.FC = () => {
 
                   {/* Swap Left / Right Quick Button on Hover */}
                   <div
-                    className="opacity-0 group-hover:opacity-100 transition-opacity"
-                    
+                    className="absolute top-1.5 right-1.5 z-10 opacity-0 group-hover:opacity-100 transition-opacity"
                   >
                     <button
                       type="button"
@@ -860,15 +859,15 @@ export const LyricsPopoutView: React.FC = () => {
 
               {/* Title & Artist Underneath with Responsive Typography */}
               <div
-                
+                className="shrink-0 w-full max-w-full text-center pt-1.5 pb-0.5 px-2 min-w-0"
               >
                 <div
-                  
+                  className="font-extrabold text-white text-[clamp(0.85rem,1.8vw,1.25rem)] truncate leading-tight"
                 >
                   {currentTrack?.title || 'No track playing'}
                 </div>
                 <div
-                  
+                  className="font-medium text-white/65 text-[clamp(0.75rem,1.4vw,0.95rem)] truncate leading-tight mt-1"
                 >
                   {currentTrack?.artist || 'Prism Music Player'}
                 </div>
@@ -877,7 +876,7 @@ export const LyricsPopoutView: React.FC = () => {
 
             {/* Split Column 2: Scrolling Lyrics (50% width) */}
             <div
-              
+              className="flex-[1_1_50%] w-1/2 max-w-[50%] h-full min-w-0 min-h-0 flex flex-col overflow-hidden relative"
             >
               <div
                 ref={lyricsScrollRef}

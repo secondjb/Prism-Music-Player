@@ -13,8 +13,7 @@ import {
   Search,
   User,
 } from 'lucide-react';
-import Checkbox from '@mui/material/Checkbox';
-import LinearProgress from '@mui/material/LinearProgress';
+import { Checkbox, ProgressBar } from '../ui';
 import { invoke } from '@tauri-apps/api/core';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { clearArtistImageFrontendCache } from '../../utils/artistImageFetcher';
@@ -491,13 +490,9 @@ export const LibrarySettingsSection: React.FC<LibrarySettingsSectionProps> = ({
                 <label className="flex items-center gap-1.5 cursor-pointer select-none">
                   <Checkbox
                     checked={scanUntaggedOnly}
-                    onChange={(e) => setScanUntaggedOnly(e.target.checked)}
-                    size="small"
-                    sx={{
-                      color: 'var(--color-stop-1, #6366f1)',
-                      '&.Mui-checked': { color: 'var(--color-stop-1, #6366f1)' },
-                      p: 0.25,
-                    }}
+                    onChange={(checked) => setScanUntaggedOnly(checked)}
+                    size="sm"
+                    aria-label="Scan untagged tracks only"
                   />
                   <span>Scan untagged tracks only (Skip already analyzed)</span>
                 </label>
@@ -506,13 +501,9 @@ export const LibrarySettingsSection: React.FC<LibrarySettingsSectionProps> = ({
                   <label className="flex items-center gap-1.5 cursor-pointer select-none">
                     <Checkbox
                       checked={includeZeroDb}
-                      onChange={(e) => setIncludeZeroDb(e.target.checked)}
-                      size="small"
-                      sx={{
-                        color: 'var(--color-stop-1, #6366f1)',
-                        '&.Mui-checked': { color: 'var(--color-stop-1, #6366f1)' },
-                        p: 0.25,
-                      }}
+                      onChange={(checked) => setIncludeZeroDb(checked)}
+                      size="sm"
+                      aria-label="Include 0.00 dB tracks"
                     />
                     <span className="flex items-center gap-1.5">
                       Include 0.00 dB tracks (Treat 0.00 dB as missing / dummy tags)
@@ -528,13 +519,9 @@ export const LibrarySettingsSection: React.FC<LibrarySettingsSectionProps> = ({
                 <label className="flex items-center gap-1.5 cursor-pointer select-none">
                   <Checkbox
                     checked={writeRgTagsToFiles}
-                    onChange={(e) => setWriteRgTagsToFiles(e.target.checked)}
-                    size="small"
-                    sx={{
-                      color: 'var(--color-stop-1, #6366f1)',
-                      '&.Mui-checked': { color: 'var(--color-stop-1, #6366f1)' },
-                      p: 0.25,
-                    }}
+                    onChange={(checked) => setWriteRgTagsToFiles(checked)}
+                    size="sm"
+                    aria-label="Also embed ReplayGain tags into audio files on disk"
                   />
                   <span>Also embed ReplayGain tags into audio files on disk</span>
                 </label>
@@ -553,18 +540,8 @@ export const LibrarySettingsSection: React.FC<LibrarySettingsSectionProps> = ({
                     {Math.round((replayGainScanProgress.current / Math.max(1, replayGainScanProgress.total)) * 100)}%)
                   </span>
                 </div>
-                <LinearProgress
-                  variant="determinate"
+                <ProgressBar
                   value={Math.round((replayGainScanProgress.current / Math.max(1, replayGainScanProgress.total)) * 100)}
-                  sx={{
-                    height: 6,
-                    borderRadius: 3,
-                    bgcolor: 'rgba(255, 255, 255, 0.1)',
-                    '& .MuiLinearProgress-bar': {
-                      borderRadius: 3,
-                      bgcolor: 'var(--color-stop-1, #6366f1)',
-                    },
-                  }}
                 />
               </div>
             )}
@@ -704,13 +681,9 @@ export const LibrarySettingsSection: React.FC<LibrarySettingsSectionProps> = ({
             <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer select-none">
               <Checkbox
                 checked={autoFetchArtistImages}
-                onChange={toggleAutoFetchArtistImages}
-                size="small"
-                sx={{
-                  color: 'var(--color-stop-1, #6366f1)',
-                  '&.Mui-checked': { color: 'var(--color-stop-1, #6366f1)' },
-                  p: 0.25,
-                }}
+                onChange={() => toggleAutoFetchArtistImages()}
+                size="sm"
+                aria-label="Fetch artist portraits from public APIs"
               />
               <span>Fetch artist portraits from public APIs (Deezer / Wikipedia) and cache locally</span>
             </label>
@@ -718,13 +691,9 @@ export const LibrarySettingsSection: React.FC<LibrarySettingsSectionProps> = ({
             <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer select-none">
               <Checkbox
                 checked={autoVerifyCommaArtists}
-                onChange={toggleAutoVerifyCommaArtists}
-                size="small"
-                sx={{
-                  color: 'var(--color-stop-1, #6366f1)',
-                  '&.Mui-checked': { color: 'var(--color-stop-1, #6366f1)' },
-                  p: 0.25,
-                }}
+                onChange={() => toggleAutoVerifyCommaArtists()}
+                size="sm"
+                aria-label="Verify ambiguous comma-containing artist names online"
               />
               <span>Verify ambiguous comma-containing artist names online (iTunes / MusicBrainz)</span>
             </label>

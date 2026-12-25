@@ -14,11 +14,7 @@ import {
   BarChart3,
   Info,
 } from 'lucide-react';
-import Button from '@mui/material/Button';
-import Chip from '@mui/material/Chip';
-import Tooltip from '@mui/material/Tooltip';
-import IconButton from '@mui/material/IconButton';
-import Switch from '@mui/material/Switch';
+import { Button, Chip, Tooltip, IconButton, Switch } from '../ui';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import {
   computeEffectiveStatsOnly,
@@ -135,26 +131,10 @@ export const CompanionSyncSection: React.FC<CompanionSyncSectionProps> = ({
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-bold text-white">Android Companion & P2P Sync</h3>
               <Chip
-                size="small"
+                size="xs"
                 label={chipLabel}
-                sx={{
-                  height: 20,
-                  fontSize: '10px',
-                  fontWeight: 600,
-                  bgcolor:
-                    effectiveStatsOnly || p2pConnectedClients > 0
-                      ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 18%, transparent)'
-                      : 'rgba(255, 255, 255, 0.06)',
-                  color:
-                    effectiveStatsOnly || p2pConnectedClients > 0
-                      ? 'var(--color-stop-1, #818cf8)'
-                      : 'rgba(255, 255, 255, 0.65)',
-                  border: '1px solid',
-                  borderColor:
-                    effectiveStatsOnly || p2pConnectedClients > 0
-                      ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 38%, transparent)'
-                      : 'rgba(255, 255, 255, 0.08)',
-                }}
+                variant={effectiveStatsOnly || p2pConnectedClients > 0 ? 'accent' : 'default'}
+                className="font-semibold"
               />
             </div>
             <p className="text-xs text-zinc-400 truncate">
@@ -255,17 +235,9 @@ export const CompanionSyncSection: React.FC<CompanionSyncSectionProps> = ({
               </div>
               <Switch
                 checked={statsOnlySync}
-                onChange={(e) => setStatsOnlySync(e.target.checked)}
-                size="small"
-                slotProps={{ input: { 'aria-label': 'Stats-Only Sync' } }}
-                sx={{
-                  '& .MuiSwitch-switchBase.Mui-checked': {
-                    color: 'var(--color-stop-1, #6366f1)',
-                  },
-                  '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': {
-                    backgroundColor: 'var(--color-stop-1, #6366f1)',
-                  },
-                }}
+                onChange={(checked) => setStatsOnlySync(checked)}
+                size="sm"
+                aria-label="Stats-Only Sync"
               />
             </div>
 
@@ -300,23 +272,11 @@ export const CompanionSyncSection: React.FC<CompanionSyncSectionProps> = ({
 
             <div className="flex items-center gap-2 w-full sm:w-auto">
               <Button
-                variant="contained"
-                size="small"
+                variant="primary"
+                size="sm"
                 onClick={onOpenPairingModal}
                 startIcon={<QrCode className="w-3.5 h-3.5" />}
-                sx={{
-                  bgcolor: 'var(--color-stop-1, #6366f1)',
-                  color: '#ffffff',
-                  borderRadius: '10px',
-                  px: 2,
-                  py: 0.75,
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  textTransform: 'none',
-                  '&:hover': {
-                    bgcolor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 80%, black)',
-                  },
-                }}
+                className="rounded-[10px] px-4 py-1.5 text-[11px] font-semibold"
               >
                 Pair / Connect Device
               </Button>
@@ -370,30 +330,27 @@ export const CompanionSyncSection: React.FC<CompanionSyncSectionProps> = ({
                   {rawString}
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <Tooltip title={copied ? 'Copied code!' : 'Copy Code (host:port:token)'} arrow>
+                  <Tooltip title={copied ? 'Copied code!' : 'Copy Code (host:port:token)'}>
                     <IconButton
-                      size="small"
+                      size="sm"
                       aria-label="Copy pairing code"
+                      active={copied}
                       onClick={() => {
                         navigator.clipboard.writeText(rawString);
                         setCopied(true);
                         setTimeout(() => setCopied(false), 2000);
-                      }}
-                      sx={{
-                        color: copied ? 'var(--color-stop-1, #818cf8)' : 'rgba(255,255,255,0.6)',
                       }}
                     >
                       {copied ? <Check size={14} /> : <Copy size={14} />}
                     </IconButton>
                   </Tooltip>
 
-                  <Tooltip title="Regenerate Pairing Token" arrow>
+                  <Tooltip title="Regenerate Pairing Token">
                     <IconButton
-                      size="small"
+                      size="sm"
                       aria-label="Regenerate pairing token"
                       onClick={handleRotateSecret}
                       disabled={isRotating}
-                      sx={{ color: 'rgba(255,255,255,0.6)' }}
                     >
                       <RefreshCw size={14} className={isRotating ? 'animate-spin' : ''} />
                     </IconButton>
@@ -421,32 +378,20 @@ export const CompanionSyncSection: React.FC<CompanionSyncSectionProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
             <div className="flex items-center gap-2">
               <Button
-                variant="outlined"
-                size="small"
+                variant="outline"
+                size="sm"
                 onClick={handleSyncStats}
                 disabled={isSyncingStats}
                 startIcon={<Database className="w-3.5 h-3.5" style={{ color: 'var(--color-stop-1, #6366f1)' }} />}
-                sx={{
-                  borderColor: 'rgba(255, 255, 255, 0.12)',
-                  color: '#e4e4e7',
-                  borderRadius: '10px',
-                  py: 0.75,
-                  fontSize: '11px',
-                  textTransform: 'none',
-                  bgcolor: 'rgba(255, 255, 255, 0.03)',
-                  '&:hover': {
-                    borderColor: 'rgba(255, 255, 255, 0.25)',
-                    bgcolor: 'rgba(255, 255, 255, 0.08)',
-                  },
-                }}
+                className="border-white/12 bg-white/[0.03] text-zinc-200 rounded-[10px] py-1.5 text-[11px] hover:border-white/25 hover:bg-white/[0.08] hover:text-white"
               >
                 Sync Stats to Companion
               </Button>
 
               {!effectiveStatsOnly && (
                 <Button
-                  variant="outlined"
-                  size="small"
+                  variant="outline"
+                  size="sm"
                   onClick={handleSwapTarget}
                   startIcon={
                     p2pActiveDeviceId === 'desktop' ? (
@@ -455,19 +400,7 @@ export const CompanionSyncSection: React.FC<CompanionSyncSectionProps> = ({
                       <Monitor className="w-3.5 h-3.5" style={{ color: 'var(--color-stop-1, #6366f1)' }} />
                     )
                   }
-                  sx={{
-                    borderColor: 'rgba(255, 255, 255, 0.12)',
-                    color: '#e4e4e7',
-                    borderRadius: '10px',
-                    py: 0.75,
-                    fontSize: '11px',
-                    textTransform: 'none',
-                    bgcolor: 'rgba(255, 255, 255, 0.03)',
-                    '&:hover': {
-                      borderColor: 'rgba(255, 255, 255, 0.25)',
-                      bgcolor: 'rgba(255, 255, 255, 0.08)',
-                    },
-                  }}
+                  className="border-white/12 bg-white/[0.03] text-zinc-200 rounded-[10px] py-1.5 text-[11px] hover:border-white/25 hover:bg-white/[0.08] hover:text-white"
                 >
                   {p2pActiveDeviceId === 'desktop' ? 'Switch Audio to Companion' : 'Switch Audio to Desktop'}
                 </Button>

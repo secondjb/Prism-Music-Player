@@ -12,7 +12,7 @@ import {
   Search,
   ChevronRight,
 } from 'lucide-react';
-import Checkbox from '@mui/material/Checkbox';
+import { Checkbox } from '../ui';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { M3Selector } from '../M3Selector';
 
@@ -322,13 +322,9 @@ export const LyricsTypographySection: React.FC<LyricsTypographySectionProps> = (
               </div>
               <Checkbox
                 checked={lrclibAutoFetch}
-                onChange={(e) => setLrclibAutoFetch(e.target.checked)}
-                size="small"
-                sx={{
-                  color: 'var(--color-stop-1, #6366f1)',
-                  '&.Mui-checked': { color: 'var(--color-stop-1, #6366f1)' },
-                  p: 0.5,
-                }}
+                onChange={(checked) => setLrclibAutoFetch(checked)}
+                size="sm"
+                aria-label="Auto-fetch Online Lyrics"
               />
             </div>
 
@@ -342,13 +338,9 @@ export const LyricsTypographySection: React.FC<LyricsTypographySectionProps> = (
               </div>
               <Checkbox
                 checked={preferWordSyncedLyrics}
-                onChange={togglePreferWordSyncedLyrics}
-                size="small"
-                sx={{
-                  color: 'var(--color-stop-1, #6366f1)',
-                  '&.Mui-checked': { color: 'var(--color-stop-1, #6366f1)' },
-                  p: 0.5,
-                }}
+                onChange={() => togglePreferWordSyncedLyrics()}
+                size="sm"
+                aria-label="Prefer Syllable/Word Sync"
               />
             </div>
 
@@ -362,13 +354,9 @@ export const LyricsTypographySection: React.FC<LyricsTypographySectionProps> = (
               </div>
               <Checkbox
                 checked={inferWordSyncedLyrics}
-                onChange={toggleInferWordSyncedLyrics}
-                size="small"
-                sx={{
-                  color: 'var(--color-stop-1, #6366f1)',
-                  '&.Mui-checked': { color: 'var(--color-stop-1, #6366f1)' },
-                  p: 0.5,
-                }}
+                onChange={() => toggleInferWordSyncedLyrics()}
+                size="sm"
+                aria-label="Infer Word-by-Word Sync"
               />
             </div>
 
@@ -382,13 +370,9 @@ export const LyricsTypographySection: React.FC<LyricsTypographySectionProps> = (
               </div>
               <Checkbox
                 checked={autoEmbedLyrics}
-                onChange={toggleAutoEmbedLyrics}
-                size="small"
-                sx={{
-                  color: 'var(--color-stop-1, #6366f1)',
-                  '&.Mui-checked': { color: 'var(--color-stop-1, #6366f1)' },
-                  p: 0.5,
-                }}
+                onChange={() => toggleAutoEmbedLyrics()}
+                size="sm"
+                aria-label="Auto-embed to Audio Files"
               />
             </div>
 
@@ -402,13 +386,9 @@ export const LyricsTypographySection: React.FC<LyricsTypographySectionProps> = (
               </div>
               <Checkbox
                 checked={preferOnlineLyrics}
-                onChange={(e) => setPreferOnlineLyrics(e.target.checked)}
-                size="small"
-                sx={{
-                  color: 'var(--color-stop-1, #6366f1)',
-                  '&.Mui-checked': { color: 'var(--color-stop-1, #6366f1)' },
-                  p: 0.5,
-                }}
+                onChange={(checked) => setPreferOnlineLyrics(checked)}
+                size="sm"
+                aria-label="Prefer Online Over Embedded"
               />
             </div>
 
@@ -444,12 +424,8 @@ export const LyricsTypographySection: React.FC<LyricsTypographySectionProps> = (
               <Checkbox
                 checked={showAudioSpecs}
                 onChange={() => toggleShowAudioSpecs()}
-                size="small"
-                sx={{
-                  color: 'var(--color-stop-1, #6366f1)',
-                  '&.Mui-checked': { color: 'var(--color-stop-1, #6366f1)' },
-                  p: 0.5,
-                }}
+                size="sm"
+                aria-label="Show Audio Specs Badge"
               />
             </div>
 
@@ -464,12 +440,8 @@ export const LyricsTypographySection: React.FC<LyricsTypographySectionProps> = (
               <Checkbox
                 checked={autoHideLyricsControls}
                 onChange={() => toggleAutoHideLyricsControls()}
-                size="small"
-                sx={{
-                  color: 'var(--color-stop-1, #6366f1)',
-                  '&.Mui-checked': { color: 'var(--color-stop-1, #6366f1)' },
-                  p: 0.5,
-                }}
+                size="sm"
+                aria-label="Auto-hide Lyrics Controls"
               />
             </div>
 
@@ -483,13 +455,9 @@ export const LyricsTypographySection: React.FC<LyricsTypographySectionProps> = (
               </div>
               <Checkbox
                 checked={isWavySeekbarEnabled}
-                onChange={toggleWavySeekbar}
-                size="small"
-                sx={{
-                  color: 'var(--color-stop-1, #6366f1)',
-                  '&.Mui-checked': { color: 'var(--color-stop-1, #6366f1)' },
-                  p: 0.5,
-                }}
+                onChange={() => toggleWavySeekbar()}
+                size="sm"
+                aria-label="Wavy Seekbar"
               />
             </div>
           </div>

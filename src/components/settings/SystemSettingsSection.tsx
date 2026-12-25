@@ -11,7 +11,7 @@ import {
   Trash2,
   ChevronDown,
 } from 'lucide-react';
-import Checkbox from '@mui/material/Checkbox';
+import { Checkbox } from '../ui';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import {
   CURRENT_APP_VERSION,
@@ -197,13 +197,9 @@ export const SystemSettingsSection: React.FC<SystemSettingsSectionProps> = ({
               </div>
               <Checkbox
                 checked={autoCheckUpdates}
-                onChange={toggleAutoCheckUpdates}
-                size="small"
-                sx={{
-                  color: 'var(--color-stop-1, #6366f1)',
-                  '&.Mui-checked': { color: 'var(--color-stop-1, #6366f1)' },
-                  p: 0.5,
-                }}
+                onChange={() => toggleAutoCheckUpdates()}
+                size="sm"
+                aria-label="Check Updates on Startup"
               />
             </div>
 

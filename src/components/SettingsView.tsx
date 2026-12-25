@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ThemeProvider } from '@mui/material/styles';
 import { usePlayerStore } from '../store/usePlayerStore';
 import {
   Folder,
@@ -23,7 +22,6 @@ import { LyricsBackgroundSection } from './settings/LyricsBackgroundSection';
 import { LyricsTypographySection } from './settings/LyricsTypographySection';
 import { StatsSettingsSection } from './settings/StatsSettingsSection';
 import { SystemSettingsSection } from './settings/SystemSettingsSection';
-import { prismDarkTheme } from '../theme/prismTheme';
 
 type SettingsCategory = 'all' | 'library' | 'audio' | 'sync' | 'chat' | 'lyrics' | 'stats' | 'system';
 
@@ -221,7 +219,6 @@ export const SettingsView: React.FC = () => {
   };
 
   return (
-    <ThemeProvider theme={prismDarkTheme}>
       <div
         ref={scrollContainerRef}
         onScroll={(e) => {
@@ -488,6 +485,5 @@ export const SettingsView: React.FC = () => {
           )}
         </AnimatePresence>
       </div>
-    </ThemeProvider>
   );
 };

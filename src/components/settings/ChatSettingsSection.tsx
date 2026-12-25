@@ -19,10 +19,7 @@ import {
   MessageSquareText,
   AlertCircle,
 } from 'lucide-react';
-import TextField from '@mui/material/TextField';
-import Button from '@mui/material/Button';
-import Chip from '@mui/material/Chip';
-import Alert from '@mui/material/Alert';
+import { TextField, Button, Chip, Alert } from '../ui';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import type { ChatBrainMode } from '../../types/player';
 import {
@@ -44,42 +41,8 @@ interface ChatSettingsSectionProps {
   shouldShow: boolean;
 }
 
-const COMPACT_FIELD_SX = {
-  '& .MuiOutlinedInput-root': {
-    color: '#f4f4f5',
-    fontSize: '0.75rem',
-    borderRadius: '0.75rem',
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    '& fieldset': { borderColor: 'rgba(255,255,255,0.1)' },
-    '&:hover fieldset': { borderColor: 'rgba(255,255,255,0.22)' },
-    '&.Mui-focused fieldset': { borderColor: 'var(--color-stop-1, #6366f1)' },
-    '&.Mui-error fieldset': { borderColor: '#f87171' },
-  },
-  '& .MuiInputLabel-root': {
-    color: '#a1a1aa',
-    fontSize: '0.75rem',
-    '&.Mui-focused': { color: 'var(--color-stop-1, #6366f1)' },
-    '&.Mui-error': { color: '#f87171' },
-  },
-  '& .MuiFormHelperText-root': {
-    fontSize: '0.6875rem',
-    color: '#a1a1aa',
-  },
-};
-
-const OUTLINED_ACTION_BTN_SX = {
-  textTransform: 'none',
-  fontSize: '0.75rem',
-  borderRadius: '0.65rem',
-  borderColor: 'rgba(255,255,255,0.18)',
-  color: '#ffffff',
-  flexShrink: 0,
-  whiteSpace: 'nowrap',
-  '&:hover': {
-    borderColor: 'rgba(255,255,255,0.34)',
-    backgroundColor: 'rgba(255,255,255,0.06)',
-  },
-};
+const OUTLINED_ACTION_BTN_CLASS =
+  'rounded-[10px] border-white/18 text-white text-xs shrink-0 whitespace-nowrap hover:border-white/34 hover:bg-white/[0.06] hover:text-white';
 
 export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
   isCollapsed,
@@ -620,16 +583,9 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
                       <span className="text-xs font-bold text-white">{option.label}</span>
                       <Chip
                         label={option.badge}
-                        size="small"
-                        sx={{
-                          height: 20,
-                          fontSize: '0.625rem',
-                          fontWeight: 700,
-                          color: isSelected ? '#ffffff' : '#d4d4d8',
-                          backgroundColor: isSelected
-                            ? 'var(--color-stop-1, #6366f1)'
-                            : 'rgba(255,255,255,0.08)',
-                        }}
+                        size="xs"
+                        variant={isSelected ? 'accent' : 'default'}
+                        className="text-[10px] font-bold"
                       />
                     </div>
                     <p className="text-[11px] text-zinc-400 leading-snug">{option.description}</p>
@@ -655,14 +611,14 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
                 </div>
               </div>
               <Button
-                variant="outlined"
-                size="small"
+                variant="outline"
+                size="sm"
                 onClick={handleDetectServers}
                 disabled={isDetectingServers}
                 startIcon={
                   <RefreshCw className={`w-3.5 h-3.5 ${isDetectingServers ? 'animate-spin' : ''}`} />
                 }
-                sx={OUTLINED_ACTION_BTN_SX}
+                className={OUTLINED_ACTION_BTN_CLASS}
               >
                 {isDetectingServers ? 'Detecting…' : 'Auto-Detect'}
               </Button>
@@ -686,12 +642,8 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
                     ? 'Use plain http:// with 127.0.0.1, localhost, or [::1].'
                     : 'Plain http:// loopback addresses only.'
                 }
-                size="small"
                 fullWidth
-                slotProps={{
-                  htmlInput: { spellCheck: false },
-                }}
-                sx={COMPACT_FIELD_SX}
+                spellCheck={false}
               />
 
               <TextField
@@ -704,15 +656,9 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
                     ? `${availableModels.length} detected model${availableModels.length === 1 ? '' : 's'} — click a chip below or type manually.`
                     : 'Type a model ID or click Auto-Detect Servers.'
                 }
-                size="small"
                 fullWidth
-                slotProps={{
-                  htmlInput: {
-                    list: 'prism-local-ai-models',
-                    spellCheck: false,
-                  },
-                }}
-                sx={COMPACT_FIELD_SX}
+                list="prism-local-ai-models"
+                spellCheck={false}
               />
               <datalist id="prism-local-ai-models">
                 {availableModels.map((model) => (
@@ -775,17 +721,10 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
                   <Chip
                     key={model}
                     label={model}
-                    size="small"
+                    size="xs"
+                    variant={localAiConfig.model === model ? 'accent' : 'default'}
                     onClick={() => setLocalAiConfig({ model, enabled: true })}
-                    sx={{
-                      fontSize: '0.6875rem',
-                      fontFamily: 'monospace',
-                      color: localAiConfig.model === model ? '#ffffff' : '#d4d4d8',
-                      backgroundColor:
-                        localAiConfig.model === model
-                          ? 'var(--color-stop-1, #6366f1)'
-                          : 'rgba(255,255,255,0.08)',
-                    }}
+                    className="font-mono text-[11px]"
                   />
                 ))}
               </div>
@@ -827,52 +766,38 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
                       ? 'Checksum Mismatch'
                       : 'Not Installed'
                   }
-                  size="small"
-                  sx={{
-                    height: 20,
-                    fontSize: '0.625rem',
-                    fontWeight: 700,
-                    color: isModelInstalled
-                      ? '#6ee7b7'
+                  size="xs"
+                  variant={
+                    isModelInstalled
+                      ? 'success'
                       : hasAnyModelFiles
-                      ? '#fca5a5'
-                      : '#d4d4d8',
-                    backgroundColor: isModelInstalled
-                      ? 'rgba(16,185,129,0.16)'
-                      : hasAnyModelFiles
-                      ? 'rgba(239,68,68,0.16)'
-                      : 'rgba(255,255,255,0.08)',
-                  }}
+                      ? 'danger'
+                      : 'default'
+                  }
+                  className="text-[10px] font-bold"
                 />
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
                 <Button
-                  variant="outlined"
-                  size="small"
+                  variant="outline"
+                  size="sm"
                   onClick={handleRebuildSmartMatchIndex}
                   disabled={isSmartMatchBusy || isDownloadingModel || smartMatchUnavailable || !isModelInstalled}
                   startIcon={
                     <RefreshCw className={`w-3.5 h-3.5 ${isSmartMatchBusy ? 'animate-spin' : ''}`} />
                   }
-                  sx={OUTLINED_ACTION_BTN_SX}
+                  className={OUTLINED_ACTION_BTN_CLASS}
                 >
                   Rebuild Index
                 </Button>
                 <Button
-                  variant="outlined"
-                  size="small"
-                  color="error"
+                  variant="outline"
+                  size="sm"
                   onClick={handleDeleteSmartMatchModel}
                   disabled={isSmartMatchBusy || isDownloadingModel || smartMatchUnavailable || !hasAnyModelFiles}
                   startIcon={<Trash2 className="w-3.5 h-3.5" />}
-                  sx={{
-                    textTransform: 'none',
-                    fontSize: '0.75rem',
-                    borderRadius: '0.65rem',
-                    flexShrink: 0,
-                    whiteSpace: 'nowrap',
-                  }}
+                  className="rounded-[10px] border-red-500/40 text-red-300 hover:bg-red-500/10 hover:border-red-400/60 hover:text-red-200 text-xs shrink-0 whitespace-nowrap"
                 >
                   Delete Model
                 </Button>
@@ -935,8 +860,8 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
                   </span>
                 </div>
                 <Button
-                  variant="contained"
-                  size="small"
+                  variant="primary"
+                  size="sm"
                   onClick={handleDownloadSmartMatchModel}
                   disabled={isDownloadingModel || isSmartMatchBusy || smartMatchUnavailable}
                   startIcon={
@@ -946,20 +871,7 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
                       <Download className="w-3.5 h-3.5" />
                     )
                   }
-                  sx={{
-                    textTransform: 'none',
-                    fontSize: '0.75rem',
-                    fontWeight: 700,
-                    borderRadius: '0.65rem',
-                    flexShrink: 0,
-                    whiteSpace: 'nowrap',
-                    backgroundColor: 'var(--color-stop-1, #6366f1)',
-                    color: 'var(--color-stop-1-text, #ffffff)',
-                    '&:hover': {
-                      backgroundColor: 'var(--color-stop-1, #6366f1)',
-                      filter: 'brightness(1.1)',
-                    },
-                  }}
+                  className="rounded-[10px] font-bold text-xs shrink-0 whitespace-nowrap"
                 >
                   {isDownloadingModel
                     ? 'Downloading…'
@@ -1019,14 +931,14 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
                 </span>
               </div>
               <Button
-                variant="outlined"
-                size="small"
+                variant="outline"
+                size="sm"
                 onClick={() => void loadCurationStats()}
                 disabled={isLoadingStats}
                 startIcon={
                   <RefreshCw className={`w-3.5 h-3.5 ${isLoadingStats ? 'animate-spin' : ''}`} />
                 }
-                sx={OUTLINED_ACTION_BTN_SX}
+                className={OUTLINED_ACTION_BTN_CLASS}
               >
                 Refresh Stats
               </Button>
@@ -1070,24 +982,13 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
             {/* Actions */}
             <div className="flex flex-wrap items-center gap-2.5">
               <Button
-                variant="contained"
-                size="small"
+                variant="primary"
+                size="sm"
                 onClick={handleCopyExternalPrompt}
                 startIcon={
                   copiedPrompt ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />
                 }
-                sx={{
-                  textTransform: 'none',
-                  fontSize: '0.75rem',
-                  fontWeight: 700,
-                  borderRadius: '0.65rem',
-                  backgroundColor: 'var(--color-stop-1, #6366f1)',
-                  color: 'var(--color-stop-1-text, #ffffff)',
-                  '&:hover': {
-                    backgroundColor: 'var(--color-stop-1, #6366f1)',
-                    filter: 'brightness(1.1)',
-                  },
-                }}
+                className="rounded-[10px] font-bold text-xs"
               >
                 {copiedPrompt
                   ? 'Copied External AI Tagging Prompt!'
@@ -1095,47 +996,35 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
               </Button>
 
               <Button
-                variant="outlined"
-                size="small"
+                variant="outline"
+                size="sm"
                 onClick={handleExportBackupJson}
                 disabled={isExporting}
                 startIcon={<Download className="w-3.5 h-3.5" />}
-                sx={{
-                  textTransform: 'none',
-                  fontSize: '0.75rem',
-                  borderRadius: '0.65rem',
-                  borderColor: 'rgba(255,255,255,0.18)',
-                  color: '#ffffff',
-                }}
+                className={OUTLINED_ACTION_BTN_CLASS}
               >
                 {isExporting ? 'Exporting…' : 'Export Backup JSON'}
               </Button>
 
               <Button
-                variant="outlined"
-                size="small"
+                variant="outline"
+                size="sm"
                 onClick={handleAnalyzeLyrics}
                 disabled={isAnalyzingLyrics}
                 startIcon={
                   <RefreshCw className={`w-3.5 h-3.5 ${isAnalyzingLyrics ? 'animate-spin' : ''}`} />
                 }
-                sx={OUTLINED_ACTION_BTN_SX}
+                className={OUTLINED_ACTION_BTN_CLASS}
               >
                 {isAnalyzingLyrics ? 'Analyzing…' : 'Analyze Lyrics'}
               </Button>
               <Button
-                variant="outlined"
-                size="small"
+                variant="outline"
+                size="sm"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isImporting}
                 startIcon={<Upload className="w-3.5 h-3.5" />}
-                sx={{
-                  textTransform: 'none',
-                  fontSize: '0.75rem',
-                  borderRadius: '0.65rem',
-                  borderColor: 'rgba(255,255,255,0.18)',
-                  color: '#ffffff',
-                }}
+                className={OUTLINED_ACTION_BTN_CLASS}
               >
                 {isImporting ? 'Importing…' : 'Import JSON'}
               </Button>
@@ -1168,14 +1057,17 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
             {curationFeedback && (
               <Alert
                 severity={curationFeedback.severity}
-                onClose={() => setCurationFeedback(null)}
-                sx={{
-                  borderRadius: '0.75rem',
-                  fontSize: '0.75rem',
-                  py: 0.25,
-                }}
+                className="flex items-center justify-between gap-2 rounded-xl text-xs"
               >
-                {curationFeedback.text}
+                <span>{curationFeedback.text}</span>
+                <button
+                  type="button"
+                  onClick={() => setCurationFeedback(null)}
+                  aria-label="Dismiss"
+                  className="ml-2 text-xs opacity-70 hover:opacity-100 cursor-pointer shrink-0"
+                >
+                  ✕
+                </button>
               </Alert>
             )}
           </div>
@@ -1192,45 +1084,33 @@ export const ChatSettingsSection: React.FC<ChatSettingsSectionProps> = ({
             </div>
             <div className="flex items-center gap-2 shrink-0 flex-wrap">
               <Button
-                variant={logMissedEnabled ? 'contained' : 'outlined'}
-                size="small"
+                variant={logMissedEnabled ? 'primary' : 'outline'}
+                size="sm"
                 onClick={handleToggleLogMissed}
-                sx={
+                className={
                   logMissedEnabled
-                    ? {
-                        textTransform: 'none',
-                        fontSize: '0.75rem',
-                        fontWeight: 700,
-                        borderRadius: '0.65rem',
-                        backgroundColor: 'var(--color-stop-1, #6366f1)',
-                        color: '#ffffff',
-                      }
-                    : OUTLINED_ACTION_BTN_SX
+                    ? 'rounded-[10px] font-bold text-xs'
+                    : OUTLINED_ACTION_BTN_CLASS
                 }
               >
                 {logMissedEnabled ? 'Logging On' : 'Enable'}
               </Button>
               <Button
-                variant="outlined"
-                size="small"
+                variant="outline"
+                size="sm"
                 onClick={handleExportMissedLog}
                 disabled={missedLogCount === 0}
                 startIcon={<Download className="w-3.5 h-3.5" />}
-                sx={OUTLINED_ACTION_BTN_SX}
+                className={OUTLINED_ACTION_BTN_CLASS}
               >
                 Export
               </Button>
               <Button
-                variant="outlined"
-                size="small"
-                color="error"
+                variant="outline"
+                size="sm"
                 onClick={handleClearMissedLog}
                 disabled={missedLogCount === 0}
-                sx={{
-                  textTransform: 'none',
-                  fontSize: '0.75rem',
-                  borderRadius: '0.65rem',
-                }}
+                className="rounded-[10px] border-red-500/40 text-red-300 hover:bg-red-500/10 hover:border-red-400/60 hover:text-red-200 text-xs"
               >
                 Clear
               </Button>

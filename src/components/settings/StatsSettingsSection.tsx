@@ -5,7 +5,7 @@ import {
   Trash2,
   ChevronDown,
 } from 'lucide-react';
-import Checkbox from '@mui/material/Checkbox';
+import { Checkbox } from '../ui';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { deleteListeningHistory } from '../../utils/stats';
 
@@ -89,12 +89,8 @@ export const StatsSettingsSection: React.FC<StatsSettingsSectionProps> = ({
               <Checkbox
                 checked={isStatsCollectionEnabled}
                 onChange={() => toggleStatsCollection()}
-                size="small"
-                sx={{
-                  color: 'var(--color-stop-1, #6366f1)',
-                  '&.Mui-checked': { color: 'var(--color-stop-1, #6366f1)' },
-                  p: 0.5,
-                }}
+                size="sm"
+                aria-label="Enable Listening Stats"
               />
             </div>
 
@@ -110,12 +106,8 @@ export const StatsSettingsSection: React.FC<StatsSettingsSectionProps> = ({
               <Checkbox
                 checked={showDemoStats}
                 onChange={() => toggleShowDemoStats()}
-                size="small"
-                sx={{
-                  color: 'var(--color-stop-1, #6366f1)',
-                  '&.Mui-checked': { color: 'var(--color-stop-1, #6366f1)' },
-                  p: 0.5,
-                }}
+                size="sm"
+                aria-label="Show Simulated Demo Stats"
               />
             </div>
 
@@ -131,12 +123,8 @@ export const StatsSettingsSection: React.FC<StatsSettingsSectionProps> = ({
               <Checkbox
                 checked={anonymizeStats}
                 onChange={() => toggleAnonymizeStats()}
-                size="small"
-                sx={{
-                  color: 'var(--color-stop-1, #6366f1)',
-                  '&.Mui-checked': { color: 'var(--color-stop-1, #6366f1)' },
-                  p: 0.5,
-                }}
+                size="sm"
+                aria-label="Anonymize Stats Names"
               />
             </div>
 

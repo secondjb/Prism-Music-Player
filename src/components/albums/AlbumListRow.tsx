@@ -49,7 +49,7 @@ export const AlbumListRow: React.FC<AlbumListRowProps> = React.memo(({
     <div
       ref={rowRef}
       onClick={onNavigate}
-      className="group w-full max-w-5xl flex items-center justify-between gap-4 px-3 py-2.5 border-b border-white/[0.05] last:border-b-0 rounded-xl cursor-pointer transition-colors duration-150 hover:bg-white/[0.05]"
+      className="group w-full flex items-center justify-between gap-4 px-3 py-2.5 border-b border-white/[0.07] last:border-b-0 rounded-xl cursor-pointer transition-colors duration-150 hover:bg-white/[0.05]"
     >
       <div className="flex flex-row items-center gap-3.5 min-w-0 flex-1">
         {/* Cover Art Thumbnail */}

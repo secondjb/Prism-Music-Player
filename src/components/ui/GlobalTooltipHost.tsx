@@ -7,6 +7,7 @@ interface TooltipState {
   left: number;
   top: number;
   placement: 'top' | 'bottom';
+  measured: boolean;
 }
 
 const HOVER_DELAY_MS = 260;
@@ -127,7 +128,7 @@ export const GlobalTooltipHost: React.FC = () => {
             ? rect.bottom + OFFSET_PX
             : rect.top - OFFSET_PX;
 
-        setTooltip({ text, anchorCenterX, left, top, placement });
+        setTooltip({ text, anchorCenterX, left, top, placement, measured: false });
       }, HOVER_DELAY_MS);
     };
 
@@ -165,8 +166,8 @@ export const GlobalTooltipHost: React.FC = () => {
         window.innerWidth - tooltipWidth - EDGE_MARGIN_PX
       )
     );
-    if (Math.abs(clampedLeft - tooltip.left) > 0.5) {
-      setTooltip((prev) => (prev ? { ...prev, left: clampedLeft } : prev));
+    if (!tooltip.measured || Math.abs(clampedLeft - tooltip.left) > 0.5) {
+      setTooltip((prev) => (prev ? { ...prev, left: clampedLeft, measured: true } : prev));
     }
   }, [tooltip]);
 
@@ -182,8 +183,9 @@ export const GlobalTooltipHost: React.FC = () => {
         left: tooltip.left,
         top: tooltip.top,
         transform: tooltip.placement === 'top' ? 'translateY(-100%)' : 'none',
+        visibility: tooltip.measured ? 'visible' : 'hidden',
       }}
-      className={`fixed z-[9999] pointer-events-none select-none max-w-[280px] break-words rounded-lg border border-white/[0.1] bg-[#121218]/92 backdrop-blur-xl px-2.5 py-1 text-[11px] font-medium tracking-[0.01em] text-zinc-100 shadow-[0_8px_28px_rgba(0,0,0,0.55)] animate-in fade-in zoom-in-95 duration-100 ${
+      className={`fixed z-[9999] pointer-events-none select-none max-w-[280px] break-words rounded-lg border border-white/[0.1] bg-[#121218]/92 backdrop-blur-xl px-2.5 py-1 text-[11px] font-medium tracking-[0.01em] text-zinc-100 shadow-[0_8px_28px_rgba(0,0,0,0.55)] ${
         tooltip.text.length <= 36 ? 'whitespace-nowrap' : 'text-center'
       }`}
     >

@@ -369,6 +369,7 @@ interface PlayerState {
   lastSeekTarget?: number;
   duration: number;
   activeTab: ActiveTab;
+  previousTab: ActiveTab;
   searchQuery: string;
   isSidebarVisible: boolean;
   toggleSidebar: () => void;
@@ -949,6 +950,7 @@ export const usePlayerStore = create<PlayerState>()(
       lastSeekTarget: 0,
       duration: 0,
       activeTab: 'home',
+      previousTab: 'library',
       searchQuery: '',
       isSidebarVisible: true,
       toggleSidebar: () => set((s) => ({ isSidebarVisible: !s.isSidebarVisible })),
@@ -2698,14 +2700,27 @@ export const usePlayerStore = create<PlayerState>()(
         });
       },
 
-      setActiveTab: (tab) => set({ activeTab: tab, infoModalTrack: null }),
+      setActiveTab: (tab) =>
+        set((state) => ({
+          activeTab: tab,
+          previousTab:
+            tab === 'lyrics' && state.activeTab !== 'lyrics'
+              ? state.activeTab
+              : state.previousTab,
+          infoModalTrack: null,
+        })),
 
       setSearchQuery: (query) => set({ searchQuery: query }),
 
       setShowLyricsFullscreen: (show) =>
         set((state) => ({
           showLyricsFullscreen: show,
-          activeTab: !show && state.activeTab === 'lyrics' ? 'library' : state.activeTab,
+          activeTab:
+            !show && state.activeTab === 'lyrics'
+              ? state.previousTab && state.previousTab !== 'lyrics'
+                ? state.previousTab
+                : 'library'
+              : state.activeTab,
         })),
 
       setLrclibAutoFetch: (enabled) => set({ lrclibAutoFetch: enabled }),

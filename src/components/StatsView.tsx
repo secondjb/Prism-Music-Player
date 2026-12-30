@@ -101,9 +101,24 @@ const HistoryAreaChart: React.FC<{
   onGranularityChange: (g: StatsGranularity) => void;
 }> = React.memo(({ points, granularity, onGranularityChange }) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [chartWidth, setChartWidth] = useState<number>(680);
+  const chartWrapperRef = useRef<HTMLDivElement | null>(null);
   const displayed = useMemo(() => points.slice(-30), [points]);
 
-  const W = 680;
+  useEffect(() => {
+    const el = chartWrapperRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const updateWidth = () => {
+      const next = Math.round(el.getBoundingClientRect().width);
+      if (next > 0) setChartWidth(next);
+    };
+    updateWidth();
+    const ro = new ResizeObserver(() => updateWidth());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [displayed.length]);
+
+  const W = chartWidth;
   const H = 190;
   const PAD_L = 42;
   const PAD_R = 14;
@@ -185,10 +200,11 @@ const HistoryAreaChart: React.FC<{
           No listening events recorded for this range.
         </div>
       ) : (
-        <div className="w-full overflow-hidden flex-1 flex flex-col justify-end">
+        <div ref={chartWrapperRef} className="w-full overflow-hidden flex-1 flex flex-col justify-end">
           <svg
             viewBox={`0 0 ${W} ${H}`}
-            className="w-full h-auto select-none"
+            style={{ height: H }}
+            className="w-full select-none block"
             role="img"
             aria-label="Listening history chart"
             onMouseLeave={() => setHoveredIdx(null)}

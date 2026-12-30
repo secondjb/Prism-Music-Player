@@ -66,8 +66,6 @@ export const LyricsView: React.FC = () => {
     autoHideLyricsControls,
     toggleAutoHideLyricsControls,
     setShowLyricsFullscreen,
-    activeTab,
-    setActiveTab,
     seek,
     lyricsFontSizePreset,
     setLyricsFontSizePreset,
@@ -945,9 +943,6 @@ export const LyricsView: React.FC = () => {
 
   const handleClose = async () => {
     setShowLyricsFullscreen(false);
-    if (activeTab === 'lyrics') {
-      setActiveTab('library');
-    }
     try {
       if ((window as any).__TAURI_INTERNALS__) {
         const appWin = getCurrentWindow();

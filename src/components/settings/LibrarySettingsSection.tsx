@@ -233,7 +233,10 @@ export const LibrarySettingsSection: React.FC<LibrarySettingsSectionProps> = ({
                 </div>
                 <div className="p-2.5 rounded-xl bg-white/5 border border-white/5 flex flex-col gap-0.5">
                   <span className="text-[10px] uppercase font-bold text-zinc-400 tracking-wider">Updated Tags</span>
-                  <span className={`text-base font-mono font-bold ${(lastRefreshResult.updated_count ?? 0) > 0 ? 'text-blue-400' : 'text-zinc-400'}`}>
+                  <span
+                    className={`text-base font-mono font-bold ${(lastRefreshResult.updated_count ?? 0) > 0 ? '' : 'text-zinc-400'}`}
+                    style={(lastRefreshResult.updated_count ?? 0) > 0 ? { color: 'var(--color-stop-1, #6366f1)' } : undefined}
+                  >
                     ~{lastRefreshResult.updated_count ?? 0}
                   </span>
                 </div>
@@ -264,7 +267,12 @@ export const LibrarySettingsSection: React.FC<LibrarySettingsSectionProps> = ({
 
               {lastRefreshResult.updated_track_names && lastRefreshResult.updated_track_names.length > 0 && (
                 <div className="flex flex-col gap-1 max-h-36 overflow-y-auto custom-scrollbar bg-black/40 rounded-xl p-2.5 border border-white/5">
-                  <span className="text-[10px] uppercase font-bold text-blue-400 tracking-wider">Metadata Updated:</span>
+                  <span
+                    className="text-[10px] uppercase font-bold tracking-wider"
+                    style={{ color: 'var(--color-stop-1, #6366f1)' }}
+                  >
+                    Metadata Updated:
+                  </span>
                   {lastRefreshResult.updated_track_names.map((name, i) => (
                     <span key={i} className="text-[11px] text-zinc-200 truncate font-medium">
                       • {name}
@@ -368,7 +376,7 @@ export const LibrarySettingsSection: React.FC<LibrarySettingsSectionProps> = ({
               }`}
               style={
                 !isAnalyzing && totalTracks > 0
-                  ? { backgroundColor: 'color-mix(in srgb, var(--color-stop-2, #8b5cf6) 80%, black)' }
+                  ? { backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 80%, black)' }
                   : undefined
               }
               title="Analyze audio waveforms asynchronously to calculate missing Key and BPM"
@@ -630,7 +638,7 @@ export const LibrarySettingsSection: React.FC<LibrarySettingsSectionProps> = ({
                     className="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/5 hover:border-white/10 transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0 pr-3">
-                      <FolderGit2 className="w-4 h-4 shrink-0" style={{ color: 'var(--color-stop-2, #8b5cf6)' }} />
+                      <FolderGit2 className="w-4 h-4 shrink-0" style={{ color: 'var(--color-stop-1, #6366f1)' }} />
                       <span className="text-xs font-mono text-zinc-300 truncate">{dir}</span>
                     </div>
                     <button

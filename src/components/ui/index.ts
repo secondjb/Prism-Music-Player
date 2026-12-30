@@ -109,3 +109,9 @@ export {
   Checkbox,
   type CheckboxProps,
 } from './Checkbox';
+
+export {
+  SearchableSelect,
+  type SearchableSelectProps,
+  type SearchableSelectOption,
+} from './SearchableSelect';

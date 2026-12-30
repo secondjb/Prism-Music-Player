@@ -9,6 +9,7 @@ export interface AlbumListRowProps {
   albumName: string;
   albumTracks: Track[];
   artist: string;
+  meta?: string;
   onPlay: () => void;
   onNavigate: () => void;
 }
@@ -17,6 +18,7 @@ export const AlbumListRow: React.FC<AlbumListRowProps> = React.memo(({
   albumName,
   albumTracks,
   artist,
+  meta,
   onPlay,
   onNavigate,
 }) => {
@@ -85,8 +87,8 @@ export const AlbumListRow: React.FC<AlbumListRowProps> = React.memo(({
         </div>
       </div>
 
-      <span className="text-zinc-500 text-[11px] font-mono ml-4 shrink-0">
-        {albumTracks.length} tracks
+      <span className="text-zinc-500 text-[11px] tabular-nums ml-4 shrink-0">
+        {meta ?? `${albumTracks.length} song${albumTracks.length !== 1 ? 's' : ''}`}
       </span>
     </div>
   );

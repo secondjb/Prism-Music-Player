@@ -268,7 +268,7 @@ export const LyricsTypographySection: React.FC<LyricsTypographySectionProps> = (
             {/* 3-State Translation Multi-Segment Button */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 rounded-xl bg-white/5 border border-white/5 gap-3 col-span-1 md:col-span-2">
               <div className="flex items-center gap-2.5">
-                <Languages className="w-4 h-4" style={{ color: 'var(--color-stop-2, #8b5cf6)' }} />
+                <Languages className="w-4 h-4" style={{ color: 'var(--color-stop-1, #6366f1)' }} />
                 <div className="flex flex-col">
                   <span className="text-xs font-semibold text-white">English Translation</span>
                   <span className="text-[11px] text-zinc-400">Display English meaning when translated LRC tags exist</span>
@@ -415,7 +415,7 @@ export const LyricsTypographySection: React.FC<LyricsTypographySectionProps> = (
 
             <div className="flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/5">
               <div className="flex items-center gap-2.5">
-                <Sparkles className="w-4 h-4" style={{ color: 'var(--color-stop-2, #8b5cf6)' }} />
+                <Sparkles className="w-4 h-4" style={{ color: 'var(--color-stop-1, #6366f1)' }} />
                 <div className="flex flex-col">
                   <span className="text-xs font-semibold text-white">Show Audio Specs Badge</span>
                   <span className="text-[10px] text-zinc-400">Display sample rate (kHz) & bit depth</span>

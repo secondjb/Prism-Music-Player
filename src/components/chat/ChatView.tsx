@@ -734,7 +734,7 @@ export const ChatView: React.FC = () => {
   return (
     <div className="flex-1 min-h-0 flex flex-col gap-3 pb-3 max-w-[980px] w-full mx-auto">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-2.5 rounded-2xl bg-zinc-900/55 border border-white/8 backdrop-blur-lg">
+      <div className="flex items-center justify-between px-4 py-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.07] backdrop-blur-xl">
         <div className="flex items-center gap-2.5">
           <div
             className="w-[34px] h-[34px] rounded-[10px] flex items-center justify-center border"
@@ -796,7 +796,7 @@ export const ChatView: React.FC = () => {
                 }
               />
             </Tooltip>
-            <DropdownMenuContent align="end" className="min-w-[260px] max-w-[320px]">
+            <DropdownMenuContent align="end" className="min-w-[260px] max-w-[320px] bg-[#121218]/92 backdrop-blur-xl border border-white/[0.1] rounded-2xl shadow-2xl">
               <div className="px-3 py-1.5">
                 <span className="text-zinc-400 font-bold text-[10.5px] uppercase tracking-wider">
                   Auto-delete saved chats
@@ -916,7 +916,7 @@ export const ChatView: React.FC = () => {
                 e.preventDefault();
                 sendMessage(inputValue);
               }}
-              className={`w-full max-w-[640px] flex items-center gap-2 px-3.5 py-2 rounded-[18px] bg-zinc-900/78 border border-white/14 backdrop-blur-xl shadow-[0_10px_30px_rgba(0,0,0,0.28)] ${INPUT_FOCUS_WITHIN_CLASS}`}
+              className={`w-full max-w-[640px] flex items-center gap-2 px-3.5 py-2 rounded-[18px] bg-white/[0.04] border border-white/[0.1] backdrop-blur-xl shadow-[0_10px_30px_rgba(0,0,0,0.22)] hover:bg-white/[0.06] transition-colors ${INPUT_FOCUS_WITHIN_CLASS}`}
             >
               <input
                 ref={inputRef}
@@ -990,7 +990,7 @@ export const ChatView: React.FC = () => {
             return (
               <div
                 key={msg.id}
-                className="p-4 rounded-2xl bg-zinc-900/62 border border-white/8 backdrop-blur-lg flex flex-col gap-2.5"
+                className="p-4 rounded-2xl bg-white/[0.03] border border-white/[0.07] backdrop-blur-xl flex flex-col gap-2.5"
               >
                 {/* Assistant Header Row */}
                 <div className="flex items-center justify-between gap-2">
@@ -1128,7 +1128,7 @@ export const ChatView: React.FC = () => {
                           </button>
                         }
                       />
-                      <PopoverContent align="start" className="w-[310px] p-3.5">
+                      <PopoverContent align="start" className="w-[310px] p-3.5 bg-[#121218]/92 backdrop-blur-xl border border-white/[0.1] rounded-2xl shadow-2xl">
                         <div className="flex flex-col gap-2.5">
                           <span className="text-zinc-200 font-bold text-xs">Add filter</span>
                           <div className="flex flex-wrap gap-1">
@@ -1217,7 +1217,7 @@ export const ChatView: React.FC = () => {
                         size="xs"
                         icon={<Info size={12} />}
                         label={fc}
-                        className="h-[22px] text-[11px] bg-purple-500/14 text-purple-300 border-purple-500/28"
+                        className="h-[22px] text-[11px] bg-accent/15 text-accent border-accent/30"
                       />
                     ))}
                     {fallbackNotes.map((note) => (
@@ -1234,7 +1234,7 @@ export const ChatView: React.FC = () => {
 
                 {/* Track Result List */}
                 {matches.length > 0 && (
-                  <div className="custom-scrollbar max-h-[300px] overflow-y-auto rounded-xl border border-white/6 bg-zinc-950/45">
+                  <div className="custom-scrollbar max-h-[300px] overflow-y-auto rounded-xl border border-white/[0.07] bg-white/[0.02]">
                     {matches.map((match, idx) => (
                       <div
                         key={`${match.track_key}-${idx}`}
@@ -1242,8 +1242,8 @@ export const ChatView: React.FC = () => {
                           const resolved = mapMatchesToTracks([match], tracks);
                           handlePlayMatches(matches, resolved[0], msg.id);
                         }}
-                        className={`flex items-center justify-between gap-2.5 px-3 py-1.5 cursor-pointer transition-colors hover:bg-white/6 ${
-                          idx < matches.length - 1 ? 'border-b border-white/4' : ''
+                        className={`flex items-center justify-between gap-2.5 px-3 py-1.5 cursor-pointer transition-colors hover:bg-white/[0.06] ${
+                          idx < matches.length - 1 ? 'border-b border-white/[0.05]' : ''
                         }`}
                       >
                         <span className="text-[11px] font-mono text-zinc-500 min-w-[26px] text-right shrink-0">
@@ -1416,7 +1416,7 @@ export const ChatView: React.FC = () => {
         )}
 
         {isLoading && (
-          <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-[14px] bg-zinc-900/50 border border-white/6 w-fit">
+          <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-[14px] bg-white/[0.03] border border-white/[0.07] backdrop-blur-xl w-fit">
             <Spinner size={16} className="text-accent" />
             <span className="text-[12.5px] text-zinc-400">Curating tracks...</span>
           </div>
@@ -1433,7 +1433,7 @@ export const ChatView: React.FC = () => {
             e.preventDefault();
             sendMessage(inputValue);
           }}
-          className={`flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-zinc-900/72 border border-white/10 backdrop-blur-xl ${INPUT_FOCUS_WITHIN_CLASS}`}
+          className={`flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-white/[0.04] border border-white/[0.1] backdrop-blur-xl hover:bg-white/[0.06] transition-colors ${INPUT_FOCUS_WITHIN_CLASS}`}
         >
           <input
             ref={inputRef}
@@ -1484,7 +1484,7 @@ export const ChatView: React.FC = () => {
       />
 
       {/* Save Playlist Dialog */}
-      <Dialog open={saveDialogOpen} onClose={() => setSaveDialogOpen(false)} maxWidth="sm">
+      <Dialog open={saveDialogOpen} onClose={() => setSaveDialogOpen(false)} maxWidth="sm" className="bg-[#121218]/92 backdrop-blur-xl border border-white/[0.1] rounded-2xl shadow-2xl">
         <DialogHeader>Save as playlist</DialogHeader>
         <DialogBody>
           <TextField

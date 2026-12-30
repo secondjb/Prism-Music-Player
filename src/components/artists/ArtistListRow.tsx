@@ -7,6 +7,7 @@ import { useArtistImage } from '../../utils/artistImageFetcher';
 export interface ArtistListRowProps {
   artistName: string;
   artistTracks: Track[];
+  meta?: string;
   onPlay: () => void;
   onNavigate: () => void;
 }
@@ -14,6 +15,7 @@ export interface ArtistListRowProps {
 export const ArtistListRow: React.FC<ArtistListRowProps> = React.memo(({
   artistName,
   artistTracks,
+  meta,
   onPlay,
   onNavigate,
 }) => {
@@ -75,8 +77,8 @@ export const ArtistListRow: React.FC<ArtistListRowProps> = React.memo(({
         </span>
       </div>
 
-      <span className="text-zinc-500 text-[11px] font-mono ml-4 shrink-0">
-        {artistTracks.length} tracks
+      <span className="text-zinc-500 text-[11px] tabular-nums ml-4 shrink-0">
+        {meta ?? `${artistTracks.length} song${artistTracks.length !== 1 ? 's' : ''}`}
       </span>
     </div>
   );

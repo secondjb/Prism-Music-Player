@@ -31,25 +31,32 @@ export const Header: React.FC = () => {
   const getTitle = () => {
     switch (activeTab) {
       case 'library':
+      case 'home':
         return 'Music Library';
+      case 'liked':
+        return 'Liked Songs';
       case 'albums':
         return 'Albums';
+      case 'albumView':
+        return 'Album Details';
       case 'artists':
         return 'Artists';
       case 'artistView':
         return 'Artist Details';
-      case 'albumView':
-        return 'Album Details';
-      case 'liked':
-        return 'Liked Songs';
       case 'playlists':
         return 'Playlists';
+      case 'filter':
+        return 'Advanced Filter';
+      case 'stats':
+        return 'Listening Stats';
+      case 'chat':
+        return 'Ray Curator';
+      case 'settings':
+        return 'Settings';
+      case 'lyrics':
+        return 'Lyrics';
       case 'folders':
         return 'Local Folders';
-      case 'lyrics':
-        return 'Karaoke & Lyrics';
-      case 'settings':
-        return 'Library & Settings';
       default:
         return 'Music Library';
     }

@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
-import { PlusCircle, LayoutGrid, List } from 'lucide-react';
-import { Button, ToggleGroup, ToggleGroupItem, Tooltip } from './ui';
+import { PlusCircle } from 'lucide-react';
+import { Button } from './ui';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { Track, Playlist } from '../types/player';
 import { TrackTableView } from './TrackTableView';
@@ -10,6 +10,7 @@ import { PlaylistDetailHeader } from './playlist/PlaylistDetailHeader';
 import { PlaylistAddSongsPanel } from './playlist/PlaylistAddSongsPanel';
 import { PlaylistContextMenu } from './playlist/PlaylistContextMenu';
 import { CreatePlaylistModal } from './CreatePlaylistModal';
+import { CollectionToolbar, CollectionViewMode } from './common/CollectionToolbar';
 
 export const PlaylistView: React.FC = () => {
   const tracks = usePlayerStore((s) => s.tracks);
@@ -34,14 +35,17 @@ export const PlaylistView: React.FC = () => {
   const [addSongsQuery, setAddSongsQuery] = useState('');
   const [dragOverCardId, setDragOverCardId] = useState<string | null>(null);
 
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
-    return (localStorage.getItem('prism_playlist_view_mode') as 'grid' | 'list') || 'grid';
+  const [viewMode, setViewMode] = useState<CollectionViewMode>(() => {
+    const saved = localStorage.getItem('prism_playlist_view_mode');
+    return saved === 'list' ? 'list' : 'grid';
   });
 
-  const handleToggleViewMode = (mode: 'grid' | 'list') => {
+  const handleToggleViewMode = (mode: CollectionViewMode) => {
     setViewMode(mode);
     localStorage.setItem('prism_playlist_view_mode', mode);
   };
+
+  const trackById = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
 
   // Liked songs virtual playlist
   const likedTracks = useMemo(() => {
@@ -62,7 +66,7 @@ export const PlaylistView: React.FC = () => {
       plTracks = likedTracks;
     } else {
       plTracks = pl.trackIds
-        .map((tid) => tracks.find((t) => t.id === tid))
+        .map((tid) => trackById.get(tid))
         .filter((t): t is Track => Boolean(t));
     }
     if (plTracks.length > 0) {
@@ -106,7 +110,7 @@ export const PlaylistView: React.FC = () => {
     const playlistTracks = isLiked
       ? likedTracks
       : activePlaylist.trackIds
-          .map((tid) => tracks.find((t) => t.id === tid))
+          .map((tid) => trackById.get(tid))
           .filter((t): t is Track => Boolean(t));
 
     const totalDuration = playlistTracks.reduce((acc, t) => acc + (t.duration_secs || 0), 0);
@@ -166,50 +170,28 @@ export const PlaylistView: React.FC = () => {
   // Playlist Grid / List Index View
   return (
     <div className="w-full h-full flex flex-col overflow-hidden">
-      {/* Header Bar */}
-      <div className="flex items-center justify-between mb-6">
-        <h6 className="text-xl font-bold text-white">
-          Playlists
-        </h6>
-
-        <div className="flex items-center gap-3">
+      {/* Toolbar */}
+      <CollectionToolbar
+        summary={`${playlists.length + 1} playlists`}
+        viewMode={viewMode}
+        onViewModeChange={handleToggleViewMode}
+        viewModes={['grid', 'list']}
+        rightAction={
           <Button
             variant="primary"
             onClick={() => setShowCreateModal(true)}
-            startIcon={<PlusCircle size={16} />}
-            className="rounded-xl py-1.5 px-4 text-[13px] font-semibold"
+            startIcon={<PlusCircle size={15} />}
+            className="rounded-full py-1.5 px-3.5 text-xs font-semibold"
           >
             Create Playlist
           </Button>
-
-          {/* View mode toggle */}
-          <ToggleGroup
-            size="sm"
-            value={viewMode}
-            exclusive
-            onValueChange={(val) => {
-              if (val) handleToggleViewMode(val as 'grid' | 'list');
-            }}
-            className="rounded-xl p-0.5"
-          >
-            <Tooltip title="Grid View">
-              <ToggleGroupItem value="grid" aria-label="Grid view" className="rounded-lg p-1.5">
-                <LayoutGrid size={16} />
-              </ToggleGroupItem>
-            </Tooltip>
-            <Tooltip title="List View">
-              <ToggleGroupItem value="list" aria-label="List view" className="rounded-lg p-1.5">
-                <List size={16} />
-              </ToggleGroupItem>
-            </Tooltip>
-          </ToggleGroup>
-        </div>
-      </div>
+        }
+      />
 
       {/* Grid or List of Playlists */}
       <div className="overflow-y-auto flex-1 pr-1 custom-scrollbar">
         {viewMode === 'grid' ? (
-          <div className="grid gap-5 pb-6 grid-cols-[repeat(auto-fill,minmax(150px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(170px,1fr))] md:grid-cols-[repeat(auto-fill,minmax(190px,1fr))]">
+          <div className="grid gap-3 pb-6 grid-cols-[repeat(auto-fill,minmax(150px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(168px,1fr))] md:grid-cols-[repeat(auto-fill,minmax(184px,1fr))]">
             {/* Liked Songs Pseudo-Playlist Card */}
             <PlaylistCard
               playlist={{ id: '__liked__', name: 'Liked Songs', trackIds: likedTrackIds, createdAt: 0 }}
@@ -236,7 +218,7 @@ export const PlaylistView: React.FC = () => {
             {/* User Playlists Cards */}
             {playlists.map((pl) => {
               const plTracks = pl.trackIds
-                .map((tid) => tracks.find((t) => t.id === tid))
+                .map((tid) => trackById.get(tid))
                 .filter((t): t is Track => Boolean(t));
 
               return (
@@ -291,7 +273,7 @@ export const PlaylistView: React.FC = () => {
 
             {playlists.map((pl) => {
               const plTracks = pl.trackIds
-                .map((tid) => tracks.find((t) => t.id === tid))
+                .map((tid) => trackById.get(tid))
                 .filter((t): t is Track => Boolean(t));
 
               return (

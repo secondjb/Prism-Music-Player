@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Music, Play, Heart } from 'lucide-react';
 import { Playlist, Track } from '../../types/player';
 import { useTrackArt } from '../../utils/useTrackArt';
+import { cn } from '../../utils/cn';
 
 export interface PlaylistCardProps {
   playlist: Playlist;
@@ -34,26 +35,29 @@ export const PlaylistCard: React.FC<PlaylistCardProps> = ({
 
   return (
     <div
+      role="button"
+      tabIndex={0}
       onClick={onClick}
       onContextMenu={onContextMenu}
       onDragEnter={(e) => e.preventDefault()}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
-      className={`group rounded-2xl p-4 flex flex-col gap-3 cursor-pointer transition-all duration-200 bg-gradient-to-br from-white/[0.045] to-white/[0.015] border hover:bg-[rgba(28,28,36,0.65)] hover:-translate-y-1 hover:shadow-[0_12px_28px_-4px_rgba(0,0,0,0.45)] hover:border-white/[0.16] ${
-        isDragOver ? 'border-accent' : 'border-white/[0.08] shadow-[0_4px_20px_-2px_rgba(0,0,0,0.25)]'
-      }`}
-      style={{
-        backgroundColor: isDragOver
-          ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 25%, rgba(22, 22, 28, 0.7))'
-          : 'rgba(22, 22, 28, 0.5)',
-        boxShadow: isDragOver
-          ? '0 0 20px color-mix(in srgb, var(--color-stop-1, #6366f1) 40%, transparent)'
-          : undefined,
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onClick();
+        }
       }}
+      className={cn(
+        'group flex flex-col p-2.5 rounded-2xl transition-colors duration-150 cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/25',
+        isDragOver
+          ? 'bg-white/[0.1] ring-2 ring-[var(--color-stop-1,#a78bfa)]'
+          : 'hover:bg-white/[0.05]'
+      )}
     >
       {/* Artwork Box */}
-      <div className="relative w-full aspect-square rounded-xl overflow-hidden bg-zinc-900 border border-white/10 shadow-[0_4px_12px_rgba(0,0,0,0.3)]">
+      <div className="relative aspect-square w-full overflow-hidden rounded-xl ring-1 ring-white/[0.09] bg-white/[0.03] shadow-[0_8px_24px_rgba(0,0,0,0.28)]">
         {isLiked ? (
           <div
             className="w-full h-full flex items-center justify-center"
@@ -74,53 +78,58 @@ export const PlaylistCard: React.FC<PlaylistCardProps> = ({
               src={playlist.customCoverUri}
               alt={playlist.name}
               onError={() => setImgFailed(true)}
-              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
+              loading="lazy"
+              decoding="async"
+              className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
             />
           )
         ) : art ? (
           <img
             src={art}
             alt={playlist.name}
-            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
+            loading="lazy"
+            decoding="async"
+            className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
           />
         ) : (
-          <div
-            className="w-full h-full flex items-center justify-center"
-            style={{
-              background:
-                'linear-gradient(135deg, color-mix(in srgb, var(--color-stop-1, #6366f1) 40%, #18181b), color-mix(in srgb, var(--color-stop-2, #8b5cf6) 20%, #09090b))',
-            }}
-          >
-            <Music size={40} style={{ color: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 75%, white)' }} />
+          <div className="w-full h-full flex items-center justify-center text-zinc-500 bg-white/[0.02]">
+            <Music
+              size={38}
+              className="opacity-50"
+              style={{ color: 'color-mix(in srgb, var(--color-stop-1, #a78bfa) 65%, #d4d4d8)' }}
+            />
           </div>
         )}
 
         {/* Hover Play Button */}
         {tracks.length > 0 && (
-          <div
-            onClick={onPlay}
-            className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity duration-200"
+          <button
+            type="button"
+            aria-label={`Play ${playlist.name}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onPlay(e);
+            }}
+            className={cn(
+              'absolute bottom-2.5 right-2.5 w-10 h-10 rounded-full flex items-center justify-center text-white shadow-xl cursor-pointer',
+              'opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 focus-visible:opacity-100 focus-visible:translate-y-0',
+              'transition-all duration-200 ease-out hover:scale-105 active:scale-95'
+            )}
+            style={{ background: 'var(--color-stop-1, #7c3aed)' }}
           >
-            <div
-              className="w-12 h-12 rounded-full bg-accent text-white flex items-center justify-center transition-transform duration-150 hover:scale-110"
-              style={{
-                boxShadow: '0 8px 24px color-mix(in srgb, var(--color-stop-1, #6366f1) 45%, transparent)',
-              }}
-            >
-              <Play size={22} fill="#ffffff" style={{ marginLeft: 2 }} />
-            </div>
-          </div>
+            <Play className="w-4 h-4 fill-current translate-x-[1px]" />
+          </button>
         )}
       </div>
 
       {/* Title & Count */}
-      <div className="min-w-0 flex flex-col">
-        <span title={playlist.name} className="font-bold text-white text-[13px] truncate">
+      <div className="min-w-0">
+        <div title={playlist.name} className="text-[13px] font-semibold text-zinc-100 truncate mt-2.5">
           {playlist.name}
-        </span>
-        <span className="text-zinc-500 text-[11px] font-mono mt-0.5">
-          {tracks.length} track{tracks.length !== 1 ? 's' : ''}
-        </span>
+        </div>
+        <div className="text-[11px] text-zinc-500 tabular-nums truncate mt-0.5">
+          {tracks.length} song{tracks.length !== 1 ? 's' : ''}
+        </div>
       </div>
     </div>
   );

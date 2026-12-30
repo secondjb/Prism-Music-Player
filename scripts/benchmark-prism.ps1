@@ -7,11 +7,11 @@
     over a steady-state window and prints hardware, storage footprint, and a Markdown summary row.
 
 .EXAMPLE
-    .\scripts\benchmark-prism.ps1 -Label "Foreground - Library (Playing)" -Samples 15
+    .\scripts\benchmark-prism.ps1 -Label "Foreground - Library (Playing)" -Samples 12
 #>
 param(
     [string]$Label = "Foreground (Playing)",
-    [int]$Samples = 15,
+    [int]$Samples = 12,
     [int]$IntervalSeconds = 1
 )
 

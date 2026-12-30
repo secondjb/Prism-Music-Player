@@ -4,7 +4,7 @@ members = [".", "crates/prism_core", "crates/prism_mcp"]
 default-members = ["."]
 [package]
 name = "prism_music_player"
-version = "0.4.0"
+version = "1.0.0"
 description = "Prism Music Player - Ultra-high-quality local music player"
 authors = ["secondjb"]
 license = "MIT"

@@ -342,7 +342,7 @@ fn extract_raw_track_art_bytes(path_str: &str) -> Option<(Vec<u8>, String)> {
 
     if is_flac {
         if let Ok(tag) = Tag::read_from_path(path) {
-            for pic in tag.pictures() {
+            if let Some(pic) = tag.pictures().next() {
                 let mime = if pic.mime_type.is_empty() {
                     "image/jpeg".to_string()
                 } else {

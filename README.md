@@ -50,13 +50,13 @@ Grab the latest Windows installer (`.msi` / `.exe`) from **[GitHub Releases](htt
 
 ## Performance & Resource Usage
 
-Measured on the `v1.0.0` Windows release build (Ryzen 7 7800X3D, RTX 4070, 32 GB RAM, Windows 11, 4K display) with a real local library and active features (full setup, storage breakdown, and reproducible PowerShell script in **[Technical Overview → Benchmarks](docs/TECHNICAL_OVERVIEW.md#benchmarks--resource-footprint)**).
+Measured on the `v1.0.0` Windows release build (Ryzen 7 7800X3D, RTX 4070, 32 GB RAM, Windows 11, 4K display at 150% scaling) across 12 samples per state with a **1,074-track / 41.6 GB library (99.4% FLAC, 179 Hi-Res tracks)**, 100% ReplayGain tags, offline ONNX embeddings, Companion Sync, and dynamic album-art theming enabled. Full storage breakdown and reproducible PowerShell script: **[Technical Overview → Benchmarks](docs/TECHNICAL_OVERVIEW.md#benchmarks--resource-footprint)**.
 
 | App State | Private RAM (Actual)¹ | Total Working Set² | Avg CPU | Avg GPU |
 | :--- | :---: | :---: | :---: | :---: |
-| **Background / Minimized (Playing)** | *Pending live v1.0.0 run* | *Pending* | *Pending* | *Pending* |
-| **Foreground — Library (Playing)** | *Pending live v1.0.0 run* | *Pending* | *Pending* | *Pending* |
-| **Foreground — Word-Synced Lyrics** | *Pending live v1.0.0 run* | *Pending* | *Pending* | *Pending* |
+| **Background / Minimized (Playing)** | **198.0 MB** *(Rust 6.8 MB + WebView2 191.2 MB)* | 505.9 MB | 0.1% | 0.0% |
+| **Foreground — Library (Playing)** | **205.1 MB** *(Rust 10.0 MB + WebView2 195.1 MB)* | 516.9 MB | 0.1% | 0.9% |
+| **Foreground — Word-Synced Lyrics** | **226.8 MB** *(Rust 18.6 MB + WebView2 208.2 MB)* | 558.1 MB | 1.1% | 10.2% |
 
 <sub>¹ **Private Working Set:** Memory uniquely allocated by Prism (Rust + WebView2) that isn't shared with other apps — closest to what Windows Task Manager reports.<br>² **Total Working Set:** All resident pages including shared OS and Edge WebView2 system DLLs.</sub>
 

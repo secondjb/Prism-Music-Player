@@ -1,0 +1,143 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+
+interface TooltipState {
+  text: string;
+  left: number;
+  top: number;
+  placement: 'top' | 'bottom';
+}
+
+const HOVER_DELAY_MS = 260;
+const EDGE_MARGIN_PX = 12;
+const OFFSET_PX = 8;
+
+export const GlobalTooltipHost: React.FC = () => {
+  const [tooltip, setTooltip] = useState<TooltipState | null>(null);
+  const timerRef = useRef<number | null>(null);
+  const activeTargetRef = useRef<Element | null>(null);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+
+    const clearTimer = () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+    };
+
+    const hideTooltip = () => {
+      clearTimer();
+      activeTargetRef.current = null;
+      setTooltip(null);
+    };
+
+    const handleMouseOver = (e: MouseEvent) => {
+      const target = (e.target as Element | null)?.closest?.(
+        '[title], [data-prism-tooltip]'
+      );
+
+      if (!target) {
+        hideTooltip();
+        return;
+      }
+
+      const rawTitle = target.getAttribute('title');
+      if (rawTitle !== null) {
+        const trimmed = rawTitle.trim();
+        target.removeAttribute('title');
+        if (trimmed) {
+          target.setAttribute('data-prism-tooltip', trimmed);
+        } else {
+          target.removeAttribute('data-prism-tooltip');
+          hideTooltip();
+          return;
+        }
+      }
+
+      const text = target.getAttribute('data-prism-tooltip')?.trim();
+      if (!text) {
+        hideTooltip();
+        return;
+      }
+
+      if (activeTargetRef.current === target) {
+        return;
+      }
+
+      clearTimer();
+      activeTargetRef.current = target;
+
+      timerRef.current = window.setTimeout(() => {
+        if (!target.isConnected) {
+          hideTooltip();
+          return;
+        }
+        const rect = target.getBoundingClientRect();
+        if (rect.width === 0 && rect.height === 0) {
+          hideTooltip();
+          return;
+        }
+
+        const placement: 'top' | 'bottom' = rect.top < 44 ? 'bottom' : 'top';
+        const rawCenter = rect.left + rect.width / 2;
+        const left = Math.min(
+          Math.max(rawCenter, EDGE_MARGIN_PX),
+          window.innerWidth - EDGE_MARGIN_PX
+        );
+        const top =
+          placement === 'bottom'
+            ? rect.bottom + OFFSET_PX
+            : rect.top - OFFSET_PX;
+
+        setTooltip({ text, left, top, placement });
+      }, HOVER_DELAY_MS);
+    };
+
+    const handleMouseOut = (e: MouseEvent) => {
+      const currentTarget = activeTargetRef.current;
+      if (!currentTarget) return;
+      const related = e.relatedTarget as Node | null;
+      if (related && currentTarget.contains(related)) return;
+      hideTooltip();
+    };
+
+    document.addEventListener('mouseover', handleMouseOver, true);
+    document.addEventListener('mouseout', handleMouseOut, true);
+    document.addEventListener('pointerdown', hideTooltip, true);
+    document.addEventListener('scroll', hideTooltip, true);
+    document.addEventListener('keydown', hideTooltip, true);
+
+    return () => {
+      clearTimer();
+      document.removeEventListener('mouseover', handleMouseOver, true);
+      document.removeEventListener('mouseout', handleMouseOut, true);
+      document.removeEventListener('pointerdown', hideTooltip, true);
+      document.removeEventListener('scroll', hideTooltip, true);
+      document.removeEventListener('keydown', hideTooltip, true);
+    };
+  }, []);
+
+  if (typeof document === 'undefined' || !tooltip) {
+    return null;
+  }
+
+  return createPortal(
+    <div
+      role="tooltip"
+      style={{
+        left: tooltip.left,
+        top: tooltip.top,
+        transform:
+          tooltip.placement === 'bottom'
+            ? 'translate(-50%, 0)'
+            : 'translate(-50%, -100%)',
+      }}
+      className="fixed z-[9999] pointer-events-none select-none max-w-[280px] break-words rounded-lg border border-white/[0.1] bg-[#121218]/92 backdrop-blur-xl px-2.5 py-1 text-[11px] font-medium tracking-[0.01em] text-zinc-100 shadow-[0_8px_28px_rgba(0,0,0,0.55)] animate-in fade-in zoom-in-95 duration-100"
+    >
+      {tooltip.text}
+    </div>,
+    document.body
+  );
+};

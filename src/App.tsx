@@ -14,6 +14,7 @@ import { TrackList } from './components/TrackList';
 import { BottomBar } from './components/BottomBar';
 import { BatchActionPill } from './components/BatchActionPill';
 import { QueueDrawer } from './components/QueueDrawer';
+import { GlobalTooltipHost } from './components/ui/GlobalTooltipHost';
 import { invoke } from '@tauri-apps/api/core';
 import { logListeningEvent } from './utils/stats';
 import { fetchP2pSyncInfo, setP2pStatsOnlySync } from './utils/p2pSync';
@@ -549,7 +550,7 @@ export const App: React.FC = () => {
           <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden">
             {prebakedAmbientBg ? (
               <div
-                className="absolute -top-1/4 -left-1/4 w-[150%] h-[150%] opacity-30 transition-all duration-1000 bg-cover bg-center scale-110"
+                className="absolute -top-1/4 -left-1/4 w-[150%] h-[150%] opacity-[0.26] transition-all duration-1000 bg-cover bg-center scale-110"
                 style={{ backgroundImage: `url(${prebakedAmbientBg})` }}
               />
             ) : (
@@ -570,6 +571,24 @@ export const App: React.FC = () => {
                 />
               </>
             )}
+
+            {/* Multi-point ambient depth wash & edge vignette */}
+            <div
+              className="absolute inset-0 pointer-events-none transition-all duration-1000"
+              style={{
+                background:
+                  'radial-gradient(ellipse 65% 55% at 18% 12%, color-mix(in srgb, var(--color-stop-1, #6366F1) 18%, transparent), transparent 68%), radial-gradient(ellipse 60% 55% at 88% 18%, color-mix(in srgb, var(--color-stop-2, #8B5CF6) 14%, transparent), transparent 65%), radial-gradient(ellipse 70% 60% at 82% 88%, color-mix(in srgb, var(--color-stop-3, #EC4899) 14%, transparent), transparent 70%), radial-gradient(ellipse 65% 55% at 12% 82%, color-mix(in srgb, var(--color-stop-4, #D946EF) 12%, transparent), transparent 68%), radial-gradient(ellipse at 50% 35%, transparent 25%, rgba(6,6,10,0.68) 100%)',
+              }}
+            />
+
+            {/* Ultra-subtle SVG fractalNoise dithering overlay to prevent 4K 8-bit gradient banding */}
+            <div
+              className="absolute inset-0 pointer-events-none opacity-[0.032] mix-blend-overlay"
+              style={{
+                backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`,
+                backgroundSize: '180px 180px',
+              }}
+            />
           </div>
         )}
 
@@ -580,8 +599,8 @@ export const App: React.FC = () => {
               <Sidebar />
               <main
                 className={cn(
-                  'flex-1 flex flex-col min-w-0 overflow-hidden my-2 mr-2 rounded-2xl bg-white/[0.025] border border-white/[0.06] backdrop-blur-2xl shadow-[0_8px_32px_rgba(0,0,0,0.28)] transition-[margin] duration-200',
-                  isSidebarVisible ? 'ml-0' : 'ml-2',
+                  'flex-1 flex flex-col min-w-0 overflow-hidden my-2 mr-2 rounded-2xl bg-white/[0.025] border border-white/[0.045] backdrop-blur-2xl shadow-[inset_0_1px_0_rgba(255,255,255,0.055),0_12px_40px_rgba(0,0,0,0.24)] transition-[margin] duration-200',
+                  isSidebarVisible ? 'ml-1' : 'ml-2',
                 )}
               >
                 <Header />
@@ -613,6 +632,9 @@ export const App: React.FC = () => {
           isOpen={isQueueOpen}
           onClose={() => usePlayerStore.setState({ isQueueOpen: false })}
         />
+
+        {/* Global Tooltip Host */}
+        <GlobalTooltipHost />
 
         {/* Link Track Modal */}
         <Suspense fallback={null}>

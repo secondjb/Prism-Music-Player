@@ -46,8 +46,8 @@ export const Sidebar: React.FC = () => {
         'h-full bg-transparent flex flex-col justify-between z-20 shrink-0 select-none overflow-hidden',
         'transition-[width,opacity,padding] duration-200 ease-[cubic-bezier(0.4,0,0.2,1)]',
         isSidebarVisible
-          ? 'w-64 opacity-100 pointer-events-auto border-r border-white/[0.04] p-4'
-          : 'w-0 opacity-0 pointer-events-none border-r-0 p-0',
+          ? 'w-64 opacity-100 pointer-events-auto p-4'
+          : 'w-0 opacity-0 pointer-events-none p-0',
       )}
     >
       <div className="flex flex-col gap-6 w-56 flex-1 min-h-0">

@@ -1667,7 +1667,7 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
               <div
                 ref={headerRef}
                 role="row"
-                className="sticky top-0 z-20 mx-1 grid items-center h-9 bg-white/[0.025] backdrop-blur-md border-b border-white/[0.07] text-[11px] font-medium tracking-wider text-zinc-400 select-none"
+                className="sticky top-0 z-20 mx-1 grid items-center h-8 rounded-lg bg-white/[0.03] backdrop-blur-md border border-white/[0.06] text-[11px] font-medium tracking-wider text-zinc-400 select-none"
                 style={{ gridTemplateColumns }}
               >
                 {orderedVisibleColumnIds.map((colId) => {
@@ -1791,7 +1791,7 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
                     className="pointer-events-none absolute top-0 z-50 w-px"
                     style={{
                       left: activeResize.guideX,
-                      height: autoHeight ? totalContentHeight + 36 : containerHeight,
+                      height: autoHeight ? totalContentHeight + 32 : containerHeight,
                       backgroundColor: 'var(--color-stop-1, #6366f1)',
                       boxShadow: '0 0 6px var(--color-stop-1, #6366f1)',
                     }}

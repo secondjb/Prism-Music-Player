@@ -92,6 +92,8 @@ export {
   type TooltipProps,
 } from './Tooltip';
 
+export { GlobalTooltipHost } from './GlobalTooltipHost';
+
 export {
   Slider,
   type SliderProps,

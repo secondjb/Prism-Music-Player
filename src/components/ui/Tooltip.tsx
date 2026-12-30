@@ -32,7 +32,7 @@ export function Tooltip({
       <BaseTooltip.Trigger delay={delay} render={children} />
       <BaseTooltip.Portal>
         <BaseTooltip.Positioner side={side} sideOffset={6} className="z-[110]">
-          <BaseTooltip.Popup className="rounded-lg border border-white/12 bg-[#18181b] px-2 py-1 text-[11px] font-medium text-white shadow-[0_8px_24px_rgba(0,0,0,0.6)]">
+          <BaseTooltip.Popup className="rounded-lg border border-white/[0.1] bg-[#121218]/92 backdrop-blur-xl px-2.5 py-1 text-[11px] font-medium tracking-[0.01em] text-zinc-100 shadow-[0_8px_28px_rgba(0,0,0,0.55)] select-none pointer-events-none">
             {title}
           </BaseTooltip.Popup>
         </BaseTooltip.Positioner>

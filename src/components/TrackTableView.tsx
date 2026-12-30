@@ -467,12 +467,12 @@ const TrackRow: React.FC<TrackRowProps> = React.memo(
           const titleSizeClass = isCompact
             ? 'text-[13px] leading-none'
             : trackGridDensity === 'massive'
-            ? 'text-xl leading-tight'
+            ? 'text-xl leading-[1.15]'
             : trackGridDensity === 'huge'
-            ? 'text-lg leading-tight'
+            ? 'text-lg leading-[1.15]'
             : trackGridDensity === 'extra-large'
-            ? 'text-base leading-tight'
-            : 'text-sm leading-tight';
+            ? 'text-base leading-[1.15]'
+            : 'text-sm leading-[1.15]';
           const subSizeClass =
             trackGridDensity === 'massive'
               ? 'text-sm'
@@ -481,7 +481,7 @@ const TrackRow: React.FC<TrackRowProps> = React.memo(
               : 'text-[11px]';
 
           return (
-            <div className="flex flex-col justify-center gap-0.5 h-full min-w-0 pr-2 w-full">
+            <div className="flex flex-col justify-center gap-[1px] h-full min-w-0 pr-2 w-full">
               {matchedLyricSnippet && !isCompact && (
                 <span
                   className="text-[10px] text-zinc-400 font-medium tracking-tight truncate leading-tight select-none mb-0.5"
@@ -540,8 +540,8 @@ const TrackRow: React.FC<TrackRowProps> = React.memo(
                 <div className="flex items-center min-w-0">
                   <ArtistLinks
                     track={track}
-                    className={`text-zinc-400 leading-tight ${subSizeClass}`}
-                    fallbackClassName={`text-zinc-500 leading-tight ${subSizeClass}`}
+                    className={`text-zinc-400 leading-[1.15] ${subSizeClass}`}
+                    fallbackClassName={`text-zinc-500 leading-[1.15] ${subSizeClass}`}
                     artistSplitOptions={artistSplitOptions}
                     onNavigateToArtist={onNavigateToArtist}
                   />

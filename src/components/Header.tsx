@@ -119,10 +119,10 @@ export const Header: React.FC = () => {
             ) : undefined
           }
           className={cn(
-            'relative w-64 sm:w-72 focus-within:w-80 transition-all duration-200 rounded-xl bg-white/[0.04] hover:bg-white/[0.06] px-3 py-1',
+            'relative focus-within:w-72 transition-all duration-200 rounded-xl bg-white/[0.04] hover:bg-white/[0.06] px-3 py-1',
             searchQuery.trim()
-              ? 'border-accent shadow-[0_0_12px_color-mix(in_srgb,var(--color-stop-1,#6366f1)_25%,transparent)]'
-              : 'border-white/[0.08]',
+              ? 'w-72 border-accent shadow-[0_0_12px_color-mix(in_srgb,var(--color-stop-1,#6366f1)_25%,transparent)]'
+              : 'w-44 sm:w-48 border-white/[0.08]',
           )}
           inputClassName="h-7 text-[13px] placeholder:text-zinc-500"
         />

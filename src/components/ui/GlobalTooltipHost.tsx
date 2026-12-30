@@ -1,8 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 interface TooltipState {
   text: string;
+  anchorCenterX: number;
   left: number;
   top: number;
   placement: 'top' | 'bottom';
@@ -16,6 +17,7 @@ export const GlobalTooltipHost: React.FC = () => {
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const timerRef = useRef<number | null>(null);
   const activeTargetRef = useRef<Element | null>(null);
+  const tooltipRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -81,17 +83,18 @@ export const GlobalTooltipHost: React.FC = () => {
         }
 
         const placement: 'top' | 'bottom' = rect.top < 44 ? 'bottom' : 'top';
-        const rawCenter = rect.left + rect.width / 2;
-        const left = Math.min(
-          Math.max(rawCenter, EDGE_MARGIN_PX),
-          window.innerWidth - EDGE_MARGIN_PX
+        const anchorCenterX = rect.left + rect.width / 2;
+        const estimatedWidth = Math.min(280, Math.max(60, text.length * 6.5 + 20));
+        const left = Math.max(
+          EDGE_MARGIN_PX,
+          Math.min(anchorCenterX - estimatedWidth / 2, window.innerWidth - estimatedWidth - EDGE_MARGIN_PX)
         );
         const top =
           placement === 'bottom'
             ? rect.bottom + OFFSET_PX
             : rect.top - OFFSET_PX;
 
-        setTooltip({ text, left, top, placement });
+        setTooltip({ text, anchorCenterX, left, top, placement });
       }, HOVER_DELAY_MS);
     };
 
@@ -119,22 +122,37 @@ export const GlobalTooltipHost: React.FC = () => {
     };
   }, []);
 
+  useLayoutEffect(() => {
+    if (!tooltip || !tooltipRef.current) return;
+    const tooltipWidth = tooltipRef.current.getBoundingClientRect().width;
+    const clampedLeft = Math.max(
+      EDGE_MARGIN_PX,
+      Math.min(
+        tooltip.anchorCenterX - tooltipWidth / 2,
+        window.innerWidth - tooltipWidth - EDGE_MARGIN_PX
+      )
+    );
+    if (Math.abs(clampedLeft - tooltip.left) > 0.5) {
+      setTooltip((prev) => (prev ? { ...prev, left: clampedLeft } : prev));
+    }
+  }, [tooltip]);
+
   if (typeof document === 'undefined' || !tooltip) {
     return null;
   }
 
   return createPortal(
     <div
+      ref={tooltipRef}
       role="tooltip"
       style={{
         left: tooltip.left,
         top: tooltip.top,
-        transform:
-          tooltip.placement === 'bottom'
-            ? 'translate(-50%, 0)'
-            : 'translate(-50%, -100%)',
+        transform: tooltip.placement === 'top' ? 'translateY(-100%)' : 'none',
       }}
-      className="fixed z-[9999] pointer-events-none select-none max-w-[280px] break-words rounded-lg border border-white/[0.1] bg-[#121218]/92 backdrop-blur-xl px-2.5 py-1 text-[11px] font-medium tracking-[0.01em] text-zinc-100 shadow-[0_8px_28px_rgba(0,0,0,0.55)] animate-in fade-in zoom-in-95 duration-100"
+      className={`fixed z-[9999] pointer-events-none select-none max-w-[280px] break-words rounded-lg border border-white/[0.1] bg-[#121218]/92 backdrop-blur-xl px-2.5 py-1 text-[11px] font-medium tracking-[0.01em] text-zinc-100 shadow-[0_8px_28px_rgba(0,0,0,0.55)] animate-in fade-in zoom-in-95 duration-100 ${
+        tooltip.text.length <= 36 ? 'whitespace-nowrap' : 'text-center'
+      }`}
     >
       {tooltip.text}
     </div>,

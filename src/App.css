@@ -70,6 +70,11 @@
     transition: background-color 0.3s ease;
   }
 
+  .custom-scrollbar:hover,
+  .is-scrolling.custom-scrollbar {
+    scrollbar-color: color-mix(in srgb, var(--color-stop-1, #6366f1) 65%, rgba(255, 255, 255, 0.35)) transparent;
+  }
+
   .custom-scrollbar:hover::-webkit-scrollbar-thumb,
   .is-scrolling.custom-scrollbar::-webkit-scrollbar-thumb {
     background: color-mix(in srgb, var(--color-stop-1, #6366f1) 60%, rgba(255, 255, 255, 0.4));

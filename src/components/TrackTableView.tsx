@@ -1,4 +1,5 @@
 import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Play,
   Pause,
@@ -1671,7 +1672,7 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
 
   const handleOpenMenuForTrack = useCallback(
     (rect: DOMRect, track: Track, isPlaylistBtn: boolean) => {
-      openContextMenu(rect.left, rect.bottom + 4, track, isPlaylistBtn);
+      openContextMenu(Math.max(12, rect.right - 224), rect.bottom + 4, track, isPlaylistBtn);
     },
     [openContextMenu]
   );
@@ -1860,184 +1861,183 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
 
       {/* Main Native Virtualized Table Container */}
       <GridErrorBoundary onReset={() => setContainerWidth((w) => w + 1)}>
-        <div
-          ref={scrollContainerRef}
-          tabIndex={0}
-          onKeyDown={onKeyDown}
-          onScroll={handleScroll}
-          onClick={(e) => {
-            if (e.target === scrollContainerRef.current) {
-              clearSelection();
-            }
-          }}
-          className={
-            autoHeight
-              ? 'w-full relative outline-none'
-              : 'flex-1 w-full relative outline-none overflow-y-auto overflow-x-hidden custom-scrollbar'
-          }
-          style={autoHeight ? undefined : { minHeight: 0 }}
-        >
-          {tracks.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20 text-center gap-3 glass-card rounded-2xl border border-dashed border-white/10 my-4 select-none">
-              <div className="w-14 h-14 rounded-full bg-zinc-800/80 flex items-center justify-center text-zinc-500">
-                {isLikedView ? (
-                  <Heart
-                    className="w-8 h-8 fill-pink-500/20"
-                    style={{ color: 'var(--color-stop-1, #ec4899)' }}
-                  />
-                ) : (
-                  <Music className="w-8 h-8" style={{ color: 'var(--color-stop-1, #6366f1)' }} />
-                )}
-              </div>
-              <div>
-                <h3 className="text-base font-semibold text-white">
-                  {isLikedView ? 'No liked songs yet' : 'No tracks available'}
-                </h3>
-                <p className="text-xs text-zinc-400 mt-1 max-w-sm">
-                  {isLikedView
-                    ? 'Songs you mark as favorite will appear here.'
-                    : 'There are no songs to display in this list.'}
-                </p>
-              </div>
+        {tracks.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-20 text-center gap-3 glass-card rounded-2xl border border-dashed border-white/10 my-4 select-none">
+            <div className="w-14 h-14 rounded-full bg-zinc-800/80 flex items-center justify-center text-zinc-500">
+              {isLikedView ? (
+                <Heart
+                  className="w-8 h-8 fill-pink-500/20"
+                  style={{ color: 'var(--color-stop-1, #ec4899)' }}
+                />
+              ) : (
+                <Music className="w-8 h-8" style={{ color: 'var(--color-stop-1, #6366f1)' }} />
+              )}
             </div>
-          ) : (
-            <div className="relative w-full">
-              {/* Sticky Translucent Column Header */}
-              <div
-                ref={headerRef}
-                role="row"
-                className="sticky top-0 z-20 mx-1 grid items-center h-8 rounded-lg bg-white/[0.03] backdrop-blur-md border border-white/[0.06] text-[11px] font-medium tracking-wider text-zinc-400 select-none"
-                style={{ gridTemplateColumns }}
-              >
-                {orderedVisibleColumnIds.map((colId) => {
-                  const isOrder = colId === 'order';
-                  const isDuration = colId === 'duration';
-                  const isIconCol = ACTION_ICON_COLS.has(colId);
-                  const isResizable = !NON_RESIZABLE_COLS.has(colId);
-                  const isDraggable = !LOCKED_COLUMN_IDS.includes(colId) && !isIconCol;
-                  const isSorted =
-                    sortState?.prop === colId ||
-                    (colId === 'date' && sortState?.prop === 'year') ||
-                    (colId === 'duration' && sortState?.prop === 'duration_secs');
-                  const sortOrder = isSorted ? sortState?.order : undefined;
-                  const isDropLeft = dropTarget?.colId === colId && dropTarget.side === 'left';
-                  const isDropRight = dropTarget?.colId === colId && dropTarget.side === 'right';
+            <div>
+              <h3 className="text-base font-semibold text-white">
+                {isLikedView ? 'No liked songs yet' : 'No tracks available'}
+              </h3>
+              <p className="text-xs text-zinc-400 mt-1 max-w-sm">
+                {isLikedView
+                  ? 'Songs you mark as favorite will appear here.'
+                  : 'There are no songs to display in this list.'}
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className={autoHeight ? 'w-full flex flex-col relative' : 'flex-1 min-h-0 flex flex-col relative'}>
+            {/* Column Header ABOVE scroll container so scrolled rows never bleed behind it */}
+            <div
+              ref={headerRef}
+              role="row"
+              className="shrink-0 z-20 mx-1 mb-1 grid items-center h-8 rounded-lg bg-white/[0.03] backdrop-blur-md border border-white/[0.06] text-[11px] font-medium tracking-wider text-zinc-400 select-none"
+              style={{ gridTemplateColumns }}
+            >
+              {orderedVisibleColumnIds.map((colId) => {
+                const isOrder = colId === 'order';
+                const isDuration = colId === 'duration';
+                const isIconCol = ACTION_ICON_COLS.has(colId);
+                const isResizable = !NON_RESIZABLE_COLS.has(colId);
+                const isDraggable = !LOCKED_COLUMN_IDS.includes(colId) && !isIconCol;
+                const isSorted =
+                  sortState?.prop === colId ||
+                  (colId === 'date' && sortState?.prop === 'year') ||
+                  (colId === 'duration' && sortState?.prop === 'duration_secs');
+                const sortOrder = isSorted ? sortState?.order : undefined;
+                const isDropLeft = dropTarget?.colId === colId && dropTarget.side === 'left';
+                const isDropRight = dropTarget?.colId === colId && dropTarget.side === 'right';
 
-                  return (
-                    <div
-                      key={colId}
-                      role="columnheader"
-                      draggable={isDraggable}
-                      onDragStart={(e) => handleColDragStart(e, colId)}
-                      onDragOver={(e) => handleColDragOver(e, colId)}
-                      onDrop={(e) => handleColDrop(e, colId)}
-                      onDragEnd={handleColDragEnd}
-                      onClick={() => handleHeaderClick(colId)}
-                      className={`relative h-full flex items-center gap-1 min-w-0 transition-colors ${
-                        isIconCol
-                          ? 'justify-center'
-                          : isOrder
-                          ? 'justify-center cursor-pointer hover:text-white'
-                          : isDuration
-                          ? 'justify-end pr-3 cursor-pointer hover:text-white'
-                          : 'justify-start pr-2 cursor-pointer hover:text-white'
-                      } ${draggedColId === colId ? 'opacity-40' : ''}`}
-                      title={!isIconCol ? `Sort by ${COLUMN_LABELS[colId]}` : undefined}
-                    >
-                      {isDropLeft && (
-                        <div
-                          className="absolute left-0 top-1 bottom-1 w-0.5 rounded-full pointer-events-none z-30"
-                          style={{ backgroundColor: 'var(--color-stop-1, #6366f1)' }}
-                        />
-                      )}
-                      {isDropRight && (
-                        <div
-                          className="absolute right-0 top-1 bottom-1 w-0.5 rounded-full pointer-events-none z-30"
-                          style={{ backgroundColor: 'var(--color-stop-1, #6366f1)' }}
-                        />
-                      )}
-
-                      {isDuration ? (
-                        <>
-                          {sortOrder === 'asc' && (
-                            <ChevronUp
-                              className="w-3.5 h-3.5 shrink-0"
-                              style={{ color: 'var(--color-stop-1, #6366f1)' }}
-                            />
-                          )}
-                          {sortOrder === 'desc' && (
-                            <ChevronDown
-                              className="w-3.5 h-3.5 shrink-0"
-                              style={{ color: 'var(--color-stop-1, #6366f1)' }}
-                            />
-                          )}
-                          <Clock className="w-3.5 h-3.5 shrink-0" />
-                        </>
-                      ) : isIconCol ? null : isOrder ? (
-                        <span className="flex items-center gap-0.5">
-                          #
-                          {sortOrder === 'asc' && (
-                            <ChevronUp
-                              className="w-3 h-3 shrink-0"
-                              style={{ color: 'var(--color-stop-1, #6366f1)' }}
-                            />
-                          )}
-                          {sortOrder === 'desc' && (
-                            <ChevronDown
-                              className="w-3 h-3 shrink-0"
-                              style={{ color: 'var(--color-stop-1, #6366f1)' }}
-                            />
-                          )}
-                        </span>
-                      ) : (
-                        <>
-                          <span className="truncate">{COLUMN_LABELS[colId]}</span>
-                          {sortOrder === 'asc' && (
-                            <ChevronUp
-                              className="w-3.5 h-3.5 shrink-0"
-                              style={{ color: 'var(--color-stop-1, #6366f1)' }}
-                            />
-                          )}
-                          {sortOrder === 'desc' && (
-                            <ChevronDown
-                              className="w-3.5 h-3.5 shrink-0"
-                              style={{ color: 'var(--color-stop-1, #6366f1)' }}
-                            />
-                          )}
-                        </>
-                      )}
-
-                      {isResizable && (
-                        <div
-                          onClick={(e) => e.stopPropagation()}
-                          onPointerDown={(e) => handleResizePointerDown(e, colId)}
-                          onPointerMove={handleResizePointerMove}
-                          onPointerUp={handleResizePointerUp}
-                          onDoubleClick={(e) => handleResizeDoubleClick(e, colId)}
-                          className="absolute right-0 top-0 bottom-0 w-2 cursor-col-resize z-20 group/resizer flex justify-end"
-                          title="Drag to resize • Double-click to auto-fit"
-                        >
-                          <div className="w-px h-full bg-transparent group-hover/resizer:bg-[var(--color-stop-1,#6366f1)] transition-colors" />
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-
-                {/* Live 1px vertical resize guide line */}
-                {activeResize && (
+                return (
                   <div
-                    className="pointer-events-none absolute top-0 z-50 w-px"
-                    style={{
-                      left: activeResize.guideX,
-                      height: autoHeight ? totalContentHeight + 32 : containerHeight,
-                      backgroundColor: 'var(--color-stop-1, #6366f1)',
-                      boxShadow: '0 0 6px var(--color-stop-1, #6366f1)',
-                    }}
-                  />
-                )}
-              </div>
+                    key={colId}
+                    role="columnheader"
+                    draggable={isDraggable}
+                    onDragStart={(e) => handleColDragStart(e, colId)}
+                    onDragOver={(e) => handleColDragOver(e, colId)}
+                    onDrop={(e) => handleColDrop(e, colId)}
+                    onDragEnd={handleColDragEnd}
+                    onClick={() => handleHeaderClick(colId)}
+                    className={`relative h-full flex items-center gap-1 min-w-0 transition-colors ${
+                      isIconCol
+                        ? 'justify-center'
+                        : isOrder
+                        ? 'justify-center cursor-pointer hover:text-white'
+                        : isDuration
+                        ? 'justify-end pr-3 cursor-pointer hover:text-white'
+                        : 'justify-start pr-2 cursor-pointer hover:text-white'
+                    } ${draggedColId === colId ? 'opacity-40' : ''}`}
+                    title={!isIconCol ? `Sort by ${COLUMN_LABELS[colId]}` : undefined}
+                  >
+                    {isDropLeft && (
+                      <div
+                        className="absolute left-0 top-1 bottom-1 w-0.5 rounded-full pointer-events-none z-30"
+                        style={{ backgroundColor: 'var(--color-stop-1, #6366f1)' }}
+                      />
+                    )}
+                    {isDropRight && (
+                      <div
+                        className="absolute right-0 top-1 bottom-1 w-0.5 rounded-full pointer-events-none z-30"
+                        style={{ backgroundColor: 'var(--color-stop-1, #6366f1)' }}
+                      />
+                    )}
 
+                    {isDuration ? (
+                      <>
+                        {sortOrder === 'asc' && (
+                          <ChevronUp
+                            className="w-3.5 h-3.5 shrink-0"
+                            style={{ color: 'var(--color-stop-1, #6366f1)' }}
+                          />
+                        )}
+                        {sortOrder === 'desc' && (
+                          <ChevronDown
+                            className="w-3.5 h-3.5 shrink-0"
+                            style={{ color: 'var(--color-stop-1, #6366f1)' }}
+                          />
+                        )}
+                        <Clock className="w-3.5 h-3.5 shrink-0" />
+                      </>
+                    ) : isIconCol ? null : isOrder ? (
+                      <span className="flex items-center gap-0.5">
+                        #
+                        {sortOrder === 'asc' && (
+                          <ChevronUp
+                            className="w-3 h-3 shrink-0"
+                            style={{ color: 'var(--color-stop-1, #6366f1)' }}
+                          />
+                        )}
+                        {sortOrder === 'desc' && (
+                          <ChevronDown
+                            className="w-3 h-3 shrink-0"
+                            style={{ color: 'var(--color-stop-1, #6366f1)' }}
+                          />
+                        )}
+                      </span>
+                    ) : (
+                      <>
+                        <span className="truncate">{COLUMN_LABELS[colId]}</span>
+                        {sortOrder === 'asc' && (
+                          <ChevronUp
+                            className="w-3.5 h-3.5 shrink-0"
+                            style={{ color: 'var(--color-stop-1, #6366f1)' }}
+                          />
+                        )}
+                        {sortOrder === 'desc' && (
+                          <ChevronDown
+                            className="w-3.5 h-3.5 shrink-0"
+                            style={{ color: 'var(--color-stop-1, #6366f1)' }}
+                          />
+                        )}
+                      </>
+                    )}
+
+                    {isResizable && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        onPointerDown={(e) => handleResizePointerDown(e, colId)}
+                        onPointerMove={handleResizePointerMove}
+                        onPointerUp={handleResizePointerUp}
+                        onDoubleClick={(e) => handleResizeDoubleClick(e, colId)}
+                        className="absolute right-0 top-0 bottom-0 w-2 cursor-col-resize z-20 group/resizer flex justify-end"
+                        title="Drag to resize • Double-click to auto-fit"
+                      >
+                        <div className="w-px h-full bg-transparent group-hover/resizer:bg-[var(--color-stop-1,#6366f1)] transition-colors" />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Live 1px vertical resize guide line spanning header + body */}
+            {activeResize && (
+              <div
+                className="pointer-events-none absolute top-0 bottom-0 z-50 w-px"
+                style={{
+                  left: activeResize.guideX + 4,
+                  backgroundColor: 'var(--color-stop-1, #6366f1)',
+                  boxShadow: '0 0 6px var(--color-stop-1, #6366f1)',
+                }}
+              />
+            )}
+
+            <div
+              ref={scrollContainerRef}
+              tabIndex={0}
+              onKeyDown={onKeyDown}
+              onScroll={handleScroll}
+              onClick={(e) => {
+                if (e.target === scrollContainerRef.current) {
+                  clearSelection();
+                }
+              }}
+              className={
+                autoHeight
+                  ? 'w-full relative outline-none'
+                  : 'flex-1 w-full relative outline-none overflow-y-auto overflow-x-hidden custom-scrollbar'
+              }
+              style={autoHeight ? undefined : { minHeight: 0 }}
+            >
               {/* Virtualized Row Viewport */}
               <div
                 role="rowgroup"
@@ -2085,48 +2085,50 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
                 })}
               </div>
             </div>
-          )}
-        </div>
+          </div>
+        )}
       </GridErrorBoundary>
 
       {/* Context Menu Overlay */}
       {contextMenu &&
-        (() => {
-          const isMulti = contextMenu.tracks.length > 1;
-          const primaryTrack = contextMenu.tracks[0];
-          const menuEstimatedHeight = isMulti
-            ? 280
-            : playlistId && onRemoveFromPlaylist
-            ? 360
-            : 310;
-          const openUpward = contextMenu.y > window.innerHeight - (menuEstimatedHeight + 80);
-          const left = Math.min(contextMenu.x, window.innerWidth - 250);
-          const isNearRightEdge = left > window.innerWidth - 480;
-          const posStyle: React.CSSProperties = openUpward
-            ? {
-                bottom: Math.max(16, window.innerHeight - contextMenu.y),
-                left,
-                transformOrigin: 'bottom left',
-              }
-            : {
-                top: Math.min(contextMenu.y, window.innerHeight - 100),
-                left,
-                transformOrigin: 'top left',
-              };
+        createPortal(
+          (() => {
+            const isMulti = contextMenu.tracks.length > 1;
+            const primaryTrack = contextMenu.tracks[0];
+            const menuWidth = 224;
+            const menuEstimatedHeight = isMulti
+              ? 280
+              : playlistId && onRemoveFromPlaylist
+              ? 360
+              : 310;
+            const openUpward = contextMenu.y > window.innerHeight - (menuEstimatedHeight + 80);
+            const left = Math.max(12, Math.min(contextMenu.x, window.innerWidth - menuWidth - 12));
+            const isNearRightEdge = left > window.innerWidth - 480;
+            const posStyle: React.CSSProperties = openUpward
+              ? {
+                  bottom: Math.max(16, window.innerHeight - contextMenu.y),
+                  left,
+                  transformOrigin: 'bottom left',
+                }
+              : {
+                  top: Math.max(12, Math.min(contextMenu.y, window.innerHeight - menuEstimatedHeight - 12)),
+                  left,
+                  transformOrigin: 'top left',
+                };
 
-          const handleItemHover = (e: React.MouseEvent<HTMLElement>, isHover: boolean) => {
-            e.currentTarget.style.backgroundColor = isHover
-              ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 22%, transparent)'
-              : '';
-          };
+            const handleItemHover = (e: React.MouseEvent<HTMLElement>, isHover: boolean) => {
+              e.currentTarget.style.backgroundColor = isHover
+                ? 'color-mix(in srgb, var(--color-stop-1, #6366f1) 22%, transparent)'
+                : '';
+            };
 
-          const isLiked = isMulti
-            ? contextMenu.tracks.every((t) => likedSet.has(t.id))
-            : likedSet.has(primaryTrack.id);
+            const isLiked = isMulti
+              ? contextMenu.tracks.every((t) => likedSet.has(t.id))
+              : likedSet.has(primaryTrack.id);
 
-          return (
-            <div
-              className="fixed inset-0 z-50 pointer-events-auto context-menu-container"
+            return (
+              <div
+                className="fixed inset-0 z-50 pointer-events-auto context-menu-container"
               onClick={() => setContextMenu(null)}
               onContextMenu={(e) => {
                 e.preventDefault();
@@ -2547,7 +2549,9 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
               </div>
             </div>
           );
-        })()}
+        })(),
+        document.body
+      )}
 
       {/* Create Playlist Modal */}
       <CreatePlaylistModal

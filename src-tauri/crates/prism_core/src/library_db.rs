@@ -201,6 +201,20 @@ fn open_connection(app_data_path: &Path) -> Result<Connection, String> {
         );
     }
 
+    // Reclaim stale freelist pages left by folder swaps or large re-scans (> 2 MB wasted and >= 20% of DB).
+    let page_size: i64 = conn
+        .query_row("PRAGMA page_size", [], |r| r.get(0))
+        .unwrap_or(4096);
+    let page_count: i64 = conn
+        .query_row("PRAGMA page_count", [], |r| r.get(0))
+        .unwrap_or(0);
+    let freelist_count: i64 = conn
+        .query_row("PRAGMA freelist_count", [], |r| r.get(0))
+        .unwrap_or(0);
+    if freelist_count * page_size > 2 * 1024 * 1024 && freelist_count * 5 >= page_count {
+        let _ = conn.execute_batch("VACUUM;");
+    }
+
     Ok(conn)
 }
 

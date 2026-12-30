@@ -92,7 +92,7 @@ Rust Native Core (src-tauri/)
 | Store / Cache | Size | Notes |
 | :--- | :---: | :--- |
 | Installed binary (`prism_music_player.exe`) | 11.8 MB | Native Tauri v2 + Rust executable |
-| `library.db`⁴ | 23.1 MB | 1,074 tracks, tags, 1,484 palettes, 1,047 semantic embeddings, lyric metrics, analysis cache |
+| `library.db`⁴ | 11.7 MB | 1,074 tracks, tags, 1,484 palettes, 1,047 semantic embeddings, lyric metrics, analysis cache |
 | `listening_stats.db` | 1.7 MB | 9,564 local SQLite listening events (+ WAL) |
 | `playback_state.db` | 0.7 MB | 1,074-track active queue and playback resumption state |
 | `art_thumbs/` | 23.2 MB | 3,148 on-demand resized JPEG cover art thumbnails |
@@ -100,7 +100,7 @@ Rust Native Core (src-tauri/)
 | `models/` *(optional)* | 33.4 MB | Offline ONNX `all-MiniLM-L6-v2` model for Ray Smart Match |
 | `EBWebView/`⁵ | 287.1 MB | Windows Edge WebView2 runtime cache (`%LOCALAPPDATA%`) |
 
-<sub>⁴ **Why `library.db` is 23.1 MB:** Roughly half (11.3 MB / 2,899 pages) is un-reclaimed SQLite freelist space left over from past folder swaps and re-scans prior to a `VACUUM`. Actual live data is ~11.8 MB (including 5.8 MB of embedded lyrics text across 1,074 tracks, the FTS5 full-text search index, and 1,047 semantic embedding vectors).<br>⁵ **`EBWebView/` (287.1 MB):** Standard Chromium/Edge WebView2 profile and shader/HTTP cache managed by Windows, not Prism application data.</sub>
+<sub>⁴ **`library.db` (11.7 MB):** Includes 5.8 MB of embedded lyrics text across 1,074 tracks, the FTS5 full-text search index, and 1,047 semantic embedding vectors. Prism automatically runs `VACUUM` on startup whenever stale freelist pages exceed 2 MB and 20% of the database.<br>⁵ **`EBWebView/` (287.1 MB):** Standard Chromium/Edge WebView2 profile and shader/HTTP cache managed by Windows, not Prism application data.</sub>
 
 ### Reproducible Benchmark Protocol
 

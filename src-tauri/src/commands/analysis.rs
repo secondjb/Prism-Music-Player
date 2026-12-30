@@ -27,6 +27,11 @@ pub async fn analyze_track_audio(path: String) -> Result<audio_analysis::AudioAn
 }
 
 #[tauri::command]
+pub fn cancel_library_audio_analysis() {
+    audio_analysis::cancel_audio_analysis();
+}
+
+#[tauri::command]
 pub async fn analyze_library_audio(app_handle: AppHandle, paths: Vec<String>) -> Result<(), String> {
     use rayon::prelude::*;
 
@@ -36,8 +41,13 @@ pub async fn analyze_library_audio(app_handle: AppHandle, paths: Vec<String>) ->
         .map_err(|e| e.to_string())?;
 
     let handle = app_handle.clone();
+    let generation = audio_analysis::begin_audio_analysis();
 
-    let tracks = tokio::task::spawn_blocking(move || -> Result<Vec<TrackMetadata>, String> {
+    let completed_tracks = tokio::task::spawn_blocking(move || -> Result<Option<Vec<TrackMetadata>>, String> {
+        if audio_analysis::is_audio_analysis_cancelled(generation) {
+            return Ok(None);
+        }
+
         let mut tracks = load_library_from_disk(&app_data_dir).unwrap_or_default();
 
         let path_to_idx: HashMap<&str, usize> = tracks
@@ -63,38 +73,53 @@ pub async fn analyze_library_audio(app_handle: AppHandle, paths: Vec<String>) ->
 
         let total = tasks.len();
         if total == 0 {
-            return Ok(tracks);
+            return Ok(Some(tracks));
         }
 
         let processed_count = std::sync::atomic::AtomicUsize::new(0);
         let emit_handle = handle.clone();
 
-        // Parallel processing across CPU cores using global throttled Rayon pool
-        let results: Vec<(usize, String, Option<u32>, Option<String>)> = tasks
-            .into_par_iter()
-            .map(|(idx, path, track_id)| {
-                let path_buf = std::path::PathBuf::from(&path);
-                let analysis = if path_buf.exists() {
-                    audio_analysis::analyze_audio_waveform(&path_buf)
-                } else {
-                    audio_analysis::AudioAnalysisResult { bpm: None, key: None }
-                };
+        // Run on dedicated low-priority, concurrency-capped background pool so audio playback never lags
+        let results: Vec<(usize, String, Option<u32>, Option<String>)> =
+            audio_analysis::background_analysis_pool().install(|| {
+                tasks
+                    .into_par_iter()
+                    .filter_map(|(idx, path, track_id)| {
+                        if audio_analysis::is_audio_analysis_cancelled(generation) {
+                            return None;
+                        }
 
-                let c = processed_count.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-                let _ = emit_handle.emit(
-                    "audio_analysis_progress",
-                    AudioAnalysisProgress {
-                        current: c,
-                        total,
-                        track_id,
-                        bpm: analysis.bpm,
-                        key: analysis.key.clone(),
-                    },
-                );
+                        let path_buf = std::path::PathBuf::from(&path);
+                        let analysis = if path_buf.exists() {
+                            audio_analysis::analyze_audio_waveform(&path_buf)
+                        } else {
+                            audio_analysis::AudioAnalysisResult { bpm: None, key: None }
+                        };
 
-                (idx, path, analysis.bpm, analysis.key)
-            })
-            .collect();
+                        if audio_analysis::is_audio_analysis_cancelled(generation) {
+                            return None;
+                        }
+
+                        let c = processed_count.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+                        let _ = emit_handle.emit(
+                            "audio_analysis_progress",
+                            AudioAnalysisProgress {
+                                current: c,
+                                total,
+                                track_id,
+                                bpm: analysis.bpm,
+                                key: analysis.key.clone(),
+                            },
+                        );
+
+                        Some((idx, path, analysis.bpm, analysis.key))
+                    })
+                    .collect()
+            });
+
+        if audio_analysis::is_audio_analysis_cancelled(generation) {
+            return Ok(None);
+        }
 
         let mut db_updates: Vec<(String, Option<u32>, Option<String>)> =
             Vec::with_capacity(results.len());
@@ -113,12 +138,16 @@ pub async fn analyze_library_audio(app_handle: AppHandle, paths: Vec<String>) ->
         }
 
         let _ = library_db::update_track_audio_analysis_batch(&app_data_dir, &db_updates);
-        Ok(tracks)
+        Ok(Some(tracks))
     })
     .await
     .map_err(|e| format!("Task execution failed: {}", e))??;
 
-    let _ = app_handle.emit("audio_analysis_completed", tracks);
+    if let Some(tracks) = completed_tracks {
+        if !audio_analysis::is_audio_analysis_cancelled(generation) {
+            let _ = app_handle.emit("audio_analysis_completed", tracks);
+        }
+    }
 
     Ok(())
 }

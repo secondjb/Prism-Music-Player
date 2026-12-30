@@ -69,7 +69,7 @@ Rust Native Core (src-tauri/)
 
 ## Benchmarks & Resource Footprint
 
-> **Context & Preface:** Resource usage scales with library size, display resolution, and active visual/network features. All measurements below were captured on a real local library using the `v0.5.0` Windows release build.
+> **Context & Preface:** Resource usage scales with library size, display resolution, and active visual/network features. All measurements below were captured on a real local library using the `v1.0.0` Windows release build.
 
 ### Test Environment & Active Configuration
 - **Hardware:** AMD Ryzen 7 7800X3D (8C/16T), NVIDIA GeForce RTX 4070, 32 GB RAM
@@ -79,11 +79,13 @@ Rust Native Core (src-tauri/)
 
 ### Live Runtime Measurements (Full Process Tree: Rust + WebView2)
 
-| State | Total RAM (Private WS) | Avg CPU | Avg GPU |
-| :--- | :---: | :---: | :---: |
-| **Background / Minimized (Playing)** | *Pending live v0.5.0 run* | *Pending* | *Pending* |
-| **Foreground — Library (Playing)** | *Pending live v0.5.0 run* | *Pending* | *Pending* |
-| **Foreground — Word-Synced Lyrics (Playing)** | *Pending live v0.5.0 run* | *Pending* | *Pending* |
+| State | Private RAM (Actual)¹ | Total Working Set² | Avg CPU | Avg GPU |
+| :--- | :---: | :---: | :---: | :---: |
+| **Background / Minimized (Playing)** | *Pending live v1.0.0 run* | *Pending* | *Pending* | *Pending* |
+| **Foreground — Library (Playing)** | *Pending live v1.0.0 run* | *Pending* | *Pending* | *Pending* |
+| **Foreground — Word-Synced Lyrics (Playing)** | *Pending live v1.0.0 run* | *Pending* | *Pending* | *Pending* |
+
+<sub>¹ **Private Working Set:** Memory exclusively used by Prism's Rust backend and WebView2 processes (matches Task Manager's Memory column).<br>² **Total Working Set:** Includes shared OS libraries and Edge WebView2 system DLLs mapped across processes.</sub>
 
 ### Disk & Storage Footprint
 

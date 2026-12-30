@@ -619,6 +619,13 @@ impl GlobalAudioEngine {
         let cmd_tx_worker = cmd_tx.clone();
 
         let thread_handle = thread::spawn(move || {
+            #[cfg(target_os = "windows")]
+            unsafe {
+                use windows::Win32::System::Threading::{
+                    GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL,
+                };
+                let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+            }
             run_audio_engine(cmd_rx, cmd_tx_worker, state_worker, event_sink_worker);
         });
 

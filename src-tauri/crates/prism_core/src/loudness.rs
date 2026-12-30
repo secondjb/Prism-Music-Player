@@ -197,51 +197,58 @@ pub fn scan_replaygain_batch(
     let completed_count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let results = Arc::new(Mutex::new(Vec::with_capacity(total)));
 
-    track_paths.into_par_iter().for_each(|path_str| {
-        if CANCEL_SIGNAL.load(Ordering::SeqCst) {
-            return;
-        }
-
-        let path = Path::new(&path_str);
-        let analysis_res = analyze_track_replaygain(path);
-
-        let (gain_db, peak, err) = match analysis_res {
-            Ok((g, p)) => {
-                if write_to_files {
-                    let _ = write_replaygain_to_file(&path_str, g, p);
-                }
-                (Some(g), Some(p), None)
+    crate::audio_analysis::background_analysis_pool().install(|| {
+        track_paths.into_par_iter().for_each(|path_str| {
+            if CANCEL_SIGNAL.load(Ordering::SeqCst) {
+                return;
             }
-            Err(e) => (None, None, Some(e)),
-        };
 
-        let item = TrackLoudnessResult {
-            path: path_str.clone(),
-            replay_gain_db: gain_db,
-            replay_gain_peak: peak,
-            error: err.clone(),
-        };
+            let path = Path::new(&path_str);
+            let analysis_res = analyze_track_replaygain(path);
 
-        {
-            let mut guard = results.lock();
-            guard.push(item);
-        }
+            if CANCEL_SIGNAL.load(Ordering::SeqCst) {
+                return;
+            }
 
-        let current = completed_count.fetch_add(1, Ordering::SeqCst) + 1;
+            let (gain_db, peak, err) = match analysis_res {
+                Ok((g, p)) => {
+                    if write_to_files {
+                        let _ = write_replaygain_to_file(&path_str, g, p);
+                    }
+                    (Some(g), Some(p), None)
+                }
+                Err(e) => (None, None, Some(e)),
+            };
 
-        event_sink.emit(CoreEvent::ReplayGainScanProgress(ReplayGainProgressPayload {
-            current,
-            total,
-            path: path_str,
-            replay_gain_db: gain_db,
-            replay_gain_peak: peak,
-            error: err,
-            is_finished: current == total,
-        }));
+            let item = TrackLoudnessResult {
+                path: path_str.clone(),
+                replay_gain_db: gain_db,
+                replay_gain_peak: peak,
+                error: err.clone(),
+            };
+
+            {
+                let mut guard = results.lock();
+                guard.push(item);
+            }
+
+            let current = completed_count.fetch_add(1, Ordering::SeqCst) + 1;
+
+            event_sink.emit(CoreEvent::ReplayGainScanProgress(ReplayGainProgressPayload {
+                current,
+                total,
+                path: path_str,
+                replay_gain_db: gain_db,
+                replay_gain_peak: peak,
+                error: err,
+                is_finished: current == total,
+            }));
+        });
     });
 
+    let was_cancelled = CANCEL_SIGNAL.load(Ordering::SeqCst);
     let completed = completed_count.load(Ordering::SeqCst);
-    if completed < total {
+    if completed < total || was_cancelled {
         event_sink.emit(CoreEvent::ReplayGainScanProgress(ReplayGainProgressPayload {
             current: completed,
             total,
@@ -254,8 +261,10 @@ pub fn scan_replaygain_batch(
     }
 
     let final_results = results.lock().clone();
-    if let Some(ref dir) = app_data_dir {
-        let _ = crate::metadata::update_replaygain_in_library(dir, &final_results);
+    if !was_cancelled {
+        if let Some(ref dir) = app_data_dir {
+            let _ = crate::metadata::update_replaygain_in_library(dir, &final_results);
+        }
     }
     final_results
 }

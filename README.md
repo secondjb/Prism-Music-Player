@@ -36,29 +36,29 @@ Grab the latest Windows installer (`.msi` / `.exe`) from **[GitHub Releases](htt
 
 ## Screenshots
 
-| Library View | Word-Synced Lyrics (CJK Romanization + Translation) |
-| :---: | :---: |
-| ![Main Music Library](docs/screenshots/music-library.webp) | ![Word-Synced Korean Romanized Lyrics](docs/screenshots/lyrics-korean-romanized-translation.webp) |
+![Main Music Library](docs/screenshots/music-library.webp)
 
-| Audio Signal Path & Hi-Res Output | Advanced Filter |
-| :---: | :---: |
-| ![Audio Output Signal Path](docs/screenshots/audio-output-signal-path.webp) | ![Advanced Filter](docs/screenshots/advanced-filter.webp) |
+| Word-Synced CJK Lyrics | Audio Signal Path | Advanced Filter |
+| :---: | :---: | :---: |
+| ![Word-Synced Korean Romanized Lyrics](docs/screenshots/lyrics-korean-romanized-translation.webp) | ![Audio Output Signal Path](docs/screenshots/audio-output-signal-path.webp) | ![Advanced Filter](docs/screenshots/advanced-filter.webp) |
 
-| Listening Stats | Companion Sync |
-| :---: | :---: |
-| ![Listening Stats Dashboard](docs/screenshots/stats-dashboard.webp) | ![Companion Sync QR Pairing](docs/screenshots/companion-sync-qr.webp) |
+| Listening Stats | Ray Curator | Companion Sync |
+| :---: | :---: | :---: |
+| ![Listening Stats Dashboard](docs/screenshots/stats-dashboard.webp) | ![Ray Curator Results](docs/screenshots/ray-curator-results.webp) | ![Companion Sync QR Pairing](docs/screenshots/companion-sync-qr.webp) |
 
-> See all 22 screenshots—including **Prism Mini**, **Ray Curator**, **Linked Song Suites**, **Sleep Timer**, **Pinyin & Hangul lyrics**, **Table Customization**, and **Batch Scanners**—in the **[Feature Tour](docs/FEATURES.md)**.
+> See all 22 screenshots—including **Prism Mini**, **Linked Song Suites**, **Sleep Timer**, **Pinyin & Hangul lyrics**, **Table Customization**, and **Batch Scanners**—in the **[Feature Tour](docs/FEATURES.md)**.
 
 ## Performance & Resource Usage
 
-Measured on the `v0.5.0` Windows release build (Ryzen 7 7800X3D, RTX 4070, 32 GB RAM, Windows 11, 4K display) with a real local library and active features (details, library size, active settings, and the reproducible PowerShell script are in **[Technical Overview → Benchmarks](docs/TECHNICAL_OVERVIEW.md#benchmarks--resource-footprint)**).
+Measured on the `v1.0.0` Windows release build (Ryzen 7 7800X3D, RTX 4070, 32 GB RAM, Windows 11, 4K display) with a real local library and active features (full setup, storage breakdown, and reproducible PowerShell script in **[Technical Overview → Benchmarks](docs/TECHNICAL_OVERVIEW.md#benchmarks--resource-footprint)**).
 
-| App State | Total RAM (Rust + WebView2) | Avg CPU | Avg GPU |
-| :--- | :---: | :---: | :---: |
-| **Background / Minimized (Playing)** | *Pending live v0.5.0 run* | *Pending* | *Pending* |
-| **Foreground — Library (Playing)** | *Pending live v0.5.0 run* | *Pending* | *Pending* |
-| **Foreground — Word-Synced Lyrics** | *Pending live v0.5.0 run* | *Pending* | *Pending* |
+| App State | Private RAM (Actual)¹ | Total Working Set² | Avg CPU | Avg GPU |
+| :--- | :---: | :---: | :---: | :---: |
+| **Background / Minimized (Playing)** | *Pending live v1.0.0 run* | *Pending* | *Pending* | *Pending* |
+| **Foreground — Library (Playing)** | *Pending live v1.0.0 run* | *Pending* | *Pending* | *Pending* |
+| **Foreground — Word-Synced Lyrics** | *Pending live v1.0.0 run* | *Pending* | *Pending* | *Pending* |
+
+<sub>¹ **Private Working Set:** Memory uniquely allocated by Prism (Rust + WebView2) that isn't shared with other apps — closest to what Windows Task Manager reports.<br>² **Total Working Set:** All resident pages including shared OS and Edge WebView2 system DLLs.</sub>
 
 ## Quick Start
 

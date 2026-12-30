@@ -5,7 +5,17 @@ use prism_core::metadata::{
 };
 use std::env;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::{AppHandle, Manager};
+
+static LIBRARY_SCAN_GENERATION: AtomicU64 = AtomicU64::new(0);
+
+#[tauri::command]
+pub fn cancel_library_operations() {
+    LIBRARY_SCAN_GENERATION.fetch_add(1, Ordering::SeqCst);
+    prism_core::audio_analysis::cancel_audio_analysis();
+    prism_core::loudness::cancel_replaygain_scan();
+}
 
 fn save_scanned_tracks_with_fingerprints(app_data_dir: &std::path::Path, tracks: &mut [TrackMetadata]) {
     use rayon::prelude::*;
@@ -57,8 +67,12 @@ pub async fn validate_directory_path(path: String) -> Result<String, String> {
 #[tauri::command]
 pub async fn scan_directory(app_handle: AppHandle, dir_path: String) -> Result<Vec<TrackMetadata>, String> {
     let app_data_dir = app_handle.path().app_data_dir().ok();
+    let gen = LIBRARY_SCAN_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     tokio::task::spawn_blocking(move || {
         let mut tracks = scan_directory_for_tracks(&dir_path);
+        if LIBRARY_SCAN_GENERATION.load(Ordering::SeqCst) != gen {
+            return Ok(Vec::new());
+        }
         if let Some(dir) = app_data_dir {
             save_scanned_tracks_with_fingerprints(&dir, &mut tracks);
         }
@@ -75,8 +89,12 @@ pub async fn scan_libraries(
     excluded_dirs: Vec<String>,
 ) -> Result<Vec<TrackMetadata>, String> {
     let app_data_dir = app_handle.path().app_data_dir().ok();
+    let gen = LIBRARY_SCAN_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     tokio::task::spawn_blocking(move || {
         let mut tracks = scan_configured_directories(&included_dirs, &excluded_dirs);
+        if LIBRARY_SCAN_GENERATION.load(Ordering::SeqCst) != gen {
+            return Ok(Vec::new());
+        }
         if let Some(dir) = app_data_dir {
             save_scanned_tracks_with_fingerprints(&dir, &mut tracks);
         }

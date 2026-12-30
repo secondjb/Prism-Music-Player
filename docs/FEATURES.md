@@ -81,7 +81,7 @@ Chain multi-part tracks (such as concept album movements or seamless intros) int
 ![Linked Song Suite](screenshots/linked-song-suite.webp)
 
 ### Sleep Timer
-Stop playback automatically after a set number of minutes or tracks, with quick presets and custom input.
+Stop playback automatically after a set number of minutes or tracks using a draggable slider with snap stops, or tap the readout to type any custom value.
 
 | By Time | By Track Count |
 | :---: | :---: |

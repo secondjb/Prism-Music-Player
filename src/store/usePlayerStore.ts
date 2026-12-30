@@ -936,6 +936,16 @@ function resolvePlaylistTracks(
     .filter((t): t is Track => Boolean(t));
 }
 
+let libraryOperationGeneration = 0;
+
+function cancelActiveLibraryOperations(): number {
+  libraryOperationGeneration += 1;
+  if (typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__) {
+    void invoke('cancel_library_operations').catch(() => {});
+  }
+  return libraryOperationGeneration;
+}
+
 export const usePlayerStore = create<PlayerState>()(
   persist(
     (set, get) => ({
@@ -1790,8 +1800,14 @@ export const usePlayerStore = create<PlayerState>()(
       setScanStatusMessage: (msg) => set({ scanStatusMessage: msg }),
 
       addIncludedDirectory: async (dir) => {
+        cancelActiveLibraryOperations();
         const normalized = normalizePath(dir);
         const { includedDirectories, rescanConfiguredLibraries } = get();
+        set({
+          audioAnalysisProgress: null,
+          isScanningReplayGain: false,
+          replayGainScanProgress: null,
+        });
         if (!includedDirectories.includes(normalized)) {
           const updated = [...includedDirectories, normalized];
           set({ includedDirectories: updated });
@@ -1802,15 +1818,28 @@ export const usePlayerStore = create<PlayerState>()(
       },
 
       removeIncludedDirectory: async (dir) => {
+        cancelActiveLibraryOperations();
         const { includedDirectories, rescanConfiguredLibraries } = get();
         const updated = includedDirectories.filter((d) => d !== dir);
-        set({ includedDirectories: updated });
+        set({
+          includedDirectories: updated,
+          isScanning: false,
+          audioAnalysisProgress: null,
+          isScanningReplayGain: false,
+          replayGainScanProgress: null,
+        });
         await rescanConfiguredLibraries();
       },
 
       addExcludedDirectory: async (dir) => {
+        cancelActiveLibraryOperations();
         const normalized = normalizePath(dir);
         const { excludedDirectories, rescanConfiguredLibraries } = get();
+        set({
+          audioAnalysisProgress: null,
+          isScanningReplayGain: false,
+          replayGainScanProgress: null,
+        });
         if (!excludedDirectories.includes(normalized)) {
           const updated = [...excludedDirectories, normalized];
           set({ excludedDirectories: updated });
@@ -1819,21 +1848,43 @@ export const usePlayerStore = create<PlayerState>()(
       },
 
       removeExcludedDirectory: async (dir) => {
+        cancelActiveLibraryOperations();
         const { excludedDirectories, rescanConfiguredLibraries } = get();
         const updated = excludedDirectories.filter((d) => d !== dir);
-        set({ excludedDirectories: updated });
+        set({
+          excludedDirectories: updated,
+          audioAnalysisProgress: null,
+          isScanningReplayGain: false,
+          replayGainScanProgress: null,
+        });
         await rescanConfiguredLibraries();
       },
 
       rescanConfiguredLibraries: async () => {
+        const opGen = cancelActiveLibraryOperations();
         const { includedDirectories, excludedDirectories, setTracks } = get();
         if (includedDirectories.length === 0) {
-          set({ isScanning: false, scanStatusMessage: 'No music folders configured yet.' });
+          setTracks([]);
+          set({
+            isScanning: false,
+            audioAnalysisProgress: null,
+            isScanningReplayGain: false,
+            replayGainScanProgress: null,
+            scanStatusMessage: 'No music folders configured yet.',
+          });
+          if (typeof window !== 'undefined' && window.__TAURI_INTERNALS__) {
+            try {
+              await invoke('save_library', { tracks: [] });
+            } catch {}
+          }
           return;
         }
 
         set({
           isScanning: true,
+          audioAnalysisProgress: null,
+          isScanningReplayGain: false,
+          replayGainScanProgress: null,
           scanStatusMessage: `Indexing ${includedDirectories.length} directory path(s)...`,
         });
 
@@ -1843,6 +1894,9 @@ export const usePlayerStore = create<PlayerState>()(
               includedDirs: includedDirectories,
               excludedDirs: excludedDirectories,
             });
+            if (opGen !== libraryOperationGeneration) {
+              return;
+            }
             setTracks(scannedTracks);
 
             if (scannedTracks.length === 0) {
@@ -1860,12 +1914,15 @@ export const usePlayerStore = create<PlayerState>()(
             // Run background audio waveform analysis to detect missing Key & BPM
             const paths = scannedTracks.map((t) => t.path);
             await invoke('analyze_library_audio', { paths });
+            if (opGen !== libraryOperationGeneration) {
+              return;
+            }
 
             // Auto-scan ReplayGain for any newly added tracks still missing or at 0.00 dB
             const needsRgScan = scannedTracks.some(
               (t) => t.replay_gain_db == null || Math.abs(t.replay_gain_db) < 0.001
             );
-            if (needsRgScan && !get().isScanningReplayGain) {
+            if (needsRgScan && !get().isScanningReplayGain && opGen === libraryOperationGeneration) {
               void get().startReplayGainScan({
                 untaggedOnly: true,
                 includeZeroDb: true,
@@ -1879,6 +1936,9 @@ export const usePlayerStore = create<PlayerState>()(
             });
           }
         } catch (e: any) {
+          if (opGen !== libraryOperationGeneration) {
+            return;
+          }
           console.warn('Rescan libraries error:', e);
           set({
             isScanning: false,

@@ -222,6 +222,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::scan_directory,
             commands::scan_libraries,
+            commands::cancel_library_operations,
             commands::get_stale_library_cache_counts,
             commands::prune_stale_library_cache,
             commands::validate_directory_path,
@@ -272,6 +273,7 @@ pub fn run() {
             commands::delete_smart_match_model,
             commands::rebuild_smart_match_index,
             commands::analyze_library_audio,
+            commands::cancel_library_audio_analysis,
             commands::clear_library_audio_analysis,
             commands::analyze_library_batch_turbo,
             commands::analyze_track_audio,

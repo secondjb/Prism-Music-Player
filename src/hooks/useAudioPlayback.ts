@@ -448,11 +448,17 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
       const progressSnapshot = pendingAnalysisProgress;
       pendingAnalysisProgress = null;
 
+      const store = usePlayerStore.getState();
+      const currentTracks = Array.isArray(store.tracks) ? store.tracks : [];
+      if (currentTracks.length === 0 || store.includedDirectories.length === 0) {
+        pendingAnalysisUpdates.clear();
+        usePlayerStore.setState({ audioAnalysisProgress: null });
+        return;
+      }
+
       if (pendingAnalysisUpdates.size > 0) {
         const updatesSnapshot = new Map(pendingAnalysisUpdates);
         pendingAnalysisUpdates.clear();
-        const store = usePlayerStore.getState();
-        const currentTracks = Array.isArray(store.tracks) ? store.tracks : [];
         let changed = false;
         const updatedTracks = currentTracks.map((t) => {
           const patch = updatesSnapshot.get(t.id);
@@ -511,7 +517,11 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
         }
         pendingAnalysisUpdates.clear();
         pendingAnalysisProgress = null;
-        if (Array.isArray(e.payload) && e.payload.length > 0) {
+        if (
+          Array.isArray(e.payload) &&
+          e.payload.length > 0 &&
+          usePlayerStore.getState().includedDirectories.length > 0
+        ) {
           usePlayerStore.setState({
             tracks: e.payload,
             audioAnalysisProgress: null,

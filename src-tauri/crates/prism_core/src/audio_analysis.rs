@@ -1,5 +1,7 @@
 use rubato::{InterpolationParameters, InterpolationType, Resampler, SincFixedIn, WindowFunction};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::OnceLock;
 use stratum_dsp::{analyze_audio, AnalysisConfig};
 use symphonia::core::audio::SampleBuffer;
 use symphonia::core::codecs::DecoderOptions;
@@ -7,6 +9,59 @@ use symphonia::core::formats::FormatOptions;
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
+
+static BACKGROUND_ANALYSIS_POOL: OnceLock<rayon::ThreadPool> = OnceLock::new();
+static ANALYSIS_CANCELLED: AtomicBool = AtomicBool::new(false);
+static ANALYSIS_GENERATION: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(target_os = "windows")]
+pub fn set_current_thread_low_priority() {
+    use windows::Win32::System::Threading::{
+        GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_LOWEST,
+    };
+    unsafe {
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn set_current_thread_low_priority() {}
+
+/// Shared low-priority, concurrency-capped Rayon thread pool for heavy
+/// background audio analysis (Key/BPM and ReplayGain) so active audio
+/// playback and UI rendering are never starved of CPU or I/O.
+pub fn background_analysis_pool() -> &'static rayon::ThreadPool {
+    BACKGROUND_ANALYSIS_POOL.get_or_init(|| {
+        let total_cores = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(4);
+        let threads = (total_cores / 3).clamp(1, 3);
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .thread_name(|i| format!("prism-bg-analysis-{}", i))
+            .start_handler(|_| set_current_thread_low_priority())
+            .build()
+            .expect("failed to build background analysis Rayon thread pool")
+    })
+}
+
+/// Starts a new audio analysis generation, cancelling any earlier run.
+pub fn begin_audio_analysis() -> u64 {
+    ANALYSIS_CANCELLED.store(false, Ordering::SeqCst);
+    ANALYSIS_GENERATION.fetch_add(1, Ordering::SeqCst) + 1
+}
+
+/// Cancels any in-flight Key/BPM audio analysis batch.
+pub fn cancel_audio_analysis() {
+    ANALYSIS_CANCELLED.store(true, Ordering::SeqCst);
+    ANALYSIS_GENERATION.fetch_add(1, Ordering::SeqCst);
+}
+
+/// Returns true if the given analysis generation has been cancelled or superseded.
+pub fn is_audio_analysis_cancelled(generation: u64) -> bool {
+    ANALYSIS_CANCELLED.load(Ordering::SeqCst)
+        || ANALYSIS_GENERATION.load(Ordering::SeqCst) != generation
+}
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct AudioAnalysisResult {

@@ -106,11 +106,12 @@ Write-Host ""
 
 Write-Host "=== Sampling '$Label' ($Samples samples, ${IntervalSeconds}s interval) ===" -ForegroundColor Cyan
 
-$rustRamSamples = @()
-$webRamSamples = @()
-$totalRamSamples = @()
-$cpuSamples = @()
-$gpuSamples = @()
+$rustPrivSamples = @()
+$webPrivSamples  = @()
+$totPrivSamples  = @()
+$totWsSamples    = @()
+$cpuSamples      = @()
+$gpuSamples      = @()
 
 for ($i = 1; $i -le $Samples; $i++) {
     $currentTree = Get-PrismProcessTree
@@ -120,17 +121,20 @@ for ($i = 1; $i -le $Samples; $i++) {
 
     $perfProcs = Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object { $pidSet -contains [int]$_.IDProcess }
 
-    $rustRam = 0.0
-    $webRam = 0.0
-    $cpuPct = 0.0
+    $rustPriv = 0.0
+    $webPriv  = 0.0
+    $totWs    = 0.0
+    $cpuPct   = 0.0
 
     foreach ($p in $perfProcs) {
-        $mb = [double]$p.WorkingSetPrivate / 1MB
+        $privMb = [double]$p.WorkingSetPrivate / 1MB
+        $wsMb   = [double]$p.WorkingSet / 1MB
         if ($rootSet -contains [int]$p.IDProcess) {
-            $rustRam += $mb
+            $rustPriv += $privMb
         } else {
-            $webRam += $mb
+            $webPriv += $privMb
         }
+        $totWs  += $wsMb
         $cpuPct += ([double]$p.PercentProcessorTime / $logicalCores)
     }
 
@@ -147,24 +151,25 @@ for ($i = 1; $i -le $Samples; $i++) {
         }
     }
 
-    $totalRam = $rustRam + $webRam
-    $rustRamSamples += $rustRam
-    $webRamSamples += $webRam
-    $totalRamSamples += $totalRam
-    $cpuSamples += $cpuPct
-    $gpuSamples += $gpuPct
+    $totPriv = $rustPriv + $webPriv
+    $rustPrivSamples += $rustPriv
+    $webPrivSamples  += $webPriv
+    $totPrivSamples  += $totPriv
+    $totWsSamples    += $totWs
+    $cpuSamples      += $cpuPct
+    $gpuSamples      += $gpuPct
 
-    Write-Host ("  [{0,2}/{1}] RAM: {2,6:N1} MB (Rust: {3,5:N1} | WebView2: {4,5:N1}) | CPU: {5,4:N1}% | GPU: {6,4:N1}%" -f $i, $Samples, $totalRam, $rustRam, $webRam, $cpuPct, $gpuPct)
+    Write-Host ("  [{0,2}/{1}] Private: {2,6:N1} MB (Rust: {3,5:N1} | WV2: {4,5:N1}) | WorkingSet: {5,6:N1} MB | CPU: {6,4:N1}% | GPU: {7,4:N1}%" -f $i, $Samples, $totPriv, $rustPriv, $webPriv, $totWs, $cpuPct, $gpuPct)
     if ($i -lt $Samples) { Start-Sleep -Seconds $IntervalSeconds }
 }
 
-$avgRustRam = [math]::Round(($rustRamSamples | Measure-Object -Average).Average, 1)
-$avgWebRam  = [math]::Round(($webRamSamples  | Measure-Object -Average).Average, 1)
-$avgTotRam  = [math]::Round(($totalRamSamples | Measure-Object -Average).Average, 1)
-$peakTotRam = [math]::Round(($totalRamSamples | Measure-Object -Maximum).Maximum, 1)
-$avgCpu     = [math]::Round(($cpuSamples | Measure-Object -Average).Average, 1)
-$avgGpu     = [math]::Round(($gpuSamples | Measure-Object -Average).Average, 1)
+$avgRustPriv = [math]::Round(($rustPrivSamples | Measure-Object -Average).Average, 1)
+$avgWebPriv  = [math]::Round(($webPrivSamples  | Measure-Object -Average).Average, 1)
+$avgTotPriv  = [math]::Round(($totPrivSamples  | Measure-Object -Average).Average, 1)
+$avgTotWs    = [math]::Round(($totWsSamples    | Measure-Object -Average).Average, 1)
+$avgCpu      = [math]::Round(($cpuSamples      | Measure-Object -Average).Average, 1)
+$avgGpu      = [math]::Round(($gpuSamples      | Measure-Object -Average).Average, 1)
 
 Write-Host ""
 Write-Host "=== Markdown Summary Row ===" -ForegroundColor Green
-Write-Output "| $Label | $avgTotRam MB (Rust $avgRustRam MB + WebView2 $avgWebRam MB, peak $peakTotRam MB) | $avgCpu% | $avgGpu% |"
+Write-Output "| $Label | $avgTotPriv MB (Rust $avgRustPriv MB + WebView2 $avgWebPriv MB) | $avgTotWs MB | $avgCpu% | $avgGpu% |"

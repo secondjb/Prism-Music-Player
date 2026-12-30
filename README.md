@@ -96,7 +96,8 @@ Outputs are written to `src-tauri/target/release/bundle/`.
 ## Documentation
 
 - **[Feature Tour & Screenshots](docs/FEATURES.md)** — Visual guide to every view and feature.
-- **[Technical Overview & Benchmarks](docs/TECHNICAL_OVERVIEW.md)** — Architecture, audio/DSP pipeline, and resource benchmarks.
+- **[Benchmarks & Resource Footprint](docs/TECHNICAL_OVERVIEW.md#benchmarks--resource-footprint)** — Real-world RAM, CPU, GPU, and disk measurements with the reproducible PowerShell script.
+- **[Technical Overview](docs/TECHNICAL_OVERVIEW.md)** — Architecture and audio/DSP pipeline.
 - **[Smart Match Setup](docs/SMART_MATCH_SETUP.md)** — Optional offline ONNX model installation for Ray Curator.
 - **[P2P Sync & Pairing Protocol](docs/P2P_SYNC_AND_PAIRING.md)** — Companion transport and security details.
 - **[Changelog](CHANGELOG.md)** — Release history.

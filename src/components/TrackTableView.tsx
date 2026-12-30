@@ -368,11 +368,11 @@ const ArtistLinks: React.FC<ArtistLinksProps> = React.memo(
     const isSingleUnknown =
       artists.length === 1 && normalizeArtistKey(artists[0]) === 'unknown artist';
     if (isSingleUnknown) {
-      return <span className={`truncate ${fallbackClassName}`}>Unknown Artist</span>;
+      return <span className={`truncate block leading-[1.35] ${fallbackClassName}`}>Unknown Artist</span>;
     }
 
     return (
-      <span title={artists.join(', ')} className="truncate min-w-0 max-w-full block leading-tight">
+      <span title={artists.join(', ')} className="truncate min-w-0 max-w-full block leading-[1.35]">
         {artists.map((artistName, i) => (
           <React.Fragment key={`${artistName}-${i}`}>
             {i > 0 && <span className="text-zinc-500 shrink-0">, </span>}
@@ -534,14 +534,14 @@ const TrackRow: React.FC<TrackRowProps> = React.memo(
           }
           const isCompact = trackGridDensity === 'compact';
           const titleSizeClass = isCompact
-            ? 'text-[13px] leading-none'
+            ? 'text-[13px] leading-[1.35]'
             : trackGridDensity === 'massive'
-            ? 'text-xl leading-[1.15]'
+            ? 'text-xl leading-[1.35]'
             : trackGridDensity === 'huge'
-            ? 'text-lg leading-[1.15]'
+            ? 'text-lg leading-[1.35]'
             : trackGridDensity === 'extra-large'
-            ? 'text-base leading-[1.15]'
-            : 'text-sm leading-[1.15]';
+            ? 'text-base leading-[1.35]'
+            : 'text-sm leading-[1.35]';
           const subSizeClass =
             trackGridDensity === 'massive'
               ? 'text-sm'
@@ -550,10 +550,10 @@ const TrackRow: React.FC<TrackRowProps> = React.memo(
               : 'text-[11px]';
 
           return (
-            <div className="flex flex-col justify-center gap-[1px] h-full min-w-0 pr-2 w-full">
+            <div className="flex flex-col justify-center gap-0 h-full min-w-0 pr-2 w-full">
               {matchedLyricSnippet && !isCompact && (
                 <span
-                  className="text-[10px] text-zinc-400 font-medium tracking-tight truncate leading-tight select-none mb-0.5"
+                  className="text-[10px] text-zinc-400 font-medium tracking-tight truncate leading-[1.35] select-none"
                   title={`Lyrics match: "${matchedLyricSnippet}"`}
                 >
                   Lyrics match
@@ -606,11 +606,11 @@ const TrackRow: React.FC<TrackRowProps> = React.memo(
                 )}
               </div>
               {showSubArtistUnderTitle && !isCompact && (
-                <div className="flex items-center min-w-0">
+                <div className="flex items-center min-w-0 -mt-0.5">
                   <ArtistLinks
                     track={track}
-                    className={`text-zinc-400 leading-[1.15] ${subSizeClass}`}
-                    fallbackClassName={`text-zinc-500 leading-[1.15] ${subSizeClass}`}
+                    className={`text-zinc-400 leading-[1.35] ${subSizeClass}`}
+                    fallbackClassName={`text-zinc-500 leading-[1.35] ${subSizeClass}`}
                     artistSplitOptions={artistSplitOptions}
                     onNavigateToArtist={onNavigateToArtist}
                   />
@@ -656,12 +656,12 @@ const TrackRow: React.FC<TrackRowProps> = React.memo(
                     e.stopPropagation();
                     onNavigateToAlbum(value);
                   }}
-                  className={`truncate text-zinc-400 hover:underline hover:text-indigo-400 cursor-pointer min-w-0 max-w-full ${sizeClass}`}
+                  className={`truncate leading-[1.35] text-zinc-400 hover:underline hover:text-indigo-400 cursor-pointer min-w-0 max-w-full ${sizeClass}`}
                 >
                   {value}
                 </span>
               ) : (
-                <span className={`truncate text-zinc-500 ${sizeClass}`}>{value || '—'}</span>
+                <span className={`truncate leading-[1.35] text-zinc-500 ${sizeClass}`}>{value || '—'}</span>
               )}
             </div>
           );
@@ -697,7 +697,7 @@ const TrackRow: React.FC<TrackRowProps> = React.memo(
               }`}
             >
               <span
-                className={`truncate text-zinc-400 ${sizeClass} ${isTabular ? 'tabular-nums' : ''}`}
+                className={`truncate leading-[1.35] text-zinc-400 ${sizeClass} ${isTabular ? 'tabular-nums' : ''}`}
               >
                 {text}
               </span>

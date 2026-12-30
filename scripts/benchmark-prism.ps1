@@ -19,7 +19,7 @@ $ErrorActionPreference = "SilentlyContinue"
 
 function Get-PrismProcessTree {
     $all = Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, Name
-    $roots = $all | Where-Object { $_.Name -match "^prism-music-player(\.exe)?$" }
+    $roots = $all | Where-Object { $_.Name -match "^prism[-_ ]music[-_ ]player(\.exe)?$" }
     if (-not $roots) {
         return $null
     }
@@ -57,7 +57,7 @@ function Get-FileSizeMB([string]$Path) {
 
 $treeInfo = Get-PrismProcessTree
 if (-not $treeInfo) {
-    Write-Error "Prism Music Player (prism-music-player.exe) is not running. Launch the release build first."
+    Write-Error "Prism Music Player is not running. Launch the release build first."
     exit 1
 }
 
@@ -86,7 +86,7 @@ $localDir = Join-Path $env:LOCALAPPDATA "com.prism.musicplayer"
 Write-Host "=== Disk / Storage Footprint ===" -ForegroundColor Cyan
 Write-Host ("Roaming AppData : {0,8:N2} MB  ({1})" -f (Get-FolderSizeMB $roamingDir), $roamingDir)
 Write-Host ("Local AppData   : {0,8:N2} MB  ({1})" -f (Get-FolderSizeMB $localDir), $localDir)
-foreach ($db in @("library.db", "listening_history.db", "playback_state.db", "romanization_cache.db")) {
+foreach ($db in @("library.db", "listening_stats.db", "playback_state.db")) {
     foreach ($base in @($roamingDir, $localDir)) {
         $p = Join-Path $base $db
         if (Test-Path $p) {
@@ -94,7 +94,7 @@ foreach ($db in @("library.db", "listening_history.db", "playback_state.db", "ro
         }
     }
 }
-foreach ($sub in @("art_thumbs", "EBWebView")) {
+foreach ($sub in @("art_thumbs", "artist_images", "models", "EBWebView")) {
     foreach ($base in @($roamingDir, $localDir)) {
         $p = Join-Path $base $sub
         if (Test-Path $p) {

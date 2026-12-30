@@ -1,6 +1,7 @@
 # Prism Music Player — Agent Quick Guide & Guidelines
 
 > **Notice for AI Agents**: Always consult this guide before locating files or modifying code.
+> Always consult [`docs/DESIGN.md`](docs/DESIGN.md) before creating or modifying UI components.
 > When you introduce, remove, or modify core pipelines, components, or store states, you **must update** `docs/ARCHITECTURE.md` (and this file if paths changed) before concluding your task.
 
 ---
@@ -9,7 +10,7 @@
 
 ### 1. Frontend (`/src`) — React 18 + Vite + Tailwind + Zustand
 * **Main Entry & Root Routing**:
-  * [`src/App.tsx`](src/App.tsx): Root view router (`activeTab`), lazy component loading, ambient album-art background glow, global keyboard shortcuts, and startup hydration (`initLoad`).
+  * [`src/App.tsx`](src/App.tsx): Root view router (`activeTab`), frameless desktop shell (`Header.tsx` + `WindowControls.tsx`, `GlobalTooltipHost.tsx`, floating `BottomBar.tsx`, collapsible `Sidebar.tsx` without Folders), lazy component loading, ambient album-art background glow, global keyboard shortcuts, and startup hydration (`initLoad`).
   * [`src/main.tsx`](src/main.tsx): React root mount point, global CSS.
   * [`src/App.css`](src/App.css): Custom CSS variables, glassmorphism themes, dynamic gradients.
 * **Global State & Audio Hook**:
@@ -18,20 +19,24 @@
   * [`src/types/player.ts`](src/types/player.ts): Core TypeScript interfaces (`Track`, `AudioDeviceInfo`, `AudioAnalysisResult`, `LibraryChunkResponse`).
 * **Grids & Library Views**:
   * [`src/components/TrackTableView.tsx`](src/components/TrackTableView.tsx): Zero-dependency native React fixed-height virtualized table with `ResizeObserver` live window reflow, pointer-capture column resizing, drag-and-drop column reordering, row drag-to-playlist, sorting persistence, and multi-selection (`BatchActionPill`).
-  * [`src/components/AlbumGrid.tsx`](src/components/AlbumGrid.tsx) & [`AlbumView.tsx`](src/components/AlbumView.tsx): Album card grid and album detail drilldown.
-  * [`src/components/ArtistsGrid.tsx`](src/components/ArtistsGrid.tsx) & [`ArtistView.tsx`](src/components/ArtistView.tsx): Artist list and artist discography.
+  * [`src/components/common/`](src/components/common/): Shared collection primitives (`CollectionToolbar.tsx`, `MediaTile.tsx`) and [`src/components/ui/SearchableSelect.tsx`](src/components/ui/SearchableSelect.tsx) + [`src/hooks/useListeningStats.ts`](src/hooks/useListeningStats.ts).
+  * [`src/components/AlbumGrid.tsx`](src/components/AlbumGrid.tsx) & [`AlbumView.tsx`](src/components/AlbumView.tsx): Virtualized album grid (with Grouped mode + stats sorting) and album detail drilldown.
+  * [`src/components/ArtistsGrid.tsx`](src/components/ArtistsGrid.tsx) & [`ArtistView.tsx`](src/components/ArtistView.tsx): Virtualized artist grid (with Grouped mode + stats sorting) and artist discography.
+  * [`src/components/FilterView.tsx`](src/components/FilterView.tsx): Condensed tag/frequency filter view reusing `TrackTableView`.
   * [`src/components/PlaylistView.tsx`](src/components/PlaylistView.tsx): Custom user playlists and track reordering.
 * **Lyrics System**:
-  * [`src/components/LyricsView.tsx`](src/components/LyricsView.tsx): Fullscreen & dedicated lyrics view page. Manages active line scroll, layout switching, romanization, and background effects.
+  * [`src/components/LyricsView.tsx`](src/components/LyricsView.tsx): Fullscreen & dedicated lyrics view page (`previousTab` restoration on exit). Manages active line scroll, layout switching, romanization, and background effects.
+  * [`src/components/LyricsPopoutView.tsx`](src/components/LyricsPopoutView.tsx): Secondary floating lyrics overlay window with synced `lyricsFontFamily` and `showVolumeSlider` toggle.
   * [`src/components/lyrics/`](src/components/lyrics/): Modular lyrics components (`LyricLineRow.tsx`, `LyricsSplitLayout.tsx`, `LyricsCenteredLayout.tsx`, `LyricsHeader.tsx`, `LyricsSeekbar.tsx`, `LyricsSettingsModal.tsx`).
   * [`src/utils/lyricsParser.ts`](src/utils/lyricsParser.ts): Parses standard LRC, enhanced word-level LRC (`<mm:ss.xx>`), syllable timings, and translations.
   * [`src/utils/lrclibFetcher.ts`](src/utils/lrclibFetcher.ts): LRCLIB API client for online synced/plain lyrics retrieval.
   * [`src/utils/japaneseRomanizer.ts`](src/utils/japaneseRomanizer.ts) & [`src/workers/romanizer.worker.ts`](src/workers/romanizer.worker.ts): Compact overlay (`CompactRomanizationV1`) SQLite-cached romanization coordinator and ephemeral self-destructing Web Worker for Japanese / Korean / Chinese lyrics.
 * **Settings & Stats**:
   * [`src/components/SettingsView.tsx`](src/components/SettingsView.tsx): Categorized settings (Library, Audio, Lyrics Typography & Background, Stats, System Reset) built with `src/components/ui` primitives and Tailwind CSS v4.
-  * [`src/components/StatsView.tsx`](src/components/StatsView.tsx): Listening analytics, top artists/albums, play count charts.
+  * [`src/components/StatsView.tsx`](src/components/StatsView.tsx): Pure-SVG listening analytics (`ListeningClockSvg`, `ListeningHeatmapSvg`, `StatsCustomizePopover`), top artists/albums, and module-cached stats via `useListeningStats`.
   * [`src/utils/stats.ts`](src/utils/stats.ts): IPC calls to Rust SQLite stats database.
 * **P2P Companion Sync & Multi-Device Protocol**:
+  * [`src/components/CompanionSyncView.tsx`](src/components/CompanionSyncView.tsx): Dedicated Companion Sync view (`activeTab: 'sync'`).
   * [`src/components/CompanionPairingModal.tsx`](src/components/CompanionPairingModal.tsx): QR code pairing, direct token pairing, USB ADB reverse tunneling, active client management, and secret rotation.
   * [`src/utils/p2pSync.ts`](src/utils/p2pSync.ts): Client/host DTO mapping, state broadcasting, and stats sync invocation.
   * [`docs/P2P_SYNC_AND_PAIRING.md`](docs/P2P_SYNC_AND_PAIRING.md): Comprehensive reference guide for the multi-device companion protocol, `SyncFrame` schema, track selection matching, and pairing revocation.
@@ -70,7 +75,7 @@
    * Prism dynamically derives CSS variables (`--color-stop-1` through `--color-stop-6`) from the album art using `updateLogoGradientFromImage` in `src/utils/colorExtractor.ts`. Elements using ambient art colors should refer to these CSS variables or `glass-card` styling.
 6. **UI System: Tailwind CSS v4 + Owned Base UI Primitives (`src/components/ui/`)**:
    * All UI controls, dialogs, drawers, menus, tooltips, popovers, toasts, sliders, switches, checkboxes, inputs, buttons, and badges live in `src/components/ui/` (built on `@base-ui/react` + Tailwind CSS v4 + `@theme inline` `--color-accent`).
-   * Do **not** re-introduce `@mui/*` or `@emotion/*`. Keep components lightweight, accessible, and aligned with Prism's dark glassmorphism aesthetic (`glass-card`, `glass-panel`, and dynamic `--color-stop-1`..`--color-stop-6` album-art CSS variables).
+   * Use `.prism-modal-surface` for modals/popovers/dropdowns, `--color-stop-1` as the single UI accent (never `--color-stop-2` or hardcoded indigo/blue/sky/purple), and offline bundled **Rubik** + **Plus Jakarta Sans** (`public/fonts/`). Do **not** re-introduce `@mui/*` or `@emotion/*`. See [`docs/DESIGN.md`](docs/DESIGN.md).
 
 ---
 

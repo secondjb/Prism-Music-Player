@@ -14,18 +14,19 @@ Prism Music Player is built on **Tauri v2**, combining a high-performance, low-l
 |                                React 18 Frontend                                  |
 |                                                                                   |
 |  [App.tsx] Router, Desktop Shell (Recessed Frame + Elevated Main Panel) & Backdrop |
-|     ├── [Header.tsx] Search & Navigation Header                                  |
+|     ├── [Header.tsx] Frameless Drag Region (`data-tauri-drag-region`), Search & [WindowControls.tsx] |
 |     ├── [Sidebar.tsx] Coordinator -> [sidebar/{Nav, Playlists, ContextMenu}]      |
-|     ├── [BottomBar.tsx] Coordinator -> [player/{TrackInfo, Controls, Volume, ...}]|
+|     ├── [BottomBar.tsx] Floating Dock -> [player/{TrackInfo, Controls, Volume, ...}]|
 |     ├── [QueueDrawer.tsx] Base UI Drawer -> [queue/{ItemRow, ContextMenu}]        |
 |     ├── [TrackTableView.tsx] Native React Fixed-Height Virtualized Table          |
-|     ├── [LyricsView.tsx] Split/Centered Lyrics -> [lyrics/*]                      |
+|     ├── [LyricsView.tsx] Split/Centered Lyrics (`previousTab` restore) -> [lyrics/*]|
+|     ├── [CompanionSyncView.tsx] Dedicated Sync View (`activeTab: 'sync'`)         |
 |     ├── [SettingsView.tsx] Coordinator -> [settings/{Library, Audio, Lyrics, ...}]|
-|     ├── [AlbumGrid / AlbumView] Coordinator -> [albums/*]                         |
-|     ├── [ArtistsGrid / ArtistView] Coordinator -> [artists/*]                     |
+|     ├── [AlbumGrid / AlbumView] Virtualized Grid/Grouped -> [albums/*]            |
+|     ├── [ArtistsGrid / ArtistView] Virtualized Grid/Grouped -> [artists/*]        |
 |     ├── [PlaylistView] Coordinator -> [playlist/*]                                |
-|     ├── [StatsView] Coordinator -> [stats/{Cards, Charts, Leaderboards}]          |
-|     └── [FilterView] Tag & Frequency Audio Filter                                 |
+|     ├── [StatsView] Pure-SVG Analytics (`useListeningStats` cache) -> [stats/*]   |
+|     └── [FilterView] Tag & Frequency Filter (reuses `TrackTableView`)             |
 |                                                                                   |
 |  UI System: [src/components/ui/] (@base-ui/react + Tailwind CSS v4 + --color-accent)
 |  Tests: Vitest 5 (`unit` Node + `ui` happy-dom/RTL projects)                      |
@@ -126,7 +127,7 @@ const { volume, setVolume } = usePlayerStore(
 ### 3.2 Centralized Audio Lifecycle Hook (`src/hooks/useAudioPlayback.ts`) & Minimized Throttling
 - Bridges Zustand store events to Rust Tauri commands (`play_audio`, `pause_audio`, `resume_audio`, `stop_audio`, `seek_audio`, `set_volume`).
 - Synchronizes Windows SMTC (`souvlaki`) and Taskbar Thumbnail Toolbar (`taskbar.rs`) natively without any hidden `<audio>` element, allowing WebView2 to suspend when minimized.
-- [`src/utils/windowVisibility.ts`](src/utils/windowVisibility.ts) combines `document.hidden` with Tauri's native `window-minimized-changed` event (`WindowEvent::Resized` -> `window.is_minimized()`) so `useAudioPlayback.ts`, `WavyAudioSlider.tsx`, `InterludeIndicator.tsx`, and `App.tsx` immediately clear polling intervals, cancel `requestAnimationFrame` loops, and unmount heavy blur layers while minimized.
+- [`src/utils/windowVisibility.ts`](src/utils/windowVisibility.ts) combines `document.hidden` with Tauri's native `window-minimized-changed` event (`WindowEvent::Resized` -> `window.is_minimized()`) so `useAudioPlayback.ts`, `WavyAudioSlider.tsx`, `InterludeIndicator.tsx`, and `App.tsx` immediately clear polling intervals, cancel `requestAnimationFrame` loops, unmount heavy blur/overlay layers, and evict `useListeningStats` module caches while minimized. The main window runs frameless (`decorations: false`) with custom `WindowControls.tsx` in `Header.tsx`.
 - Contains the auto-advance logic (`nextTrack()`) when tracks finish.
 - `togglePlay()` cleanly delegates to `pause()` and `resume()`, ensuring already loaded Symphonia audio streams remain active in memory without closing/re-opening the audio file from scratch.
 - `stop_audio` command explicitly flushes audio buffers, clears `current_track`, `pending_next`, and resets hardware playback position to 0 (used on `clearQueue`).
@@ -148,7 +149,7 @@ const { volume, setVolume } = usePlayerStore(
   - [`src/components/artists/`](src/components/artists/): `ArtistCard.tsx`, `ArtistListRow.tsx`, `ArtistDetailHeader.tsx`, `ArtistAlbumSection.tsx`.
   - [`src/components/playlist/`](src/components/playlist/): `PlaylistCard.tsx`, `PlaylistListRow.tsx`, `PlaylistDetailHeader.tsx`, `PlaylistAddSongsPanel.tsx`, `PlaylistContextMenu.tsx`.
   - [`src/components/queue/`](src/components/queue/): `QueueItemRow.tsx`, `QueueContextMenu.tsx` (M3 `Drawer` with glassmorphic paper background).
-  - [`src/components/stats/`](src/components/stats/): `StatsSummaryCards.tsx`, `StatsCharts.tsx`, `StatsLeaderboards.tsx` (stats.fm-style analytics across Tracks, Artists, and Albums with dynamic time-range filtering [Today / 7 Days / 4 Weeks / All Time], stacked time/plays metrics, gold/silver/bronze medal outlines, MUI Box scaffolding with capped responsive widths and strict text ellipsis truncation with full hover tooltips, lazy-list IntersectionObserver virtualization, and consolidated master pagination advancing all categories in lockstep).
+  - [`src/components/stats/`](src/components/stats/): Pure-SVG analytics (`ListeningClockSvg`, `ListeningHeatmapSvg`, `StatsCustomizePopover`, `StatsSummaryCards.tsx`, `StatsLeaderboards.tsx`) with zero Chart.js runtime dependency in `StatsView`, backed by `useListeningStats` module-cached $O(N)$ aggregation and automatic minimize eviction.
   - [`src/components/settings/`](src/components/settings/): `LibrarySettingsSection.tsx`, `AudioSettingsSection.tsx`, `LyricsBackgroundSection.tsx`, `LyricsTypographySection.tsx`, `StatsSettingsSection.tsx`, `SystemSettingsSection.tsx`.
 - **Resource & Performance Constraints**:
   - Keep component hierarchies shallow and avoid excessive DOM nesting to conserve CPU/memory.
@@ -224,7 +225,7 @@ Prism utilizes a zero-dependency **native React fixed-height virtualized table**
   - Lazily spawned on demand via **async** Rust IPC commands (`open_lyrics_popout`, `toggle_lyrics_popout` in `src-tauri/src/commands/playback.rs`) so `WebviewWindowBuilder::build()` does not deadlock the Windows WebView2 main thread, with `decorations: false`, `alwaysOnTop: true`, `transparent: true`, and `resizable: true`. Closing via either `close_lyrics_popout` or the pop-out `X` button fully destroys the window (rather than hiding it), releasing WebView2 resources and emitting `lyrics-popout-closed` so the main window stops broadcasting sync updates until reopened.
   - Dedicated entrypoint in `src/main.tsx` (`?window=lyrics-popout`), directly mounting `<LyricsPopoutView />` inside `ThemeProvider (prismDarkTheme)` and completely bypassing the main player scaffolding, `TrackTableView` tables, and audio device polling loops for minimal CPU/GPU overhead. Position polling pauses automatically when `document.hidden` is true.
 - **Cross-Window Synchronization Bus (`src/hooks/usePopoutSync.ts`)**:
-  - Employs `BroadcastChannel('prism-popout-sync')` to synchronize track changes, paused seeks (`currentTime`), volume levels, play/pause states, lyric animation styles, and user commands across windows (with the main window acting as the single IPC executor when `BroadcastChannel` is active).
+  - Employs `BroadcastChannel('prism-popout-sync')` (`PopoutSyncPayload`) to synchronize track changes, paused seeks (`currentTime`), volume levels, play/pause states, lyric animation styles, `lyricsFontFamily`, `showVolumeSlider`, and user commands across windows (with the main window acting as the single IPC executor when `BroadcastChannel` is active).
   - The popout window polls `get_playback_position` directly from the Rust CPAL atomic clock at 150ms intervals, deriving active lyric lines via `buildLyricTimingIndex` + `useShallow` and isolating `PopoutSeekbar` so only active line transitions and the seekbar re-render.
   - **Single Source of Truth for Tauri Events**: To prevent multi-window race conditions (where both windows hear a `track-finished` event and attempt to independently advance the queue), global Tauri playback lifecycle events (`track-finished`, `media-next`, `audio_analysis_progress`) are processed **strictly** by the main window via `useAudioPlayback.ts`. The popout window delegates queue mutation via `COMMAND` broadcasts.
 - **Component & Typography Unification (`LyricLineRow.tsx`, `InterludeIndicator.tsx` & `src/utils/lyricsTypography.ts`)**:
@@ -322,9 +323,9 @@ Prism features a native LAN peer-to-peer synchronization engine enabling bi-dire
 - **QR Code Pairing Modal (`src/components/CompanionPairingModal.tsx`)**:
   - Generates SVG QR code encoding `prism://pair?host=<ip>&port=9876&token=<token>&name=<name>&deviceId=<uuid>`.
   - Provides direct pairing code fallback string (`<ip>:9876:<token>`), LAN peer scanning (`discover_p2p_peers`), `Stats-Only Sync` toggle, token rotation, manual stats sync, and quick output target handoff.
-- **Header & Settings Integration**:
-  - Header companion badge indicates live connected companion count (hidden when `effectiveStatsOnly` is active and not actively hosting another non-stats-only peer) and opens pairing modal with 1 click.
-  - `SettingsView.tsx` includes dedicated `CompanionSyncSection` for pairing, Stats-Only Sync toggle, LAN discovery, server status, and diagnostics.
+- **Header & Dedicated Sync View Integration**:
+  - Header companion badge indicates live connected companion count (hidden when `effectiveStatsOnly` is active and not actively hosting another non-stats-only peer) and navigates/opens pairing controls with 1 click.
+  - `CompanionSyncView` (`activeTab: 'sync'`) provides the dedicated Companion Sync screen alongside `SettingsView.tsx`'s `CompanionSyncSection` for pairing, Stats-Only Sync toggle, LAN discovery, server status, and diagnostics.
 
 ---
 

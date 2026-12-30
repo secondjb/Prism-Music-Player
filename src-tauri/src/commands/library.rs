@@ -7,8 +7,9 @@ use std::env;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
-fn save_scanned_tracks_with_fingerprints(app_data_dir: &std::path::Path, tracks: &[TrackMetadata]) {
+fn save_scanned_tracks_with_fingerprints(app_data_dir: &std::path::Path, tracks: &mut [TrackMetadata]) {
     use rayon::prelude::*;
+    let _ = prism_core::library_db::apply_preserved_track_order(app_data_dir, tracks);
     let fps: std::collections::HashMap<String, (Option<i64>, Option<i64>)> = tracks
         .par_iter()
         .map(|t| (t.path.clone(), metadata::file_fingerprint(std::path::Path::new(&t.path))))
@@ -20,9 +21,9 @@ fn save_scanned_tracks_with_fingerprints(app_data_dir: &std::path::Path, tracks:
 pub async fn scan_directory(app_handle: AppHandle, dir_path: String) -> Result<Vec<TrackMetadata>, String> {
     let app_data_dir = app_handle.path().app_data_dir().ok();
     tokio::task::spawn_blocking(move || {
-        let tracks = scan_directory_for_tracks(&dir_path);
+        let mut tracks = scan_directory_for_tracks(&dir_path);
         if let Some(dir) = app_data_dir {
-            save_scanned_tracks_with_fingerprints(&dir, &tracks);
+            save_scanned_tracks_with_fingerprints(&dir, &mut tracks);
         }
         Ok(tracks)
     })
@@ -38,9 +39,9 @@ pub async fn scan_libraries(
 ) -> Result<Vec<TrackMetadata>, String> {
     let app_data_dir = app_handle.path().app_data_dir().ok();
     tokio::task::spawn_blocking(move || {
-        let tracks = scan_configured_directories(&included_dirs, &excluded_dirs);
+        let mut tracks = scan_configured_directories(&included_dirs, &excluded_dirs);
         if let Some(dir) = app_data_dir {
-            save_scanned_tracks_with_fingerprints(&dir, &tracks);
+            save_scanned_tracks_with_fingerprints(&dir, &mut tracks);
         }
         Ok(tracks)
     })

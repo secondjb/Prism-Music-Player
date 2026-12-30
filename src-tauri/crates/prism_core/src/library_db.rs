@@ -118,6 +118,10 @@ fn open_connection(app_data_path: &Path) -> Result<Connection, String> {
              track_key TEXT PRIMARY KEY,
              fts_rowid INTEGER NOT NULL
          );
+         CREATE TABLE IF NOT EXISTS track_order_history (
+             path_key TEXT PRIMARY KEY,
+             order_pos INTEGER NOT NULL
+         );
          CREATE VIRTUAL TABLE IF NOT EXISTS tracks_fts USING fts5(
              track_key UNINDEXED,
              title,
@@ -144,6 +148,20 @@ fn open_connection(app_data_path: &Path) -> Result<Connection, String> {
                 return Err(e.to_string());
             }
         }
+    }
+
+    // One-time seed of persistent track order history from existing tracks table.
+    let history_count: i64 = conn
+        .query_row("SELECT COUNT(*) FROM track_order_history", [], |r| r.get(0))
+        .unwrap_or(0);
+    if history_count == 0 {
+        let _ = conn.execute(
+            "INSERT OR IGNORE INTO track_order_history (path_key, order_pos)
+             SELECT LOWER(REPLACE(path, '\\', '/')), position
+             FROM tracks
+             ORDER BY position ASC",
+            [],
+        );
     }
 
     Ok(conn)
@@ -264,6 +282,85 @@ pub fn load_track_fingerprints(
     with_connection(app_data_path, |conn| load_track_fingerprints_tx(conn))
 }
 
+pub fn normalize_order_key(path: &str) -> String {
+    path.replace('\\', "/").to_lowercase()
+}
+
+fn load_track_order_map_tx(conn: &Connection) -> Result<HashMap<String, i64>, String> {
+    let mut stmt = conn
+        .prepare_cached("SELECT path_key, order_pos FROM track_order_history")
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
+        .map_err(|e| e.to_string())?;
+    let mut map = HashMap::new();
+    for r in rows {
+        let (key, pos) = r.map_err(|e| e.to_string())?;
+        map.insert(key, pos);
+    }
+    Ok(map)
+}
+
+fn file_creation_sort_key(path: &str) -> (u64, u64) {
+    let Ok(meta) = std::fs::metadata(path) else {
+        return (u64::MAX, u64::MAX);
+    };
+    let created = meta
+        .created()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(u64::MAX);
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(u64::MAX);
+    (created, modified)
+}
+
+/// Sorts `tracks` in place so any previously seen track restores its original
+/// persistent `order_pos` from `track_order_history`, while newly seen tracks
+/// are appended deterministically after all known tracks (by file creation
+/// time, then modified time, then normalized path).
+pub fn apply_preserved_track_order(
+    app_data_path: &Path,
+    tracks: &mut [TrackMetadata],
+) -> Result<(), String> {
+    if tracks.len() <= 1 {
+        return Ok(());
+    }
+    let order_map = with_connection(app_data_path, |conn| load_track_order_map_tx(conn))?;
+
+    // Cache file timestamps only for unseen tracks to avoid unnecessary syscalls.
+    let mut unseen_times: HashMap<String, (u64, u64)> = HashMap::new();
+    for t in tracks.iter() {
+        let key = normalize_order_key(&t.path);
+        if !order_map.contains_key(&key) {
+            unseen_times
+                .entry(key)
+                .or_insert_with(|| file_creation_sort_key(&t.path));
+        }
+    }
+
+    tracks.sort_by(|a, b| {
+        let ka = normalize_order_key(&a.path);
+        let kb = normalize_order_key(&b.path);
+        match (order_map.get(&ka), order_map.get(&kb)) {
+            (Some(pa), Some(pb)) => pa.cmp(pb).then_with(|| ka.cmp(&kb)),
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => {
+                let ta = unseen_times.get(&ka).copied().unwrap_or((u64::MAX, u64::MAX));
+                let tb = unseen_times.get(&kb).copied().unwrap_or((u64::MAX, u64::MAX));
+                ta.cmp(&tb).then_with(|| ka.cmp(&kb))
+            }
+        }
+    });
+    Ok(())
+}
+
 fn insert_tracks_tx(
     conn: &mut Connection,
     tracks: &[TrackMetadata],
@@ -272,10 +369,35 @@ fn insert_tracks_tx(
     let existing_fps = load_track_fingerprints_tx(conn).unwrap_or_default();
     let curated_map = load_all_curated_tags_map(conn).unwrap_or_default();
     let tx = conn.transaction().map_err(|e| e.to_string())?;
+    let mut next_order_pos: i64 = tx
+        .query_row(
+            "SELECT COALESCE(MAX(order_pos), -1) + 1 FROM track_order_history",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
+    let mut existing_order_keys: HashSet<String> = {
+        let mut stmt = tx
+            .prepare_cached("SELECT path_key FROM track_order_history")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(|e| e.to_string())?;
+        let mut set = HashSet::new();
+        for r in rows {
+            set.insert(r.map_err(|e| e.to_string())?);
+        }
+        set
+    };
     tx.execute("DELETE FROM tracks", []).map_err(|e| e.to_string())?;
     tx.execute("DELETE FROM tracks_fts", []).map_err(|e| e.to_string())?;
     tx.execute("DELETE FROM tracks_fts_map", []).map_err(|e| e.to_string())?;
     {
+        let mut order_stmt = tx
+            .prepare_cached(
+                "INSERT OR IGNORE INTO track_order_history (path_key, order_pos) VALUES (?1, ?2)",
+            )
+            .map_err(|e| e.to_string())?;
         let mut stmt = tx
             .prepare_cached(
                 "INSERT OR REPLACE INTO tracks (
@@ -302,6 +424,14 @@ fn insert_tracks_tx(
         let mut seen_fts_keys = HashSet::with_capacity(tracks.len());
 
         for (idx, t) in tracks.iter().enumerate() {
+            let order_key = normalize_order_key(&t.path);
+            if existing_order_keys.insert(order_key.clone()) {
+                order_stmt
+                    .execute(params![order_key, next_order_pos])
+                    .map_err(|e| e.to_string())?;
+                next_order_pos += 1;
+            }
+
             let (mtime_secs, file_size) = fingerprints_override
                 .and_then(|m| m.get(&t.path).copied())
                 .or_else(|| existing_fps.get(&t.path).copied())
@@ -2535,6 +2665,35 @@ mod tests {
         assert_eq!(tax.curated_tracks, 1);
         assert_eq!(tax.uncurated_tracks, 0);
         assert!(tax.genres.iter().any(|g| g.tag == "k-pop" && g.count == 1));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn track_order_history_preserves_order_across_folder_swap() {
+        let dir = temp_dir("order_history_swap");
+        let t1 = sample_track("1", "C:\\Music\\First.flac");
+        let t2 = sample_track("2", "C:\\Music\\Second.flac");
+        let t3 = sample_track("3", "C:\\Music\\Third.flac");
+
+        // Initial library load records order 0, 1, 2.
+        save_all_tracks(&dir, &[t1.clone(), t2.clone(), t3.clone()]).unwrap();
+
+        // Unload main folder and load a completely different folder.
+        let o1 = sample_track("o1", "C:\\Other\\ScreenshotA.flac");
+        let o2 = sample_track("o2", "C:\\Other\\ScreenshotB.flac");
+        save_all_tracks(&dir, &[o1, o2]).unwrap();
+
+        // Reload main folder in scrambled scan order plus one brand-new track (mixed slashes/case).
+        let t2_alt = sample_track("2", "c:/music/second.flac");
+        let t_new = sample_track("4", "C:\\Music\\Fourth.flac");
+        let mut rescanned = vec![t3.clone(), t_new.clone(), t2_alt, t1.clone()];
+        apply_preserved_track_order(&dir, &mut rescanned).unwrap();
+        save_all_tracks(&dir, &rescanned).unwrap();
+
+        let loaded = load_all_tracks(&dir).unwrap();
+        let ids: Vec<&str> = loaded.iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(ids, vec!["1", "2", "3", "4"]);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

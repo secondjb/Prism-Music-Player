@@ -9,7 +9,7 @@ export interface UseTrackArtOptions {
 }
 
 const MAX_FULL_ART_CACHE = 4;
-const MAX_THUMB_CACHE = 500;
+const MAX_THUMB_CACHE = 250;
 
 const fullArtCache = new Map<string, string>();
 const thumbnailCache = new Map<string, string>();

@@ -25,8 +25,9 @@ import {
 } from 'lucide-react';
 
 import { Track } from '../types/player';
+import { useShallow } from 'zustand/react/shallow';
 import { usePlayerStore, TrackColumnId, GridSortState } from '../store/usePlayerStore';
-import { getTrackArtists, normalizeArtistKey } from '../utils/artistParser';
+import { getTrackArtists, normalizeArtistKey, type ArtistSplitOptions } from '../utils/artistParser';
 import { getCachedTrackThumb, loadTrackThumb } from '../utils/useTrackArt';
 import {
   useTrackTableState,
@@ -283,25 +284,15 @@ interface ArtistLinksProps {
   track: Track;
   className: string;
   fallbackClassName: string;
+  artistSplitOptions: ArtistSplitOptions;
+  onNavigateToArtist: (artistName: string) => void;
 }
 
 const ArtistLinks: React.FC<ArtistLinksProps> = React.memo(
-  ({ track, className, fallbackClassName }) => {
-    const trackArtistOverrides = usePlayerStore((s) => s.trackArtistOverrides);
-    const artistStringOverrides = usePlayerStore((s) => s.artistStringOverrides);
-    const knownCommaArtists = usePlayerStore((s) => s.knownCommaArtists);
-    const verifiedCommaArtistsCache = usePlayerStore((s) => s.verifiedCommaArtistsCache);
-    const navigateToArtist = usePlayerStore((s) => s.navigateToArtist);
-
+  ({ track, className, fallbackClassName, artistSplitOptions, onNavigateToArtist }) => {
     const artists = useMemo(
-      () =>
-        getTrackArtists(track, {
-          trackArtistOverrides,
-          artistStringOverrides,
-          knownCommaArtists,
-          verifiedCommaArtistsCache,
-        }),
-      [track, trackArtistOverrides, artistStringOverrides, knownCommaArtists, verifiedCommaArtistsCache]
+      () => getTrackArtists(track, artistSplitOptions),
+      [track, artistSplitOptions]
     );
 
     const isSingleUnknown =
@@ -319,7 +310,7 @@ const ArtistLinks: React.FC<ArtistLinksProps> = React.memo(
               title={artistName}
               onClick={(e) => {
                 e.stopPropagation();
-                navigateToArtist(artistName);
+                onNavigateToArtist(artistName);
               }}
               className={`hover:underline hover:text-indigo-400 cursor-pointer ${className}`}
             >
@@ -333,6 +324,430 @@ const ArtistLinks: React.FC<ArtistLinksProps> = React.memo(
 );
 
 ArtistLinks.displayName = 'ArtistLinks';
+
+interface TrackRowProps {
+  track: Track;
+  idx: number;
+  originalIndex: number;
+  isCurrentPlaying: boolean;
+  isPlaying: boolean;
+  isSelected: boolean;
+  isLiked: boolean;
+  isLinked: boolean;
+  orderedVisibleColumnIds: TrackColumnId[];
+  gridTemplateColumns: string;
+  rowHeight: number;
+  autoHeight: boolean;
+  trackGridDensity: string;
+  showSubArtistUnderTitle: boolean;
+  trimmedSearchQuery: string;
+  artistSplitOptions: ArtistSplitOptions;
+  orderCfg: { buttonClass: string; iconClass: string; textClass: string };
+  actionCfg: { buttonClass: string; iconClass: string };
+  onRowClick: (e: React.MouseEvent<HTMLDivElement>, track: Track) => void;
+  onRowDoubleClick: (e: React.MouseEvent<HTMLDivElement>, track: Track) => void;
+  onRowContextMenu: (e: React.MouseEvent<HTMLDivElement>, track: Track) => void;
+  onRowDragStart: (e: React.DragEvent<HTMLDivElement>, track: Track) => void;
+  onPlayTrack: (track: Track) => void;
+  onToggleLike: (track: Track) => void;
+  onQueueAction: (track: Track, isPlayNext: boolean, btn: HTMLButtonElement | null) => void;
+  onOpenMenuForTrack: (rect: DOMRect, track: Track, isPlaylistBtn: boolean) => void;
+  onNavigateToArtist: (artistName: string) => void;
+  onNavigateToAlbum: (albumName: string) => void;
+}
+
+const TrackRow: React.FC<TrackRowProps> = React.memo(
+  ({
+    track,
+    idx,
+    originalIndex,
+    isCurrentPlaying,
+    isPlaying,
+    isSelected,
+    isLiked,
+    isLinked,
+    orderedVisibleColumnIds,
+    gridTemplateColumns,
+    rowHeight,
+    autoHeight,
+    trackGridDensity,
+    showSubArtistUnderTitle,
+    trimmedSearchQuery,
+    artistSplitOptions,
+    orderCfg,
+    actionCfg,
+    onRowClick,
+    onRowDoubleClick,
+    onRowContextMenu,
+    onRowDragStart,
+    onPlayTrack,
+    onToggleLike,
+    onQueueAction,
+    onOpenMenuForTrack,
+    onNavigateToArtist,
+    onNavigateToAlbum,
+  }) => {
+    const renderCell = (colId: TrackColumnId) => {
+      switch (colId) {
+        case 'order': {
+          return (
+            <div className="w-full h-full flex items-center justify-center tabular-nums text-zinc-400">
+              <button
+                type="button"
+                aria-label={
+                  isCurrentPlaying && isPlaying ? `Pause ${track.title}` : `Play ${track.title}`
+                }
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onPlayTrack(track);
+                }}
+                onDoubleClick={(e) => e.stopPropagation()}
+                className={`${orderCfg.buttonClass} rounded-full flex items-center justify-center transition-transform hover:scale-105 cursor-pointer`}
+              >
+                {isCurrentPlaying ? (
+                  isPlaying ? (
+                    <Pause
+                      className={`${orderCfg.iconClass} fill-current`}
+                      style={{ color: 'var(--color-stop-1, #6366f1)' }}
+                    />
+                  ) : (
+                    <Play
+                      className={`${orderCfg.iconClass} fill-current ml-0.5`}
+                      style={{ color: 'var(--color-stop-1, #6366f1)' }}
+                    />
+                  )
+                ) : (
+                  <>
+                    <span
+                      className={`group-hover/row:hidden text-zinc-400 font-medium tabular-nums ${orderCfg.textClass}`}
+                    >
+                      {originalIndex}
+                    </span>
+                    <Play
+                      className={`${orderCfg.iconClass} hidden group-hover/row:block fill-current ml-0.5`}
+                      style={{ color: 'var(--color-stop-1, #6366f1)' }}
+                    />
+                  </>
+                )}
+              </button>
+            </div>
+          );
+        }
+        case 'art':
+          return (
+            <div className="w-full h-full flex items-center justify-center">
+              <TrackArtThumb track={track} density={trackGridDensity} />
+            </div>
+          );
+        case 'title': {
+          const rawTitle = track.title;
+          const title =
+            rawTitle && rawTitle.trim()
+              ? rawTitle
+              : track.path?.split(/[\\/]/).pop() || 'Untitled';
+          let matchedLyricSnippet: string | null = null;
+          if (
+            trimmedSearchQuery &&
+            track.unsynced_lyrics &&
+            !track.title?.toLowerCase().includes(trimmedSearchQuery) &&
+            !track.artist?.toLowerCase().includes(trimmedSearchQuery) &&
+            !track.album?.toLowerCase().includes(trimmedSearchQuery)
+          ) {
+            const lines = track.unsynced_lyrics.split(/\r?\n/);
+            for (let i = 0; i < lines.length; i++) {
+              const clean = lines[i].replace(/\[\d+:\d+(\.\d+)?\]/g, '').trim();
+              if (clean && clean.toLowerCase().includes(trimmedSearchQuery)) {
+                matchedLyricSnippet = clean;
+                break;
+              }
+            }
+          }
+          const titleSizeClass =
+            trackGridDensity === 'massive'
+              ? 'text-xl'
+              : trackGridDensity === 'huge'
+              ? 'text-lg'
+              : trackGridDensity === 'extra-large'
+              ? 'text-base'
+              : 'text-sm';
+          const subSizeClass =
+            trackGridDensity === 'massive'
+              ? 'text-sm'
+              : trackGridDensity === 'huge'
+              ? 'text-xs'
+              : 'text-[11px]';
+
+          return (
+            <div className="flex flex-col justify-center h-full min-w-0 pr-2 w-full">
+              {matchedLyricSnippet && (
+                <span
+                  className="text-[10px] text-zinc-400 font-medium tracking-tight truncate leading-tight select-none mb-0.5"
+                  title={`Lyrics match: "${matchedLyricSnippet}"`}
+                >
+                  Lyrics match
+                </span>
+              )}
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span
+                  title={title}
+                  className={`truncate font-medium min-w-0 leading-snug ${titleSizeClass}`}
+                  style={
+                    isCurrentPlaying
+                      ? { color: 'var(--color-stop-1, #6366f1)', fontWeight: 700 }
+                      : track.missing_since
+                      ? { color: '#a1a1aa' }
+                      : { color: '#ffffff' }
+                  }
+                >
+                  {title}
+                </span>
+                {isLinked && (
+                  <span
+                    className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border shrink-0 leading-none gap-1"
+                    style={{
+                      backgroundColor:
+                        'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
+                      borderColor:
+                        'color-mix(in srgb, var(--color-stop-1, #6366f1) 40%, transparent)',
+                      color: 'var(--color-stop-1, #6366f1)',
+                    }}
+                    title="Linked song pair (queues together in shuffle & transitions gaplessly)"
+                  >
+                    <Link2 className="w-2.5 h-2.5" />
+                    <span>Linked</span>
+                  </span>
+                )}
+                {track.missing_since && (
+                  <span
+                    className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border shrink-0 leading-none"
+                    style={{
+                      backgroundColor:
+                        'color-mix(in srgb, var(--color-stop-3, #ec4899) 20%, transparent)',
+                      borderColor:
+                        'color-mix(in srgb, var(--color-stop-3, #ec4899) 40%, transparent)',
+                      color: 'var(--color-stop-3, #ec4899)',
+                    }}
+                    title="Audio file is currently missing on disk (retained for 24h before automatic deletion)"
+                  >
+                    Missing
+                  </span>
+                )}
+              </div>
+              {showSubArtistUnderTitle && (
+                <div className="flex items-center min-w-0 leading-none mt-0.5">
+                  <ArtistLinks
+                    track={track}
+                    className={`text-zinc-400 leading-tight ${subSizeClass}`}
+                    fallbackClassName={`text-zinc-500 leading-tight ${subSizeClass}`}
+                    artistSplitOptions={artistSplitOptions}
+                    onNavigateToArtist={onNavigateToArtist}
+                  />
+                </div>
+              )}
+            </div>
+          );
+        }
+        case 'artist': {
+          const sizeClass =
+            trackGridDensity === 'massive'
+              ? 'text-base'
+              : trackGridDensity === 'huge'
+              ? 'text-sm'
+              : 'text-xs';
+          return (
+            <div className="flex items-center h-full w-full min-w-0 overflow-hidden pr-2">
+              <ArtistLinks
+                track={track}
+                className={`text-zinc-300 ${sizeClass}`}
+                fallbackClassName={`text-zinc-400 ${sizeClass}`}
+                artistSplitOptions={artistSplitOptions}
+                onNavigateToArtist={onNavigateToArtist}
+              />
+            </div>
+          );
+        }
+        case 'album': {
+          const sizeClass =
+            trackGridDensity === 'massive'
+              ? 'text-base'
+              : trackGridDensity === 'huge'
+              ? 'text-sm'
+              : 'text-xs';
+          const value = track.album;
+          const hasLink = Boolean(value && value !== 'Unknown Album');
+          return (
+            <div className="flex items-center h-full w-full min-w-0 overflow-hidden pr-2">
+              {hasLink ? (
+                <span
+                  title={value}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onNavigateToAlbum(value);
+                  }}
+                  className={`truncate text-zinc-400 hover:underline hover:text-indigo-400 cursor-pointer min-w-0 max-w-full ${sizeClass}`}
+                >
+                  {value}
+                </span>
+              ) : (
+                <span className={`truncate text-zinc-500 ${sizeClass}`}>{value || '—'}</span>
+              )}
+            </div>
+          );
+        }
+        case 'date':
+        case 'genre':
+        case 'duration':
+        case 'bitrate':
+        case 'sampleRate':
+        case 'bitDepth': {
+          const sizeClass =
+            trackGridDensity === 'massive'
+              ? 'text-base'
+              : trackGridDensity === 'huge'
+              ? 'text-sm'
+              : 'text-xs';
+          const isRight = colId === 'duration';
+          const isTabular = colId !== 'genre';
+          let text = '—';
+          if (colId === 'date') text = track.year ? String(track.year) : '—';
+          else if (colId === 'genre') text = track.genre || '—';
+          else if (colId === 'duration') text = formatDuration(track.duration_secs);
+          else if (colId === 'bitrate')
+            text = track.bit_rate_kbps ? `${track.bit_rate_kbps} kbps` : '—';
+          else if (colId === 'sampleRate')
+            text = track.sample_rate ? `${(track.sample_rate / 1000).toFixed(1)} kHz` : '—';
+          else if (colId === 'bitDepth') text = track.bit_depth ? `${track.bit_depth}-bit` : '—';
+
+          return (
+            <div
+              className={`flex items-center h-full w-full min-w-0 ${
+                isRight ? 'justify-end pr-3 text-right' : 'justify-start pr-2'
+              }`}
+            >
+              <span
+                className={`truncate text-zinc-400 ${sizeClass} ${isTabular ? 'tabular-nums' : ''}`}
+              >
+                {text}
+              </span>
+            </div>
+          );
+        }
+        case 'favorite': {
+          return (
+            <div className="w-full h-full flex items-center justify-center">
+              <button
+                type="button"
+                title={isLiked ? 'Unlike' : 'Like'}
+                aria-label={isLiked ? `Unlike ${track.title}` : `Like ${track.title}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleLike(track);
+                }}
+                onDoubleClick={(e) => e.stopPropagation()}
+                className={`${actionCfg.buttonClass} rounded-lg transition-all cursor-pointer flex items-center justify-center ${
+                  isLiked
+                    ? 'text-pink-500 hover:scale-110'
+                    : 'text-zinc-500 opacity-0 group-hover/row:opacity-100 hover:text-white hover:bg-white/10'
+                }`}
+              >
+                <Heart className={`${actionCfg.iconClass} ${isLiked ? 'fill-pink-500' : ''}`} />
+              </button>
+            </div>
+          );
+        }
+        case 'playNext':
+        case 'addToQueue': {
+          const isPlayNext = colId === 'playNext';
+          return (
+            <div className="w-full h-full flex items-center justify-center">
+              <button
+                type="button"
+                title={isPlayNext ? 'Play Next' : 'Add to Queue'}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onQueueAction(track, isPlayNext, e.currentTarget);
+                }}
+                onDoubleClick={(e) => e.stopPropagation()}
+                className={`${actionCfg.buttonClass} rounded-lg text-zinc-400 opacity-0 group-hover/row:opacity-100 hover:text-white hover:bg-white/10 transition-all cursor-pointer flex items-center justify-center`}
+              >
+                {isPlayNext ? (
+                  <ListPlus className={actionCfg.iconClass} />
+                ) : (
+                  <ListEnd className={actionCfg.iconClass} />
+                )}
+              </button>
+            </div>
+          );
+        }
+        case 'addToPlaylist':
+        case 'actions': {
+          const isPlaylistBtn = colId === 'addToPlaylist';
+          return (
+            <div className="w-full h-full flex items-center justify-center">
+              <button
+                type="button"
+                title={isPlaylistBtn ? 'Add to Playlist' : 'More Options'}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenMenuForTrack(e.currentTarget.getBoundingClientRect(), track, isPlaylistBtn);
+                }}
+                onDoubleClick={(e) => e.stopPropagation()}
+                className={`${actionCfg.buttonClass} rounded-lg text-zinc-400 opacity-0 group-hover/row:opacity-100 hover:text-white hover:bg-white/10 transition-all cursor-pointer flex items-center justify-center`}
+              >
+                {isPlaylistBtn ? (
+                  <PlusCircle className={actionCfg.iconClass} />
+                ) : (
+                  <MoreVertical className={actionCfg.iconClass} />
+                )}
+              </button>
+            </div>
+          );
+        }
+        default:
+          return null;
+      }
+    };
+
+    return (
+      <div
+        data-prism-row="true"
+        role="row"
+        draggable={true}
+        onDragStart={(e) => onRowDragStart(e, track)}
+        onClick={(e) => onRowClick(e, track)}
+        onDoubleClick={(e) => onRowDoubleClick(e, track)}
+        onContextMenu={(e) => onRowContextMenu(e, track)}
+        className={`group/row mx-1 grid items-center rounded-lg transition-colors duration-100 cursor-grab active:cursor-grabbing ${
+          isSelected
+            ? 'bg-[color-mix(in_srgb,var(--color-stop-1,#6366f1)_20%,transparent)] ring-1 ring-inset ring-[color-mix(in_srgb,var(--color-stop-1,#6366f1)_35%,transparent)]'
+            : isCurrentPlaying
+            ? 'bg-[color-mix(in_srgb,var(--color-stop-1,#6366f1)_12%,transparent)] hover:bg-[color-mix(in_srgb,var(--color-stop-1,#6366f1)_16%,transparent)]'
+            : 'hover:bg-white/[0.05]'
+        }`}
+        style={
+          autoHeight
+            ? { height: rowHeight, gridTemplateColumns }
+            : {
+                position: 'absolute',
+                top: idx * rowHeight,
+                left: 0,
+                right: 0,
+                height: rowHeight,
+                gridTemplateColumns,
+              }
+        }
+      >
+        {orderedVisibleColumnIds.map((colId) => (
+          <div key={colId} role="cell" className="h-full min-w-0 overflow-hidden">
+            {renderCell(colId)}
+          </div>
+        ))}
+      </div>
+    );
+  }
+);
+
+TrackRow.displayName = 'TrackRow';
 
 export const TrackTableView: React.FC<TrackTableViewProps> = ({
   tracks,
@@ -356,6 +771,15 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
   const activeTab = usePlayerStore((s) => s.activeTab);
   const linkedTracks = usePlayerStore((s) => s.linkedTracks);
   const navigateToAlbum = usePlayerStore((s) => s.navigateToAlbum);
+  const navigateToArtist = usePlayerStore((s) => s.navigateToArtist);
+  const artistSplitOptions = usePlayerStore(
+    useShallow((s) => ({
+      trackArtistOverrides: s.trackArtistOverrides,
+      artistStringOverrides: s.artistStringOverrides,
+      knownCommaArtists: s.knownCommaArtists,
+      verifiedCommaArtistsCache: s.verifiedCommaArtistsCache,
+    }))
+  );
 
   // Multi-Selection state & actions
   const selectedTrackIds = usePlayerStore((s) => s.selectedTrackIds);
@@ -430,7 +854,12 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
     return 1200;
   });
   const [containerHeight, setContainerHeight] = useState<number>(600);
-  const [scrollTop, setScrollTop] = useState<number>(0);
+  const scrollTopRef = useRef<number>(0);
+  const scrollRafRef = useRef<number | null>(null);
+  const [visibleRange, setVisibleRange] = useState<{ start: number; end: number }>({
+    start: 0,
+    end: 40,
+  });
 
   // Column resize live state
   const [activeResize, setActiveResize] = useState<{
@@ -507,7 +936,16 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
     if (scrollContainerRef.current) {
       scrollContainerRef.current.scrollTop = 0;
     }
-    setScrollTop(0);
+    scrollTopRef.current = 0;
+    lastScrollTopMap.set(scrollCacheKeyRef.current, 0);
+    setVisibleRange((prev) => {
+      const nextEnd = Math.min(
+        sortedTracksRef.current.length,
+        Math.ceil(containerHeightRef.current / rowHeightRef.current) + OVERSCAN_ROWS
+      );
+      if (prev.start === 0 && prev.end === nextEnd) return prev;
+      return { start: 0, end: nextEnd };
+    });
   }, []);
 
   const handleHeaderClick = useCallback(
@@ -663,7 +1101,7 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
     );
   }, [searchQuery]);
 
-  // Live 60fps ResizeObserver with zero debounce lag
+  // rAF-coalesced ResizeObserver with zero redundant commits per frame
   useEffect(() => {
     const el = scrollContainerRef.current;
     if (!el) return;
@@ -678,43 +1116,95 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
     updateSize();
 
     if (typeof ResizeObserver !== 'undefined') {
+      let resizeRafId: number | null = null;
+      let pendingW = 0;
+      let pendingH = 0;
       const ro = new ResizeObserver((entries) => {
         for (const entry of entries) {
-          const w = Math.floor(entry.contentRect.width);
-          const h = Math.floor(entry.contentRect.height);
-          if (w > 0) setContainerWidth((prev) => (prev !== w ? w : prev));
-          if (h > 0) setContainerHeight((prev) => (prev !== h ? h : prev));
+          pendingW = Math.floor(entry.contentRect.width);
+          pendingH = Math.floor(entry.contentRect.height);
+        }
+        if (resizeRafId === null) {
+          resizeRafId = requestAnimationFrame(() => {
+            resizeRafId = null;
+            if (pendingW > 0) setContainerWidth((prev) => (prev !== pendingW ? pendingW : prev));
+            if (pendingH > 0) setContainerHeight((prev) => (prev !== pendingH ? pendingH : prev));
+          });
         }
       });
       ro.observe(el);
-      return () => ro.disconnect();
+      return () => {
+        if (resizeRafId !== null) cancelAnimationFrame(resizeRafId);
+        ro.disconnect();
+      };
     }
   }, [tracks.length === 0]);
 
+  // Refs for stable window-range calculations inside rAF / callbacks
+  const rowHeight = DENSITY_ROW_HEIGHTS[trackGridDensity] || 56;
+  const containerHeightRef = useRef(containerHeight);
+  containerHeightRef.current = containerHeight;
+  const rowHeightRef = useRef(rowHeight);
+  rowHeightRef.current = rowHeight;
+
+  const commitVisibleRange = useCallback(() => {
+    const total = sortedTracksRef.current.length;
+    const rh = rowHeightRef.current;
+    const ch = containerHeightRef.current;
+    const top = scrollTopRef.current;
+    const start = Math.max(0, Math.floor(top / rh) - OVERSCAN_ROWS);
+    const end = Math.min(total, Math.ceil((top + ch) / rh) + OVERSCAN_ROWS);
+    setVisibleRange((prev) => {
+      if (prev.start === start && prev.end === end) return prev;
+      return { start, end };
+    });
+  }, []);
+
   // Save & restore vertical scroll offset across unmount/remount
   const scrollCacheKey = playlistId || activeTab || 'library';
+  const scrollCacheKeyRef = useRef(scrollCacheKey);
+  scrollCacheKeyRef.current = scrollCacheKey;
+
   useEffect(() => {
     if (autoHeight) return;
     const el = scrollContainerRef.current;
     if (!el) return;
     const saved = lastScrollTopMap.get(scrollCacheKey);
-    if (saved && saved > 0) {
-      el.scrollTop = saved;
-      setScrollTop(saved);
-    } else {
-      el.scrollTop = 0;
-      setScrollTop(0);
-    }
-  }, [scrollCacheKey, autoHeight]);
+    const nextTop = saved && saved > 0 ? saved : 0;
+    el.scrollTop = nextTop;
+    scrollTopRef.current = nextTop;
+    commitVisibleRange();
+  }, [scrollCacheKey, autoHeight, commitVisibleRange]);
+
+  // Recompute visible range when viewport height, row height, or list length changes
+  useEffect(() => {
+    if (autoHeight) return;
+    commitVisibleRange();
+  }, [autoHeight, containerHeight, rowHeight, sortedTracks.length, commitVisibleRange]);
+
+  useEffect(() => {
+    return () => {
+      if (scrollRafRef.current !== null) {
+        cancelAnimationFrame(scrollRafRef.current);
+        scrollRafRef.current = null;
+      }
+    };
+  }, []);
 
   const handleScroll = useCallback(
     (e: React.UIEvent<HTMLDivElement>) => {
       if (autoHeight) return;
       const top = e.currentTarget.scrollTop;
-      setScrollTop(top);
+      scrollTopRef.current = top;
       lastScrollTopMap.set(scrollCacheKey, top);
+      if (scrollRafRef.current === null) {
+        scrollRafRef.current = requestAnimationFrame(() => {
+          scrollRafRef.current = null;
+          commitVisibleRange();
+        });
+      }
     },
-    [autoHeight, scrollCacheKey]
+    [autoHeight, scrollCacheKey, commitVisibleRange]
   );
 
   // Ordered visible column IDs: order and art are pinned at start
@@ -1068,24 +1558,14 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
   );
 
   // Virtualization window
-  const rowHeight = DENSITY_ROW_HEIGHTS[trackGridDensity] || 56;
   const orderCfg = ORDER_DENSITY_CONFIG[trackGridDensity] || ORDER_DENSITY_CONFIG.normal;
   const actionCfg = ACTION_DENSITY_CONFIG[trackGridDensity] || ACTION_DENSITY_CONFIG.normal;
   const totalContentHeight = autoHeight
     ? sortedTracks.length * rowHeight
     : sortedTracks.length * rowHeight + rowHeight * 2;
 
-  const { startIndex, endIndex } = useMemo(() => {
-    if (autoHeight) {
-      return { startIndex: 0, endIndex: sortedTracks.length };
-    }
-    const start = Math.max(0, Math.floor(scrollTop / rowHeight) - OVERSCAN_ROWS);
-    const end = Math.min(
-      sortedTracks.length,
-      Math.ceil((scrollTop + containerHeight) / rowHeight) + OVERSCAN_ROWS
-    );
-    return { startIndex: start, endIndex: end };
-  }, [autoHeight, scrollTop, containerHeight, rowHeight, sortedTracks.length]);
+  const startIndex = autoHeight ? 0 : Math.min(visibleRange.start, sortedTracks.length);
+  const endIndex = autoHeight ? sortedTracks.length : Math.min(visibleRange.end, sortedTracks.length);
 
   const visibleRows = useMemo(
     () => sortedTracks.slice(startIndex, endIndex),
@@ -1107,335 +1587,94 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
     }, 900);
   }, []);
 
-  const renderCell = (colId: TrackColumnId, track: Track, idx: number, isCurrentPlaying: boolean) => {
-    switch (colId) {
-      case 'order': {
-        return (
-          <div className="w-full h-full flex items-center justify-center tabular-nums text-zinc-400">
-            <button
-              type="button"
-              aria-label={isCurrentPlaying && isPlaying ? `Pause ${track.title}` : `Play ${track.title}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                if (usePlayerStore.getState().currentTrack?.id === track.id) {
-                  togglePlay();
-                } else {
-                  playTrack(track, sortedTracksRef.current);
-                }
-              }}
-              onDoubleClick={(e) => e.stopPropagation()}
-              className={`${orderCfg.buttonClass} rounded-full flex items-center justify-center transition-transform hover:scale-105 cursor-pointer`}
-            >
-              {isCurrentPlaying ? (
-                isPlaying ? (
-                  <Pause
-                    className={`${orderCfg.iconClass} fill-current`}
-                    style={{ color: 'var(--color-stop-1, #6366f1)' }}
-                  />
-                ) : (
-                  <Play
-                    className={`${orderCfg.iconClass} fill-current ml-0.5`}
-                    style={{ color: 'var(--color-stop-1, #6366f1)' }}
-                  />
-                )
-              ) : (
-                <>
-                  <span className={`group-hover/row:hidden text-zinc-400 font-medium tabular-nums ${orderCfg.textClass}`}>
-                    {originalIndexMap.get(track.id) ?? idx + 1}
-                  </span>
-                  <Play
-                    className={`${orderCfg.iconClass} hidden group-hover/row:block fill-current ml-0.5`}
-                    style={{ color: 'var(--color-stop-1, #6366f1)' }}
-                  />
-                </>
-              )}
-            </button>
-          </div>
-        );
+  // Stable callbacks for React.memo TrackRow
+  const handleRowClick = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>, track: Track) => {
+      if (
+        (e.target as HTMLElement)?.closest('button') ||
+        (e.target as HTMLElement)?.closest('a')
+      ) {
+        return;
       }
-      case 'art':
-        return (
-          <div className="w-full h-full flex items-center justify-center">
-            <TrackArtThumb track={track} density={trackGridDensity} />
-          </div>
-        );
-      case 'title': {
-        const rawTitle = track.title;
-        const title =
-          rawTitle && rawTitle.trim()
-            ? rawTitle
-            : track.path?.split(/[\\/]/).pop() || 'Untitled';
-        const isLinked = linkedSet.has(track.id);
-        let matchedLyricSnippet: string | null = null;
-        if (
-          trimmedSearchQuery &&
-          track.unsynced_lyrics &&
-          !track.title?.toLowerCase().includes(trimmedSearchQuery) &&
-          !track.artist?.toLowerCase().includes(trimmedSearchQuery) &&
-          !track.album?.toLowerCase().includes(trimmedSearchQuery)
-        ) {
-          const lines = track.unsynced_lyrics.split(/\r?\n/);
-          for (let i = 0; i < lines.length; i++) {
-            const clean = lines[i].replace(/\[\d+:\d+(\.\d+)?\]/g, '').trim();
-            if (clean && clean.toLowerCase().includes(trimmedSearchQuery)) {
-              matchedLyricSnippet = clean;
-              break;
-            }
-          }
-        }
-        const titleSizeClass =
-          trackGridDensity === 'massive'
-            ? 'text-xl'
-            : trackGridDensity === 'huge'
-            ? 'text-lg'
-            : trackGridDensity === 'extra-large'
-            ? 'text-base'
-            : 'text-sm';
-        const subSizeClass =
-          trackGridDensity === 'massive'
-            ? 'text-sm'
-            : trackGridDensity === 'huge'
-            ? 'text-xs'
-            : 'text-[11px]';
+      if (e.shiftKey) {
+        selectTrackRange(track.id, sortedTracksRef.current, e.ctrlKey || e.metaKey);
+      } else if (e.ctrlKey || e.metaKey) {
+        toggleSelectTrack(track.id);
+      } else {
+        selectSingleTrack(track.id);
+      }
+    },
+    [selectTrackRange, toggleSelectTrack, selectSingleTrack]
+  );
 
-        return (
-          <div className="flex flex-col justify-center h-full min-w-0 pr-2 w-full">
-            {matchedLyricSnippet && (
-              <span
-                className="text-[10px] text-zinc-400 font-medium tracking-tight truncate leading-tight select-none mb-0.5"
-                title={`Lyrics match: "${matchedLyricSnippet}"`}
-              >
-                Lyrics match
-              </span>
-            )}
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span
-                title={title}
-                className={`truncate font-medium min-w-0 leading-snug ${titleSizeClass}`}
-                style={
-                  isCurrentPlaying
-                    ? { color: 'var(--color-stop-1, #6366f1)', fontWeight: 700 }
-                    : track.missing_since
-                    ? { color: '#a1a1aa' }
-                    : { color: '#ffffff' }
-                }
-              >
-                {title}
-              </span>
-              {isLinked && (
-                <span
-                  className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border shrink-0 leading-none gap-1"
-                  style={{
-                    backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
-                    borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 40%, transparent)',
-                    color: 'var(--color-stop-1, #6366f1)',
-                  }}
-                  title="Linked song pair (queues together in shuffle & transitions gaplessly)"
-                >
-                  <Link2 className="w-2.5 h-2.5" />
-                  <span>Linked</span>
-                </span>
-              )}
-              {track.missing_since && (
-                <span
-                  className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border shrink-0 leading-none"
-                  style={{
-                    backgroundColor: 'color-mix(in srgb, var(--color-stop-3, #ec4899) 20%, transparent)',
-                    borderColor: 'color-mix(in srgb, var(--color-stop-3, #ec4899) 40%, transparent)',
-                    color: 'var(--color-stop-3, #ec4899)',
-                  }}
-                  title="Audio file is currently missing on disk (retained for 24h before automatic deletion)"
-                >
-                  Missing
-                </span>
-              )}
-            </div>
-            {showSubArtistUnderTitle && (
-              <div className="flex items-center min-w-0 leading-none mt-0.5">
-                <ArtistLinks
-                  track={track}
-                  className={`text-zinc-400 leading-tight ${subSizeClass}`}
-                  fallbackClassName={`text-zinc-500 leading-tight ${subSizeClass}`}
-                />
-              </div>
-            )}
-          </div>
-        );
+  const handleRowDoubleClick = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>, track: Track) => {
+      if (
+        (e.target as HTMLElement)?.closest('button') ||
+        (e.target as HTMLElement)?.closest('a')
+      ) {
+        return;
       }
-      case 'artist': {
-        const sizeClass =
-          trackGridDensity === 'massive'
-            ? 'text-base'
-            : trackGridDensity === 'huge'
-            ? 'text-sm'
-            : 'text-xs';
-        return (
-          <div className="flex items-center h-full w-full min-w-0 overflow-hidden pr-2">
-            <ArtistLinks
-              track={track}
-              className={`text-zinc-300 ${sizeClass}`}
-              fallbackClassName={`text-zinc-400 ${sizeClass}`}
-            />
-          </div>
-        );
-      }
-      case 'album': {
-        const sizeClass =
-          trackGridDensity === 'massive'
-            ? 'text-base'
-            : trackGridDensity === 'huge'
-            ? 'text-sm'
-            : 'text-xs';
-        const value = track.album;
-        const hasLink = Boolean(value && value !== 'Unknown Album');
-        return (
-          <div className="flex items-center h-full w-full min-w-0 overflow-hidden pr-2">
-            {hasLink ? (
-              <span
-                title={value}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  navigateToAlbum(value);
-                }}
-                className={`truncate text-zinc-400 hover:underline hover:text-indigo-400 cursor-pointer min-w-0 max-w-full ${sizeClass}`}
-              >
-                {value}
-              </span>
-            ) : (
-              <span className={`truncate text-zinc-500 ${sizeClass}`}>{value || '—'}</span>
-            )}
-          </div>
-        );
-      }
-      case 'date':
-      case 'genre':
-      case 'duration':
-      case 'bitrate':
-      case 'sampleRate':
-      case 'bitDepth': {
-        const sizeClass =
-          trackGridDensity === 'massive'
-            ? 'text-base'
-            : trackGridDensity === 'huge'
-            ? 'text-sm'
-            : 'text-xs';
-        const isRight = colId === 'duration';
-        const isTabular = colId !== 'genre';
-        let text = '—';
-        if (colId === 'date') text = track.year ? String(track.year) : '—';
-        else if (colId === 'genre') text = track.genre || '—';
-        else if (colId === 'duration') text = formatDuration(track.duration_secs);
-        else if (colId === 'bitrate')
-          text = track.bit_rate_kbps ? `${track.bit_rate_kbps} kbps` : '—';
-        else if (colId === 'sampleRate')
-          text = track.sample_rate ? `${(track.sample_rate / 1000).toFixed(1)} kHz` : '—';
-        else if (colId === 'bitDepth') text = track.bit_depth ? `${track.bit_depth}-bit` : '—';
+      playTrack(track, sortedTracksRef.current);
+    },
+    [playTrack]
+  );
 
-        return (
-          <div
-            className={`flex items-center h-full w-full min-w-0 ${
-              isRight ? 'justify-end pr-3 text-right' : 'justify-start pr-2'
-            }`}
-          >
-            <span className={`truncate text-zinc-400 ${sizeClass} ${isTabular ? 'tabular-nums' : ''}`}>
-              {text}
-            </span>
-          </div>
-        );
+  const handleRowContextMenu = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>, track: Track) => {
+      e.preventDefault();
+      openContextMenu(e.clientX, e.clientY, track, false);
+    },
+    [openContextMenu]
+  );
+
+  const handleRowPlayToggle = useCallback(
+    (track: Track) => {
+      if (usePlayerStore.getState().currentTrack?.id === track.id) {
+        togglePlay();
+      } else {
+        playTrack(track, sortedTracksRef.current);
       }
-      case 'favorite': {
-        const isLiked = likedSet.has(track.id);
-        return (
-          <div className="w-full h-full flex items-center justify-center">
-            <button
-              type="button"
-              title={isLiked ? 'Unlike' : 'Like'}
-              aria-label={isLiked ? `Unlike ${track.title}` : `Like ${track.title}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                const s = usePlayerStore.getState();
-                const selected = s.selectedTrackIds || [];
-                if (selected.length > 1 && selected.includes(track.id)) {
-                  const lSet = getLikedTrackIdSet(s.likedTrackIds);
-                  const allLiked = selected.every((id) => lSet.has(id));
-                  likeMultipleTracks(selected, !allLiked);
-                } else {
-                  toggleLikeTrack(track.id);
-                }
-              }}
-              onDoubleClick={(e) => e.stopPropagation()}
-              className={`${actionCfg.buttonClass} rounded-lg transition-all cursor-pointer flex items-center justify-center ${
-                isLiked
-                  ? 'text-pink-500 hover:scale-110'
-                  : 'text-zinc-500 opacity-0 group-hover/row:opacity-100 hover:text-white hover:bg-white/10'
-              }`}
-            >
-              <Heart className={`${actionCfg.iconClass} ${isLiked ? 'fill-pink-500' : ''}`} />
-            </button>
-          </div>
-        );
+    },
+    [togglePlay, playTrack]
+  );
+
+  const handleRowToggleLike = useCallback(
+    (track: Track) => {
+      const s = usePlayerStore.getState();
+      const selected = s.selectedTrackIds || [];
+      if (selected.length > 1 && selected.includes(track.id)) {
+        const lSet = getLikedTrackIdSet(s.likedTrackIds);
+        const allLiked = selected.every((id) => lSet.has(id));
+        likeMultipleTracks(selected, !allLiked);
+      } else {
+        toggleLikeTrack(track.id);
       }
-      case 'playNext':
-      case 'addToQueue': {
-        const isPlayNext = colId === 'playNext';
-        return (
-          <div className="w-full h-full flex items-center justify-center">
-            <button
-              type="button"
-              title={isPlayNext ? 'Play Next' : 'Add to Queue'}
-              onClick={(e) => {
-                e.stopPropagation();
-                const ctx = getContextTracks(track);
-                if (ctx.length > 1) {
-                  if (isPlayNext) playNextTracks(ctx);
-                  else addTracksToQueue(ctx);
-                } else {
-                  if (isPlayNext) playNext(track);
-                  else addToQueue(track);
-                }
-                handleQueueFlash(e.currentTarget);
-              }}
-              onDoubleClick={(e) => e.stopPropagation()}
-              className={`${actionCfg.buttonClass} rounded-lg text-zinc-400 opacity-0 group-hover/row:opacity-100 hover:text-white hover:bg-white/10 transition-all cursor-pointer flex items-center justify-center`}
-            >
-              {isPlayNext ? (
-                <ListPlus className={actionCfg.iconClass} />
-              ) : (
-                <ListEnd className={actionCfg.iconClass} />
-              )}
-            </button>
-          </div>
-        );
+    },
+    [likeMultipleTracks, toggleLikeTrack]
+  );
+
+  const handleRowQueueAction = useCallback(
+    (track: Track, isPlayNext: boolean, btn: HTMLButtonElement | null) => {
+      const ctx = getContextTracks(track);
+      if (ctx.length > 1) {
+        if (isPlayNext) playNextTracks(ctx);
+        else addTracksToQueue(ctx);
+      } else {
+        if (isPlayNext) playNext(track);
+        else addToQueue(track);
       }
-      case 'addToPlaylist':
-      case 'actions': {
-        const isPlaylistBtn = colId === 'addToPlaylist';
-        return (
-          <div className="w-full h-full flex items-center justify-center">
-            <button
-              type="button"
-              title={isPlaylistBtn ? 'Add to Playlist' : 'More Options'}
-              onClick={(e) => {
-                e.stopPropagation();
-                const rect = e.currentTarget.getBoundingClientRect();
-                openContextMenu(rect.left, rect.bottom + 4, track, isPlaylistBtn);
-              }}
-              onDoubleClick={(e) => e.stopPropagation()}
-              className={`${actionCfg.buttonClass} rounded-lg text-zinc-400 opacity-0 group-hover/row:opacity-100 hover:text-white hover:bg-white/10 transition-all cursor-pointer flex items-center justify-center`}
-            >
-              {isPlaylistBtn ? (
-                <PlusCircle className={actionCfg.iconClass} />
-              ) : (
-                <MoreVertical className={actionCfg.iconClass} />
-              )}
-            </button>
-          </div>
-        );
-      }
-      default:
-        return null;
-    }
-  };
+      handleQueueFlash(btn);
+    },
+    [getContextTracks, playNextTracks, addTracksToQueue, playNext, addToQueue, handleQueueFlash]
+  );
+
+  const handleOpenMenuForTrack = useCallback(
+    (rect: DOMRect, track: Track, isPlaylistBtn: boolean) => {
+      openContextMenu(rect.left, rect.bottom + 4, track, isPlaylistBtn);
+    },
+    [openContextMenu]
+  );
 
   return (
     <div
@@ -1811,66 +2050,37 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
                   const isSelected = selectedSet.has(track.id);
 
                   return (
-                    <div
+                    <TrackRow
                       key={track.id}
-                      data-prism-row="true"
-                      role="row"
-                      draggable={true}
-                      onDragStart={(e) => handleTrackDragStart(e, track)}
-                      onClick={(e) => {
-                        if (
-                          (e.target as HTMLElement)?.closest('button') ||
-                          (e.target as HTMLElement)?.closest('a')
-                        ) {
-                          return;
-                        }
-                        if (e.shiftKey) {
-                          selectTrackRange(track.id, sortedTracksRef.current, e.ctrlKey || e.metaKey);
-                        } else if (e.ctrlKey || e.metaKey) {
-                          toggleSelectTrack(track.id);
-                        } else {
-                          selectSingleTrack(track.id);
-                        }
-                      }}
-                      onDoubleClick={(e) => {
-                        if (
-                          (e.target as HTMLElement)?.closest('button') ||
-                          (e.target as HTMLElement)?.closest('a')
-                        ) {
-                          return;
-                        }
-                        playTrack(track, sortedTracksRef.current);
-                      }}
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        openContextMenu(e.clientX, e.clientY, track, false);
-                      }}
-                      className={`group/row mx-1 grid items-center rounded-lg transition-colors duration-100 cursor-grab active:cursor-grabbing ${
-                        isSelected
-                          ? 'bg-[color-mix(in_srgb,var(--color-stop-1,#6366f1)_20%,transparent)] ring-1 ring-inset ring-[color-mix(in_srgb,var(--color-stop-1,#6366f1)_35%,transparent)]'
-                          : isCurrentPlaying
-                          ? 'bg-[color-mix(in_srgb,var(--color-stop-1,#6366f1)_12%,transparent)] hover:bg-[color-mix(in_srgb,var(--color-stop-1,#6366f1)_16%,transparent)]'
-                          : 'hover:bg-white/[0.05]'
-                      }`}
-                      style={
-                        autoHeight
-                          ? { height: rowHeight, gridTemplateColumns }
-                          : {
-                              position: 'absolute',
-                              top: idx * rowHeight,
-                              left: 0,
-                              right: 0,
-                              height: rowHeight,
-                              gridTemplateColumns,
-                            }
-                      }
-                    >
-                      {orderedVisibleColumnIds.map((colId) => (
-                        <div key={colId} role="cell" className="h-full min-w-0 overflow-hidden">
-                          {renderCell(colId, track, idx, isCurrentPlaying)}
-                        </div>
-                      ))}
-                    </div>
+                      track={track}
+                      idx={idx}
+                      originalIndex={originalIndexMap.get(track.id) ?? idx + 1}
+                      isCurrentPlaying={isCurrentPlaying}
+                      isPlaying={isCurrentPlaying && isPlaying}
+                      isSelected={isSelected}
+                      isLiked={likedSet.has(track.id)}
+                      isLinked={linkedSet.has(track.id)}
+                      orderedVisibleColumnIds={orderedVisibleColumnIds}
+                      gridTemplateColumns={gridTemplateColumns}
+                      rowHeight={rowHeight}
+                      autoHeight={autoHeight}
+                      trackGridDensity={trackGridDensity}
+                      showSubArtistUnderTitle={showSubArtistUnderTitle}
+                      trimmedSearchQuery={trimmedSearchQuery}
+                      artistSplitOptions={artistSplitOptions}
+                      orderCfg={orderCfg}
+                      actionCfg={actionCfg}
+                      onRowClick={handleRowClick}
+                      onRowDoubleClick={handleRowDoubleClick}
+                      onRowContextMenu={handleRowContextMenu}
+                      onRowDragStart={handleTrackDragStart}
+                      onPlayTrack={handleRowPlayToggle}
+                      onToggleLike={handleRowToggleLike}
+                      onQueueAction={handleRowQueueAction}
+                      onOpenMenuForTrack={handleOpenMenuForTrack}
+                      onNavigateToArtist={navigateToArtist}
+                      onNavigateToAlbum={navigateToAlbum}
+                    />
                   );
                 })}
               </div>

@@ -65,6 +65,40 @@ const CompanionPairingModal = lazy(() =>
   import('./components/CompanionPairingModal').then((m) => ({ default: m.CompanionPairingModal }))
 );
 
+let cachedNoiseTileUrl: string | null | undefined;
+function getStaticNoiseTileUrl(): string | null {
+  if (cachedNoiseTileUrl !== undefined) return cachedNoiseTileUrl;
+  if (typeof document === 'undefined') {
+    cachedNoiseTileUrl = null;
+    return null;
+  }
+  try {
+    const size = 96;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      cachedNoiseTileUrl = null;
+      return null;
+    }
+    const img = ctx.createImageData(size, size);
+    const data = img.data;
+    for (let i = 0; i < data.length; i += 4) {
+      const v = (Math.random() * 255) | 0;
+      data[i] = v;
+      data[i + 1] = v;
+      data[i + 2] = v;
+      data[i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    cachedNoiseTileUrl = canvas.toDataURL('image/png');
+  } catch {
+    cachedNoiseTileUrl = null;
+  }
+  return cachedNoiseTileUrl;
+}
+
 const ViewSuspenseFallback: React.FC = () => (
   <div className="flex-1 flex items-center justify-center text-zinc-500 text-sm">
     <div className="w-5 h-5 border-2 border-zinc-500 border-t-transparent rounded-full animate-spin mr-2.5" />
@@ -102,6 +136,7 @@ export const App: React.FC = () => {
 
   const isLyricsActive = showLyricsFullscreen || activeTab === 'lyrics';
   const prebakedAmbientBg = usePrebakedBlur(ambientArt, 110, !isLyricsActive && !isMinimized);
+  const noiseTileUrl = useMemo(() => getStaticNoiseTileUrl(), []);
 
   // Dynamically extract and update theme gradient colors from album art globally across all views
   useEffect(() => {
@@ -581,14 +616,17 @@ export const App: React.FC = () => {
               }}
             />
 
-            {/* Ultra-subtle SVG fractalNoise dithering overlay to prevent 4K 8-bit gradient banding */}
-            <div
-              className="absolute inset-0 pointer-events-none opacity-[0.032] mix-blend-overlay"
-              style={{
-                backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`,
-                backgroundSize: '180px 180px',
-              }}
-            />
+            {/* Ultra-subtle static monochrome PNG noise tile to prevent 4K 8-bit gradient banding without SVG filter / blend-mode cost */}
+            {noiseTileUrl && (
+              <div
+                className="absolute inset-0 pointer-events-none opacity-[0.028]"
+                style={{
+                  backgroundImage: `url(${noiseTileUrl})`,
+                  backgroundRepeat: 'repeat',
+                  backgroundSize: '96px 96px',
+                }}
+              />
+            )}
           </div>
         )}
 
@@ -599,7 +637,7 @@ export const App: React.FC = () => {
               <Sidebar />
               <main
                 className={cn(
-                  'flex-1 flex flex-col min-w-0 overflow-hidden my-2 mr-2 rounded-2xl bg-white/[0.025] border border-white/[0.045] backdrop-blur-2xl shadow-[inset_0_1px_0_rgba(255,255,255,0.055),0_12px_40px_rgba(0,0,0,0.24)] transition-[margin] duration-200',
+                  'flex-1 flex flex-col min-w-0 overflow-hidden my-2 mr-2 rounded-2xl bg-white/[0.03] border border-white/[0.045] shadow-[inset_0_1px_0_rgba(255,255,255,0.055),0_12px_40px_rgba(0,0,0,0.24)] transition-[margin] duration-200',
                   isSidebarVisible ? 'ml-1' : 'ml-2',
                 )}
               >
@@ -627,28 +665,33 @@ export const App: React.FC = () => {
           </Suspense>
         )}
 
-        {/* Queue Drawer Overlay */}
-        <QueueDrawer
-          isOpen={isQueueOpen}
-          onClose={() => usePlayerStore.setState({ isQueueOpen: false })}
-        />
-
-        {/* Global Tooltip Host */}
-        <GlobalTooltipHost />
-
-        {/* Link Track Modal */}
-        <Suspense fallback={null}>
-          <LinkTrackModal />
-        </Suspense>
-
-        {/* Companion QR Pairing Modal */}
-        {isPairingModalOpen && (
-          <Suspense fallback={null}>
-            <CompanionPairingModal
-              open={isPairingModalOpen}
-              onClose={() => setIsPairingModalOpen(false)}
+        {/* Overlays unmounted when minimized to release UI layers and global document listeners */}
+        {!isMinimized && (
+          <>
+            {/* Queue Drawer Overlay */}
+            <QueueDrawer
+              isOpen={isQueueOpen}
+              onClose={() => usePlayerStore.setState({ isQueueOpen: false })}
             />
-          </Suspense>
+
+            {/* Global Tooltip Host */}
+            <GlobalTooltipHost />
+
+            {/* Link Track Modal */}
+            <Suspense fallback={null}>
+              <LinkTrackModal />
+            </Suspense>
+
+            {/* Companion QR Pairing Modal */}
+            {isPairingModalOpen && (
+              <Suspense fallback={null}>
+                <CompanionPairingModal
+                  open={isPairingModalOpen}
+                  onClose={() => setIsPairingModalOpen(false)}
+                />
+              </Suspense>
+            )}
+          </>
         )}
       </div>
   );

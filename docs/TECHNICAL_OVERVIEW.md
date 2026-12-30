@@ -79,26 +79,28 @@ Rust Native Core (src-tauri/)
 
 ### Live Runtime Measurements (Full Process Tree: Rust + WebView2, 12 Samples Each)
 
-| State | Private RAM (Actual)¹ | Total Working Set² | Avg CPU | Avg GPU |
+| State | Private RAM (Actual)¹ | Total Working Set² | Avg CPU | Avg GPU³ |
 | :--- | :---: | :---: | :---: | :---: |
 | **Background / Minimized (Playing)** | **198.0 MB** *(Rust 6.8 MB + WebView2 191.2 MB)* | 505.9 MB | 0.1% | 0.0% |
 | **Foreground — Library (Playing)** | **205.1 MB** *(Rust 10.0 MB + WebView2 195.1 MB)* | 516.9 MB | 0.1% | 0.9% |
 | **Foreground — Word-Synced Lyrics (Playing)** | **226.8 MB** *(Rust 18.6 MB + WebView2 208.2 MB)* | 558.1 MB | 1.1% | 10.2% |
 
-<sub>¹ **Private Working Set:** Memory exclusively used by Prism's Rust backend and WebView2 processes (matches Task Manager's Memory column).<br>² **Total Working Set:** Includes shared OS libraries and Edge WebView2 system DLLs mapped across processes.</sub>
+<sub>¹ **Private Working Set:** Memory exclusively used by Prism's Rust backend and WebView2 processes (matches Task Manager's Memory column).<br>² **Total Working Set:** Includes shared OS libraries and Edge WebView2 system DLLs mapped across processes.<br>³ **GPU %:** Filtered strictly to Prism's WebView2 GPU child process (`3D` compositor engine). Windows reports GPU utilization relative to the GPU's *current* idle P-state clock, so ~10% on an RTX 4070 compositing 60 FPS word-synced lyrics over a blurred ambient backdrop at 4K represents minimal real wattage/load.</sub>
 
 ### Disk & Storage Footprint
 
 | Store / Cache | Size | Notes |
 | :--- | :---: | :--- |
 | Installed binary (`prism_music_player.exe`) | 11.8 MB | Native Tauri v2 + Rust executable |
-| `library.db` | 23.1 MB | 1,074 tracks, tags, 1,484 palettes, 1,047 semantic embeddings, lyric metrics, analysis cache |
+| `library.db`⁴ | 23.1 MB | 1,074 tracks, tags, 1,484 palettes, 1,047 semantic embeddings, lyric metrics, analysis cache |
 | `listening_stats.db` | 1.7 MB | 9,564 local SQLite listening events (+ WAL) |
 | `playback_state.db` | 0.7 MB | 1,074-track active queue and playback resumption state |
 | `art_thumbs/` | 23.2 MB | 3,148 on-demand resized JPEG cover art thumbnails |
 | `artist_images/` | 28.8 MB | 597 cached artist portraits |
 | `models/` *(optional)* | 33.4 MB | Offline ONNX `all-MiniLM-L6-v2` model for Ray Smart Match |
-| `EBWebView/` | 287.1 MB | Windows Edge WebView2 runtime cache (`%LOCALAPPDATA%`) |
+| `EBWebView/`⁵ | 287.1 MB | Windows Edge WebView2 runtime cache (`%LOCALAPPDATA%`) |
+
+<sub>⁴ **Why `library.db` is 23.1 MB:** Roughly half (11.3 MB / 2,899 pages) is un-reclaimed SQLite freelist space left over from past folder swaps and re-scans prior to a `VACUUM`. Actual live data is ~11.8 MB (including 5.8 MB of embedded lyrics text across 1,074 tracks, the FTS5 full-text search index, and 1,047 semantic embedding vectors).<br>⁵ **`EBWebView/` (287.1 MB):** Standard Chromium/Edge WebView2 profile and shader/HTTP cache managed by Windows, not Prism application data.</sub>
 
 ### Reproducible Benchmark Protocol
 

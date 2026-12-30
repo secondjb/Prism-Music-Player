@@ -52,13 +52,13 @@ Grab the latest Windows installer (`.msi` / `.exe`) from **[GitHub Releases](htt
 
 Measured on the `v1.0.0` Windows release build (Ryzen 7 7800X3D, RTX 4070, 32 GB RAM, Windows 11, 4K display at 150% scaling) across 12 samples per state with a **1,074-track / 41.6 GB library (99.4% FLAC, 179 Hi-Res tracks)**, 100% ReplayGain tags, offline ONNX embeddings, Companion Sync, and dynamic album-art theming enabled. Full storage breakdown and reproducible PowerShell script: **[Technical Overview → Benchmarks](docs/TECHNICAL_OVERVIEW.md#benchmarks--resource-footprint)**.
 
-| App State | Private RAM (Actual)¹ | Total Working Set² | Avg CPU | Avg GPU |
+| App State | Private RAM (Actual)¹ | Total Working Set² | Avg CPU | Avg GPU³ |
 | :--- | :---: | :---: | :---: | :---: |
 | **Background / Minimized (Playing)** | **198.0 MB** *(Rust 6.8 MB + WebView2 191.2 MB)* | 505.9 MB | 0.1% | 0.0% |
 | **Foreground — Library (Playing)** | **205.1 MB** *(Rust 10.0 MB + WebView2 195.1 MB)* | 516.9 MB | 0.1% | 0.9% |
 | **Foreground — Word-Synced Lyrics** | **226.8 MB** *(Rust 18.6 MB + WebView2 208.2 MB)* | 558.1 MB | 1.1% | 10.2% |
 
-<sub>¹ **Private Working Set:** Memory uniquely allocated by Prism (Rust + WebView2) that isn't shared with other apps — closest to what Windows Task Manager reports.<br>² **Total Working Set:** All resident pages including shared OS and Edge WebView2 system DLLs.</sub>
+<sub>¹ **Private Working Set:** Memory uniquely allocated by Prism (Rust + WebView2) that isn't shared with other apps — closest to what Windows Task Manager reports.<br>² **Total Working Set:** All resident pages including shared OS and Edge WebView2 system DLLs.<br>³ **GPU %:** Filtered strictly to Prism's WebView2 GPU process (`3D` compositor engine). Windows reports GPU % relative to the GPU's *current* idle clock state, so ~10% on an RTX 4070 animating 60 FPS word-synced lyrics over a blurred ambient backdrop at 4K is minimal actual load/wattage.</sub>
 
 ## Quick Start
 

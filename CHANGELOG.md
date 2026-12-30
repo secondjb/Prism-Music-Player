@@ -10,24 +10,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.0.0] - 2026-12-30
 
 ### Added
-- Native virtualized `TrackTableView`, `AlbumGrid`, and `ArtistsGrid` with grouped views, stats sorting, multi-select, and compact 2-column table customization.
-- Frameless desktop shell with translucent glass surfaces, dithered ambient backdrop, bundled Rubik and Plus Jakarta Sans typography, and a floating non-blocking Queue drawer.
-- Dedicated Companion Sync view with Wi-Fi LAN/USB routing, paired device management, and secret rotation.
-- Continuous slider Sleep Timer supporting minutes and track counts with custom numeric entry.
-- Persisted `track_analysis_cache` across folder swaps, inline folder picker modal, and automatic ReplayGain scanning for newly added tracks.
-- Multi-select lyrics search routing, streaming provider results, Apple Music rate-limit circle-back retries, and Shuffle playback in Ray Curator.
-- Reproducible Windows benchmark script (`scripts/benchmark-prism.ps1`) and full visual Feature Tour (`docs/FEATURES.md`).
+- **UI & Shell Overhaul**: Frameless translucent desktop shell, dithered ambient backdrop, bundled Rubik and Plus Jakarta Sans typography, unified frosted-glass modals/dropdowns, and a floating non-blocking Queue drawer.
+- **Native Virtualized Views**: Replaced RevoGrid with a zero-dependency native virtualized `TrackTableView`, plus redesigned and virtualized `AlbumGrid`, `ArtistsGrid`, `PlaylistView`, and `FilterView` with grouped modes, stats sorting, multi-select, and a compact 2-column Table Customization popover.
+- **Ray Curator & Offline Smart Match**: Local prompt-based music curation with curated genre/mood/activity/language tags, FTS5 full-text search, streaming TTML/eLRC `lyric_metrics`, AND/OR filter toggles, saved chats, Shuffle playback, queue undo, optional offline ONNX semantic search (`all-MiniLM-L6-v2` INT8 with SHA-256 verification), and an optional loopback-only `127.0.0.1:9877` `prism_mcp` bridge.
+- **Listening Stats Redesign**: Pure-SVG analytics dashboard with 24-hour listening clocks, a 52-week activity heatmap, listening history trends, day-of-week rhythm, and anonymized Top Tracks/Artists/Albums leaderboards.
+- **Multi-Artist & Search Improvements**: Multi-value artist splitting with comma preservation, cached artist portraits (`artist_images/`), and relevance-ranked search across title, artist, album, and lyrics.
+- **Companion Sync & Stats-Only Mode**: Dedicated Companion Sync page with Wi-Fi LAN/USB routing, mDNS/UDP discovery, Stats-Only Sync mode, paired device management, resilient LAN reconnect, and secret key rotation.
+- **Continuous Slider Sleep Timer**: Time and track-count sleep timer with snap stops and tap-to-enter custom numeric input.
+- **Lyrics Discovery & Mini Player**: Multi-select lyrics search routing, streaming provider results, Apple Music rate-limit circle-back retries, Mini Player font picker and volume toggle, and Application Default lyrics font.
+- **Library & Analysis Persistence**: Migrated library and playback state to SQLite WAL (`library.db`, `playback_state.db`), persisted `track_analysis_cache` across folder swaps, added an inline folder picker modal, and enabled automatic ReplayGain scanning for newly added tracks.
+- **Documentation & Benchmarks**: Added `docs/FEATURES.md` (22 4K WebP screenshots), `docs/TECHNICAL_OVERVIEW.md`, `docs/DESIGN.md`, and the reproducible Windows benchmark script (`scripts/benchmark-prism.ps1`).
 
 ### Changed
 - Removed MUI, Emotion, RevoGrid, and Framer Motion in favor of owned Tailwind CSS v4 + `@base-ui/react` primitives and native CSS/WAAPI transitions (-127 KB JS).
-- Rebuilt Listening Stats with pure-SVG 24-hour clocks, a 52-week heatmap, and leaderboards.
-- Stored compact CJK romanization overlays in SQLite and moved tokenization into an ephemeral self-destructing Web Worker.
-- Replaced green queue flash with themed checkmark feedback and unified all modals/dropdowns onto frosted glass surfaces.
+- Upgraded album-art color extraction to OKLCH perceptual scoring with race guards and persistent 6-stop palettes.
+- Stored compact CJK romanization overlays in SQLite and isolated tokenization in an ephemeral self-destructing Web Worker.
+- Upgraded `rubato` audio resampler quality, added Windows hot-plug audio endpoint recovery (`IMMNotificationClient`), and extracted shared Rust logic into `prism_core`.
+- Enabled `sccache` in GitHub Actions release builds and enabled `macos-private-api` for macOS universal builds.
 
 ### Fixed
-- Eliminated lyric line re-wrapping during scaling, fixed manual scroll resistance in lyrics auto-scroll, and added window drag regions to the lyrics header.
-- Canceled in-flight scans on folder change, deprioritized background analysis threads, and preserved track order across folder swaps.
-- Fixed 4K compositing jank, thumbnail RAM retention, Sleep Timer slider lag, and BottomBar layout balance.
+- **Audio & Playback**: Drained EOF ring buffer to stop early cutoffs in gapless transitions, fixed premature EOF when resuming from saved positions, fixed Repeat All reshuffle edge cases, canceled in-flight scans on folder change, and deprioritized background analysis threads.
+- **Lyrics & Mini Player**: Eliminated lyric line re-wrapping during scaling, fixed manual scroll resistance in auto-scroll, fixed instrumental interlude seeking, re-synced active line on layout changes, opened pop-out asynchronously, and added window drag regions to the lyrics header.
+- **Performance & Memory**: Eliminated 4K compositing jank, dropped minimized CPU/GPU usage via paused polling, capped thumbnail/LRU memory, prevented descender clipping in `TrackTableView`, and fixed Sleep Timer slider lag and BottomBar layout balance.
+- **Library & Sync**: Preserved track order across folder swaps, invalidated cached album art when files change, prevented stale artwork from poisoning album palette caches, and stabilized Stats-Only Sync transitions.
+- **macOS CI**: Resolved `E0599` on `WebviewWindowBuilder::transparent` in `open_lyrics_popout` so macOS universal builds succeed.
 
 ---
 

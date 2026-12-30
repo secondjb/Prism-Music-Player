@@ -94,35 +94,33 @@ export const Header: React.FC = () => {
 
       {/* Search Input & Settings Button */}
       <div className="flex items-center gap-3 sm:gap-4 shrink-0">
-        <div
+        <Input
+          value={searchQuery}
+          onChange={handleChange}
+          placeholder="Search tracks, artists, or 'replaygain:0'..."
+          title="Search tracks, artists, albums, or type 'replaygain:0' / 'replaygain:missing' to find tracks without tags or at 0.00 dB"
+          startAdornment={<Search size={20} className="text-zinc-400" />}
+          endAdornment={
+            searchQuery ? (
+              <IconButton
+                size="sm"
+                variant="ghost"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                className="p-0.5 text-zinc-400 hover:text-white"
+              >
+                <X size={14} />
+              </IconButton>
+            ) : undefined
+          }
           className={cn(
-            'relative w-[180px] sm:w-[240px] md:w-[300px] rounded-xl bg-white/5 border flex items-center px-3 py-1 transition-[border-color,box-shadow] duration-200',
-            'focus-within:border-accent focus-within:shadow-[0_0_12px_color-mix(in_srgb,var(--color-stop-1,#6366f1)_25%,transparent)]',
+            'relative w-[180px] sm:w-[240px] md:w-[300px] rounded-xl bg-white/5 px-3 py-1',
             searchQuery.trim()
               ? 'border-accent shadow-[0_0_12px_color-mix(in_srgb,var(--color-stop-1,#6366f1)_25%,transparent)]'
               : 'border-white/10',
           )}
-        >
-          <Search size={20} className="text-zinc-400 mr-2 shrink-0" />
-          <Input
-            value={searchQuery}
-            onChange={handleChange}
-            placeholder="Search tracks, artists, or 'replaygain:0'..."
-            title="Search tracks, artists, albums, or type 'replaygain:0' / 'replaygain:missing' to find tracks without tags or at 0.00 dB"
-            className="bg-transparent border-0 p-0 text-[13px] text-white placeholder:text-zinc-500 shadow-none ring-0 focus:ring-0 focus:border-0 focus:outline-none focus-visible:ring-0"
-          />
-          {searchQuery && (
-            <IconButton
-              size="sm"
-              variant="ghost"
-              onClick={() => setSearchQuery('')}
-              aria-label="Clear search"
-              className="p-0.5 text-zinc-400 hover:text-white"
-            >
-              <X size={14} />
-            </IconButton>
-          )}
-        </div>
+          inputClassName="h-7 text-[13px] placeholder:text-zinc-500"
+        />
 
         {/* Android Companion Pairing Button */}
         <Tooltip

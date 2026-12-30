@@ -7,11 +7,18 @@ import {
 } from 'react';
 import { cn } from '../../utils/cn';
 
+export const INPUT_FOCUS_WITHIN_CLASS =
+  'transition-[border-color,box-shadow] duration-200 focus-within:border-accent focus-within:shadow-[0_0_12px_color-mix(in_srgb,var(--color-stop-1,#6366f1)_25%,transparent)]';
+
+export const INPUT_ACTIVE_GLOW_CLASS =
+  'border-accent shadow-[0_0_12px_color-mix(in_srgb,var(--color-stop-1,#6366f1)_25%,transparent)]';
+
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   startAdornment?: ReactNode;
   endAdornment?: ReactNode;
   error?: boolean;
   fullWidth?: boolean;
+  inputClassName?: string;
   ref?: Ref<HTMLInputElement>;
 }
 
@@ -21,14 +28,15 @@ export function Input({
   error = false,
   fullWidth = false,
   className,
+  inputClassName,
   ref,
   ...props
 }: InputProps) {
   return (
     <div
       className={cn(
-        'inline-flex items-center gap-2 rounded-lg border bg-white/5 px-3 text-sm text-white transition-colors',
-        'focus-within:border-accent/70 focus-within:ring-1 focus-within:ring-accent/40',
+        'inline-flex items-center gap-2 rounded-lg border bg-white/5 px-3 text-sm text-white',
+        INPUT_FOCUS_WITHIN_CLASS,
         error ? 'border-red-500/70' : 'border-white/15',
         fullWidth && 'w-full',
         className
@@ -42,7 +50,10 @@ export function Input({
       <input
         ref={ref}
         aria-invalid={error || undefined}
-        className="h-9 w-full bg-transparent text-sm text-white placeholder:text-white/40 focus:outline-none disabled:opacity-50"
+        className={cn(
+          'prism-input-bare h-9 w-full bg-transparent border-0 p-0 text-sm text-white placeholder:text-white/40 shadow-none ring-0 focus:outline-none focus:ring-0 focus:border-0 disabled:opacity-50',
+          inputClassName
+        )}
         {...props}
       />
       {endAdornment && (
@@ -80,8 +91,8 @@ export function TextField({
   const fieldId = id ?? generatedId;
 
   const baseControlClasses = cn(
-    'rounded-lg border bg-white/5 px-3 text-sm text-white placeholder:text-white/40 transition-colors',
-    'focus:outline-none focus:border-accent/70 focus:ring-1 focus:ring-accent/40',
+    'rounded-lg border bg-white/5 px-3 text-sm text-white placeholder:text-white/40 transition-[border-color,box-shadow] duration-200',
+    'focus:outline-none focus:border-accent focus:shadow-[0_0_12px_color-mix(in_srgb,var(--color-stop-1,#6366f1)_25%,transparent)]',
     'disabled:opacity-50',
     error ? 'border-red-500/70' : 'border-white/15',
     fullWidth && 'w-full'

@@ -14,6 +14,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   IconButton,
+  INPUT_FOCUS_WITHIN_CLASS,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -915,7 +916,7 @@ export const ChatView: React.FC = () => {
                 e.preventDefault();
                 sendMessage(inputValue);
               }}
-              className="w-full max-w-[640px] flex items-center gap-2 px-3.5 py-2 rounded-[18px] bg-zinc-900/78 border border-white/14 backdrop-blur-xl shadow-[0_10px_30px_rgba(0,0,0,0.28)]"
+              className={`w-full max-w-[640px] flex items-center gap-2 px-3.5 py-2 rounded-[18px] bg-zinc-900/78 border border-white/14 backdrop-blur-xl shadow-[0_10px_30px_rgba(0,0,0,0.28)] ${INPUT_FOCUS_WITHIN_CLASS}`}
             >
               <input
                 ref={inputRef}
@@ -929,7 +930,7 @@ export const ChatView: React.FC = () => {
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
                 disabled={isLoading}
-                className="w-full bg-transparent text-sm text-white placeholder:text-zinc-500 px-1.5 py-1 focus:outline-none disabled:opacity-50"
+                className="prism-input-bare w-full bg-transparent border-0 shadow-none ring-0 text-sm text-white placeholder:text-zinc-500 px-1.5 py-1 focus:outline-none focus:ring-0 focus:border-0 disabled:opacity-50"
               />
               <IconButton
                 type="submit"
@@ -1432,7 +1433,7 @@ export const ChatView: React.FC = () => {
             e.preventDefault();
             sendMessage(inputValue);
           }}
-          className="flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-zinc-900/72 border border-white/10 backdrop-blur-xl"
+          className={`flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-zinc-900/72 border border-white/10 backdrop-blur-xl ${INPUT_FOCUS_WITHIN_CLASS}`}
         >
           <input
             ref={inputRef}
@@ -1445,7 +1446,7 @@ export const ChatView: React.FC = () => {
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value)}
             disabled={isLoading}
-            className="w-full bg-transparent text-[13.5px] text-white placeholder:text-zinc-500 px-1.5 py-1 focus:outline-none disabled:opacity-50"
+            className="prism-input-bare w-full bg-transparent border-0 shadow-none ring-0 text-[13.5px] text-white placeholder:text-zinc-500 px-1.5 py-1 focus:outline-none focus:ring-0 focus:border-0 disabled:opacity-50"
           />
           <IconButton
             type="submit"

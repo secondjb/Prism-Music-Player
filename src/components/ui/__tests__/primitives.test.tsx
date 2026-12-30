@@ -111,18 +111,23 @@ describe('Core UI Primitives', () => {
   });
 
   describe('Input & TextField', () => {
-    it('Input renders adornments and forwards ref', () => {
+    it('Input renders adornments, forwards ref, and places focus glow on outer container only', () => {
       const ref = createRef<HTMLInputElement>();
       render(
         <Input
           ref={ref}
           placeholder="Search"
+          inputClassName="text-[13px]"
           startAdornment={<span>*</span>}
           endAdornment={<span>x</span>}
         />
       );
       const input = screen.getByPlaceholderText('Search');
+      const wrapper = input.parentElement;
       expect(ref.current).toBe(input);
+      expect(input.className).toContain('prism-input-bare');
+      expect(input.className).toContain('text-[13px]');
+      expect(wrapper?.className).toContain('focus-within:border-accent');
       expect(screen.getByText('*')).toBeInTheDocument();
       expect(screen.getByText('x')).toBeInTheDocument();
     });

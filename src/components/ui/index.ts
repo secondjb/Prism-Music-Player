@@ -20,6 +20,8 @@ export {
 export {
   Input,
   TextField,
+  INPUT_FOCUS_WITHIN_CLASS,
+  INPUT_ACTIVE_GLOW_CLASS,
   type InputProps,
   type TextFieldProps,
 } from './Input';

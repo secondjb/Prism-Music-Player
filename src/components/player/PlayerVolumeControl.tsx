@@ -93,9 +93,9 @@ export const PlayerVolumeControl: React.FC<PlayerVolumeControlProps> = ({
       ref={volContainerRef}
       style={inlineWidth}
       className={cn(
-        'group/vol items-center max-w-full min-w-[80px] sm:min-w-[128px] md:min-w-[150px] shrink-0',
+        'group/vol items-center min-w-[76px] max-w-full',
         size === 'lg' ? 'gap-2.5' : 'gap-2',
-        !width && 'w-[80px] sm:w-[128px] md:w-[172px]',
+        !width && 'flex-1 max-w-[172px]',
         showAlways ? 'flex' : 'hidden sm:flex',
       )}
     >
@@ -138,10 +138,9 @@ export const PlayerVolumeControl: React.FC<PlayerVolumeControlProps> = ({
       {showNumericInput && (
         <div
           className={cn(
-            'shrink-0 justify-end transition-opacity duration-150',
+            'shrink-0 justify-end',
             size === 'lg' ? 'w-[42px]' : 'w-9',
-            showAlways ? 'flex' : 'hidden md:flex',
-            !isEditingVol && !showAlways && 'opacity-0 group-hover/vol:opacity-100 focus-within:opacity-100',
+            showAlways ? 'flex' : 'hidden lg:flex',
           )}
         >
           {isEditingVol ? (
@@ -183,10 +182,9 @@ export const PlayerVolumeControl: React.FC<PlayerVolumeControlProps> = ({
               }}
               title="Click to type volume"
               className={cn(
-                'p-0.5 font-mono font-bold cursor-pointer bg-transparent border-0 text-right hover:brightness-125',
+                'p-0.5 tabular-nums font-semibold cursor-pointer bg-transparent border-0 text-right text-zinc-400 group-hover/vol:text-accent hover:brightness-125 transition-colors',
                 size === 'lg' ? 'text-[13px]' : 'text-[11px]',
               )}
-              style={{ color: 'var(--color-stop-1, #6366f1)' }}
             >
               {Math.round(effectiveVol * 100)}%
             </button>

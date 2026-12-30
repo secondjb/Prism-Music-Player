@@ -10,7 +10,9 @@
 
 **A fast, local desktop music player built with Tauri v2, Rust, and React 19.**
 
-Bit-perfect playback • Gapless audio • ReplayGain • Synced lyrics • Ray Curator • Android P2P sync
+Bit-perfect playback • Gapless audio • ReplayGain • Word-synced CJK lyrics • Ray Curator • Android P2P sync
+
+**[Browse the Full Feature Tour & Screenshots →](docs/FEATURES.md)**
 
 </div>
 
@@ -18,41 +20,53 @@ Bit-perfect playback • Gapless audio • ReplayGain • Synced lyrics • Ray 
 
 ## Download & Install
 
-Grab the latest Windows installer or portable build from **[GitHub Releases](https://github.com/secondjb/Prism-Music-Player/releases)**.
+Grab the latest Windows installer (`.msi` / `.exe`) from **[GitHub Releases](https://github.com/secondjb/Prism-Music-Player/releases)**.
 
 ## Features
 
-- **Bit-perfect & gapless playback** — Native Rust audio engine (`cpal` + `symphonia`) streams FLAC, MP3, AAC, ALAC, Opus, Vorbis, WAV, and AIFF up to 192 kHz with live output device switching.
-- **EBU R128 ReplayGain** — Built-in loudness scanner with real-time track/album normalization and SQLite fallback when tags aren't embedded.
-- **Virtualized 50k+ track library** — RevoGrid table with custom columns, row density presets, batch multi-select, drag-to-playlist, and song linking for multi-part suites.
-- **Synced lyrics & pop-out overlay** — Multi-provider cascade (embedded tags, local files, LRCLIB, NetEase, Unison, SyncLRC) with word/syllable karaoke, 8 animation styles, CJK romanization/translations, instrumental interlude indicators, lyric search, and an always-on-top mini player.
-- **Ray Curator (local smart search)** — Prompt-based playlist & track filtering using metadata, BPM/key, lyric metrics, and optional offline ONNX semantic search (**[Smart Match Setup](docs/SMART_MATCH_SETUP.md)**).
-- **Advanced filtering & DSP** — Filter by artist, album, genre, decade, year, format, bitrate, sample rate, BPM, and musical key.
-- **P2P companion sync** — Pair with [Prism Android](https://github.com/secondjb/Prism-Android-Music-Player) over LAN (mDNS, QR code, pairing code) or USB ADB reverse for handoff, multi-room routing, and queue/playlist/stats sync.
-- **Local listening stats** — Private SQLite analytics (play counts, listening time, top artists/tracks/genres) with an anonymize toggle for screenshots.
-- **Adaptive theming & Windows integration** — Dynamic album-art color palettes, SMTC media keys, taskbar thumbnail controls, and sleep timer.
+- **Bit-perfect & gapless playback** — Native Rust audio engine streams FLAC, ALAC, MP3, AAC, Opus, Vorbis, WAV, and AIFF up to 192 kHz / 24-bit with live WASAPI device switching, signal-path inspection, and EBU R128 ReplayGain normalization.
+- **Built for huge libraries** — Native virtualized track table, albums/artists grids, custom columns and row densities, batch multi-select, drag-to-playlist, and gapless Linked Song Suites.
+- **Word-synced lyrics & CJK support** — Karaoke syllable highlighting, 8 animation styles, Japanese/Korean/Chinese romanization and dual-language translations, a batch lyrics finder, and an always-on-top **Prism Mini** pop-out player.
+- **Smart search & deep filtering** — Filter by decade, sample rate, bitrate, BPM, musical key, lyric sync status, mood, or language—or ask **Ray Curator** for a playlist in plain English ([Smart Match Setup](docs/SMART_MATCH_SETUP.md)).
+- **Private local stats** — SQLite-backed listening dashboard with 24-hour clocks, a 52-week heatmap, and leaderboards (with a one-click anonymize toggle).
+- **Android P2P companion sync** — Pair with [Prism Android](https://github.com/secondjb/Prism-Android-Music-Player) over local Wi-Fi (QR / pairing code) or USB for playback handoff, remote control, multi-room routing, and stats sync.
+- **Adaptive design & desktop polish** — Frameless translucent shell tinted from your album art, Windows SMTC media keys, taskbar controls, and a time/track Sleep Timer.
+
+👉 **Want to see every feature up close?** Check out the **[Full Feature Tour (22 Screenshots)](docs/FEATURES.md)**.
 
 ## Screenshots
 
-| Library View | Table Customization |
+| Library View | Word-Synced Lyrics (CJK Romanization + Translation) |
 | :---: | :---: |
-| ![Main Music Library](docs/screenshots/music-library.jpg) | ![Table Customization](docs/screenshots/grid-customization.png) |
+| ![Main Music Library](docs/screenshots/music-library.webp) | ![Word-Synced Korean Romanized Lyrics](docs/screenshots/lyrics-korean-romanized-translation.webp) |
 
-| Advanced Filter | Synced Lyrics |
+| Audio Signal Path & Hi-Res Output | Advanced Filter |
 | :---: | :---: |
-| ![Advanced Filter](docs/screenshots/advanced-filter.png) | ![Synchronized Lyrics](docs/screenshots/synced-lyrics.png) |
+| ![Audio Output Signal Path](docs/screenshots/audio-output-signal-path.webp) | ![Advanced Filter](docs/screenshots/advanced-filter.webp) |
 
-| Listening Stats | Preferences |
+| Listening Stats | Companion Sync |
 | :---: | :---: |
-| ![Listening Stats Dashboard](docs/screenshots/listening-stats.png) | ![Playback Preferences](docs/screenshots/playback-preferences.png) |
+| ![Listening Stats Dashboard](docs/screenshots/stats-dashboard.webp) | ![Companion Sync QR Pairing](docs/screenshots/companion-sync-qr.webp) |
+
+> See all 22 screenshots—including **Prism Mini**, **Ray Curator**, **Linked Song Suites**, **Sleep Timer**, **Pinyin & Hangul lyrics**, **Table Customization**, and **Batch Scanners**—in the **[Feature Tour](docs/FEATURES.md)**.
+
+## Performance & Resource Usage
+
+Measured on the `v0.5.0` Windows release build (Ryzen 7 7800X3D, RTX 4070, 32 GB RAM, Windows 11, 4K display) with a real local library and active features (details, library size, active settings, and the reproducible PowerShell script are in **[Technical Overview → Benchmarks](docs/TECHNICAL_OVERVIEW.md#benchmarks--resource-footprint)**).
+
+| App State | Total RAM (Rust + WebView2) | Avg CPU | Avg GPU |
+| :--- | :---: | :---: | :---: |
+| **Background / Minimized (Playing)** | *Pending live v0.5.0 run* | *Pending* | *Pending* |
+| **Foreground — Library (Playing)** | *Pending live v0.5.0 run* | *Pending* | *Pending* |
+| **Foreground — Word-Synced Lyrics** | *Pending live v0.5.0 run* | *Pending* | *Pending* |
 
 ## Quick Start
 
-1. **Add music** — Open **Settings** and point Prism at your local music folder(s).
+1. **Add music** — Open **Library & Settings** and point Prism at your local music folder(s).
 2. **Play & organize** — Double-click any track to play. Use `Ctrl`/`Shift`-click to multi-select and drag songs into playlists or the queue.
 3. **Optional setup**:
    - **Offline semantic search:** See [Smart Match Setup](docs/SMART_MATCH_SETUP.md).
-   - **Pair Prism Android:** Open the Companion modal and scan the QR code from the Android app (or enter the pairing string).
+   - **Pair Prism Android:** Open **Companion Sync** and scan the QR code from the Android app (or connect over USB).
 
 ## Controls & Shortcuts
 
@@ -81,12 +95,13 @@ Outputs are written to `src-tauri/target/release/bundle/`.
 
 ## Documentation
 
-- **[Technical Overview & Engineering Notes](docs/TECHNICAL_OVERVIEW.md)** — Architecture, audio/DSP pipeline, performance improvements, and methodology.
+- **[Feature Tour & Screenshots](docs/FEATURES.md)** — Visual guide to every view and feature.
+- **[Technical Overview & Benchmarks](docs/TECHNICAL_OVERVIEW.md)** — Architecture, audio/DSP pipeline, and resource benchmarks.
 - **[Smart Match Setup](docs/SMART_MATCH_SETUP.md)** — Optional offline ONNX model installation for Ray Curator.
 - **[P2P Sync & Pairing Protocol](docs/P2P_SYNC_AND_PAIRING.md)** — Companion transport and security details.
 - **[Changelog](CHANGELOG.md)** — Release history.
 
-*Internal/agent docs:* [ARCHITECTURE.md](docs/ARCHITECTURE.md) • [RELEASE_GUIDE.md](docs/RELEASE_GUIDE.md) • [docs/dev/](docs/dev/)
+*Internal/agent docs:* [ARCHITECTURE.md](docs/ARCHITECTURE.md) • [DESIGN.md](docs/DESIGN.md) • [RELEASE_GUIDE.md](docs/RELEASE_GUIDE.md) • [docs/dev/](docs/dev/)
 
 ## Related
 

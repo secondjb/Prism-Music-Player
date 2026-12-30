@@ -122,6 +122,18 @@ fn open_connection(app_data_path: &Path) -> Result<Connection, String> {
              path_key TEXT PRIMARY KEY,
              order_pos INTEGER NOT NULL
          );
+         CREATE TABLE IF NOT EXISTS track_analysis_cache (
+             path_key TEXT PRIMARY KEY,
+             mtime_secs INTEGER,
+             file_size INTEGER,
+             bpm INTEGER,
+             key_sig TEXT,
+             replay_gain_db REAL,
+             replay_gain_peak REAL,
+             replay_gain_album_db REAL,
+             replay_gain_album_peak REAL,
+             updated_at INTEGER NOT NULL
+         );
          CREATE VIRTUAL TABLE IF NOT EXISTS tracks_fts USING fts5(
              track_key UNINDEXED,
              title,
@@ -161,6 +173,31 @@ fn open_connection(app_data_path: &Path) -> Result<Connection, String> {
              FROM tracks
              ORDER BY position ASC",
             [],
+        );
+    }
+
+    // One-time seed of persistent analysis cache (BPM, Key, ReplayGain) from existing tracks table.
+    let analysis_cache_count: i64 = conn
+        .query_row("SELECT COUNT(*) FROM track_analysis_cache", [], |r| r.get(0))
+        .unwrap_or(0);
+    if analysis_cache_count == 0 {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        let _ = conn.execute(
+            "INSERT OR IGNORE INTO track_analysis_cache (
+                 path_key, mtime_secs, file_size, bpm, key_sig,
+                 replay_gain_db, replay_gain_peak, replay_gain_album_db, replay_gain_album_peak, updated_at
+             )
+             SELECT LOWER(REPLACE(path, '\\', '/')), mtime_secs, file_size, bpm, key_sig,
+                    replay_gain_db, replay_gain_peak, replay_gain_album_db, replay_gain_album_peak, ?1
+             FROM tracks
+             WHERE bpm IS NOT NULL
+                OR key_sig IS NOT NULL
+                OR replay_gain_db IS NOT NULL
+                OR replay_gain_album_db IS NOT NULL",
+            params![now],
         );
     }
 
@@ -361,6 +398,176 @@ pub fn apply_preserved_track_order(
     Ok(())
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct StaleCacheCounts {
+    pub analysis: usize,
+    pub order: usize,
+}
+
+#[derive(Debug, Clone)]
+struct CachedTrackAnalysis {
+    mtime_secs: Option<i64>,
+    file_size: Option<i64>,
+    bpm: Option<u32>,
+    key_sig: Option<String>,
+    replay_gain_db: Option<f32>,
+    replay_gain_peak: Option<f32>,
+    replay_gain_album_db: Option<f32>,
+    replay_gain_album_peak: Option<f32>,
+}
+
+/// Hydrates missing BPM, Key, and ReplayGain fields on freshly scanned tracks
+/// from `track_analysis_cache` whenever the file fingerprint still matches.
+pub fn hydrate_cached_analysis(
+    app_data_path: &Path,
+    tracks: &mut [TrackMetadata],
+    fingerprints: &HashMap<String, (Option<i64>, Option<i64>)>,
+) -> Result<usize, String> {
+    if tracks.is_empty() {
+        return Ok(0);
+    }
+    let cache_map: HashMap<String, CachedTrackAnalysis> = with_connection(app_data_path, |conn| {
+        let mut stmt = conn
+            .prepare_cached(
+                "SELECT path_key, mtime_secs, file_size, bpm, key_sig,
+                        replay_gain_db, replay_gain_peak, replay_gain_album_db, replay_gain_album_peak
+                 FROM track_analysis_cache",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    CachedTrackAnalysis {
+                        mtime_secs: r.get::<_, Option<i64>>(1)?,
+                        file_size: r.get::<_, Option<i64>>(2)?,
+                        bpm: r.get::<_, Option<i64>>(3)?.map(|v| v as u32),
+                        key_sig: r.get::<_, Option<String>>(4)?,
+                        replay_gain_db: r.get::<_, Option<f64>>(5)?.map(|v| v as f32),
+                        replay_gain_peak: r.get::<_, Option<f64>>(6)?.map(|v| v as f32),
+                        replay_gain_album_db: r.get::<_, Option<f64>>(7)?.map(|v| v as f32),
+                        replay_gain_album_peak: r.get::<_, Option<f64>>(8)?.map(|v| v as f32),
+                    },
+                ))
+            })
+            .map_err(|e| e.to_string())?;
+        let mut map = HashMap::new();
+        for r in rows {
+            let (k, v) = r.map_err(|e| e.to_string())?;
+            map.insert(k, v);
+        }
+        Ok(map)
+    })?;
+
+    if cache_map.is_empty() {
+        return Ok(0);
+    }
+
+    let mut hydrated = 0usize;
+    for t in tracks.iter_mut() {
+        let key = normalize_order_key(&t.path);
+        let Some(cached) = cache_map.get(&key) else {
+            continue;
+        };
+
+        // If both cached and current fingerprints are known and differ, the file changed on disk.
+        if let Some(&(cur_m, cur_s)) = fingerprints.get(&t.path) {
+            if let (Some(cm), Some(cs), Some(dm), Some(ds)) =
+                (cached.mtime_secs, cached.file_size, cur_m, cur_s)
+            {
+                if cm != dm || cs != ds {
+                    continue;
+                }
+            }
+        }
+
+        let mut changed = false;
+        if t.bpm.is_none() && cached.bpm.is_some() {
+            t.bpm = cached.bpm;
+            changed = true;
+        }
+        if t.key.is_none() && cached.key_sig.is_some() {
+            t.key = cached.key_sig.clone();
+            changed = true;
+        }
+        let rg_missing_or_zero = t.replay_gain_db.map(|v| v.abs() < 0.001).unwrap_or(true);
+        if rg_missing_or_zero {
+            if let Some(cg) = cached.replay_gain_db {
+                if cg.abs() >= 0.001 || t.replay_gain_db.is_none() {
+                    t.replay_gain_db = Some(cg);
+                    if t.replay_gain_peak.is_none() {
+                        t.replay_gain_peak = cached.replay_gain_peak;
+                    }
+                    changed = true;
+                }
+            }
+        }
+        if t.replay_gain_album_db.is_none() && cached.replay_gain_album_db.is_some() {
+            t.replay_gain_album_db = cached.replay_gain_album_db;
+            if t.replay_gain_album_peak.is_none() {
+                t.replay_gain_album_peak = cached.replay_gain_album_peak;
+            }
+            changed = true;
+        }
+        if changed {
+            hydrated += 1;
+        }
+    }
+
+    Ok(hydrated)
+}
+
+pub fn get_stale_library_cache_counts(app_data_path: &Path) -> Result<StaleCacheCounts, String> {
+    with_connection(app_data_path, |conn| {
+        let analysis: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM track_analysis_cache
+                 WHERE path_key NOT IN (SELECT LOWER(REPLACE(path, '\\', '/')) FROM tracks)",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        let order: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM track_order_history
+                 WHERE path_key NOT IN (SELECT LOWER(REPLACE(path, '\\', '/')) FROM tracks)",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(StaleCacheCounts {
+            analysis: analysis.max(0) as usize,
+            order: order.max(0) as usize,
+        })
+    })
+}
+
+pub fn prune_stale_library_cache(app_data_path: &Path) -> Result<StaleCacheCounts, String> {
+    with_connection(app_data_path, |conn| {
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let removed_analysis = tx
+            .execute(
+                "DELETE FROM track_analysis_cache
+                 WHERE path_key NOT IN (SELECT LOWER(REPLACE(path, '\\', '/')) FROM tracks)",
+                [],
+            )
+            .map_err(|e| e.to_string())?;
+        let removed_order = tx
+            .execute(
+                "DELETE FROM track_order_history
+                 WHERE path_key NOT IN (SELECT LOWER(REPLACE(path, '\\', '/')) FROM tracks)",
+                [],
+            )
+            .map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())?;
+        let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+        Ok(StaleCacheCounts {
+            analysis: removed_analysis,
+            order: removed_order,
+        })
+    })
+}
+
 fn insert_tracks_tx(
     conn: &mut Connection,
     tracks: &[TrackMetadata],
@@ -392,10 +599,32 @@ fn insert_tracks_tx(
     tx.execute("DELETE FROM tracks", []).map_err(|e| e.to_string())?;
     tx.execute("DELETE FROM tracks_fts", []).map_err(|e| e.to_string())?;
     tx.execute("DELETE FROM tracks_fts_map", []).map_err(|e| e.to_string())?;
+    let now_secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
     {
         let mut order_stmt = tx
             .prepare_cached(
                 "INSERT OR IGNORE INTO track_order_history (path_key, order_pos) VALUES (?1, ?2)",
+            )
+            .map_err(|e| e.to_string())?;
+        let mut analysis_cache_stmt = tx
+            .prepare_cached(
+                "INSERT INTO track_analysis_cache (
+                    path_key, mtime_secs, file_size, bpm, key_sig,
+                    replay_gain_db, replay_gain_peak, replay_gain_album_db, replay_gain_album_peak, updated_at
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                ON CONFLICT(path_key) DO UPDATE SET
+                    mtime_secs = COALESCE(excluded.mtime_secs, track_analysis_cache.mtime_secs),
+                    file_size = COALESCE(excluded.file_size, track_analysis_cache.file_size),
+                    bpm = COALESCE(excluded.bpm, track_analysis_cache.bpm),
+                    key_sig = COALESCE(excluded.key_sig, track_analysis_cache.key_sig),
+                    replay_gain_db = COALESCE(excluded.replay_gain_db, track_analysis_cache.replay_gain_db),
+                    replay_gain_peak = COALESCE(excluded.replay_gain_peak, track_analysis_cache.replay_gain_peak),
+                    replay_gain_album_db = COALESCE(excluded.replay_gain_album_db, track_analysis_cache.replay_gain_album_db),
+                    replay_gain_album_peak = COALESCE(excluded.replay_gain_album_peak, track_analysis_cache.replay_gain_album_peak),
+                    updated_at = excluded.updated_at",
             )
             .map_err(|e| e.to_string())?;
         let mut stmt = tx
@@ -436,6 +665,26 @@ fn insert_tracks_tx(
                 .and_then(|m| m.get(&t.path).copied())
                 .or_else(|| existing_fps.get(&t.path).copied())
                 .unwrap_or((None, None));
+            if t.bpm.is_some()
+                || t.key.is_some()
+                || t.replay_gain_db.is_some()
+                || t.replay_gain_album_db.is_some()
+            {
+                analysis_cache_stmt
+                    .execute(params![
+                        order_key,
+                        mtime_secs,
+                        file_size,
+                        t.bpm.map(|v| v as i64),
+                        t.key,
+                        t.replay_gain_db.map(|v| v as f64),
+                        t.replay_gain_peak.map(|v| v as f64),
+                        t.replay_gain_album_db.map(|v| v as f64),
+                        t.replay_gain_album_peak.map(|v| v as f64),
+                        now_secs,
+                    ])
+                    .map_err(|e| e.to_string())?;
+            }
             let artists_json = t
                 .artists
                 .as_ref()
@@ -677,10 +926,30 @@ pub fn update_replaygain_batch(
     }
     with_connection(app_data_path, |conn| {
         ensure_legacy_migrated(conn, app_data_path)?;
+        let now_secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
         let tx = conn.transaction().map_err(|e| e.to_string())?;
         {
             let mut stmt = tx
                 .prepare_cached("UPDATE tracks SET replay_gain_db = ?1, replay_gain_peak = ?2 WHERE path = ?3")
+                .map_err(|e| e.to_string())?;
+            let mut cache_stmt = tx
+                .prepare_cached(
+                    "INSERT INTO track_analysis_cache (
+                        path_key, mtime_secs, file_size, replay_gain_db, replay_gain_peak, updated_at
+                    )
+                    SELECT ?1, t.mtime_secs, t.file_size, ?2, ?3, ?4
+                    FROM (SELECT 1) AS dummy
+                    LEFT JOIN tracks t ON t.path = ?5
+                    ON CONFLICT(path_key) DO UPDATE SET
+                        mtime_secs = COALESCE(excluded.mtime_secs, track_analysis_cache.mtime_secs),
+                        file_size = COALESCE(excluded.file_size, track_analysis_cache.file_size),
+                        replay_gain_db = COALESCE(excluded.replay_gain_db, track_analysis_cache.replay_gain_db),
+                        replay_gain_peak = COALESCE(excluded.replay_gain_peak, track_analysis_cache.replay_gain_peak),
+                        updated_at = excluded.updated_at",
+                )
                 .map_err(|e| e.to_string())?;
             for r in results {
                 if r.replay_gain_db.is_some() {
@@ -690,6 +959,15 @@ pub fn update_replaygain_batch(
                         r.path,
                     ])
                     .map_err(|e| e.to_string())?;
+                    cache_stmt
+                        .execute(params![
+                            normalize_order_key(&r.path),
+                            r.replay_gain_db.map(|v| v as f64),
+                            r.replay_gain_peak.map(|v| v as f64),
+                            now_secs,
+                            r.path,
+                        ])
+                        .map_err(|e| e.to_string())?;
                 }
             }
         }
@@ -706,6 +984,10 @@ pub fn update_track_audio_analysis_batch(
         return Ok(0);
     }
     with_connection(app_data_path, |conn| {
+        let now_secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
         let tx = conn.transaction().map_err(|e| e.to_string())?;
         let mut updated_rows = 0usize;
         {
@@ -717,6 +999,22 @@ pub fn update_track_audio_analysis_batch(
                      WHERE path = ?3",
                 )
                 .map_err(|e| e.to_string())?;
+            let mut cache_stmt = tx
+                .prepare_cached(
+                    "INSERT INTO track_analysis_cache (
+                        path_key, mtime_secs, file_size, bpm, key_sig, updated_at
+                    )
+                    SELECT ?1, t.mtime_secs, t.file_size, ?2, ?3, ?4
+                    FROM (SELECT 1) AS dummy
+                    LEFT JOIN tracks t ON t.path = ?5
+                    ON CONFLICT(path_key) DO UPDATE SET
+                        mtime_secs = COALESCE(excluded.mtime_secs, track_analysis_cache.mtime_secs),
+                        file_size = COALESCE(excluded.file_size, track_analysis_cache.file_size),
+                        bpm = COALESCE(excluded.bpm, track_analysis_cache.bpm),
+                        key_sig = COALESCE(excluded.key_sig, track_analysis_cache.key_sig),
+                        updated_at = excluded.updated_at",
+                )
+                .map_err(|e| e.to_string())?;
             for (path, bpm, key) in updates {
                 if bpm.is_none() && key.is_none() {
                     continue;
@@ -725,6 +1023,15 @@ pub fn update_track_audio_analysis_batch(
                     .execute(params![
                         bpm.map(|v| v as i64),
                         key.as_deref(),
+                        path.as_str(),
+                    ])
+                    .map_err(|e| e.to_string())?;
+                cache_stmt
+                    .execute(params![
+                        normalize_order_key(path),
+                        bpm.map(|v| v as i64),
+                        key.as_deref(),
+                        now_secs,
                         path.as_str(),
                     ])
                     .map_err(|e| e.to_string())?;
@@ -2694,6 +3001,71 @@ mod tests {
         let loaded = load_all_tracks(&dir).unwrap();
         let ids: Vec<&str> = loaded.iter().map(|t| t.id.as_str()).collect();
         assert_eq!(ids, vec!["1", "2", "3", "4"]);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn analysis_cache_hydrates_across_folder_swap_and_prunes_stale_entries() {
+        let dir = temp_dir("analysis_cache_swap");
+        let mut t1 = sample_track("1", "C:\\Music\\TrackOne.flac");
+        t1.bpm = Some(128);
+        t1.key = Some("Am".to_string());
+        t1.replay_gain_db = Some(-6.4);
+        t1.replay_gain_peak = Some(0.95);
+
+        let mut fps1 = HashMap::new();
+        fps1.insert(t1.path.clone(), (Some(1000), Some(5000)));
+        save_all_tracks_with_fingerprints(&dir, &[t1.clone()], &fps1).unwrap();
+
+        // Swap to another folder.
+        let mut other = sample_track("o1", "C:\\Other\\Temp.flac");
+        other.bpm = Some(96);
+        let mut fps_other = HashMap::new();
+        fps_other.insert(other.path.clone(), (Some(3000), Some(4000)));
+        save_all_tracks_with_fingerprints(&dir, &[other.clone()], &fps_other).unwrap();
+
+        let stale = get_stale_library_cache_counts(&dir).unwrap();
+        assert_eq!(stale.analysis, 1);
+        assert_eq!(stale.order, 1);
+
+        // Reload original track freshly scanned (no BPM/Key/RG) with same fingerprint.
+        let mut fresh_t1 = sample_track("1", "c:/music/trackone.flac");
+        fresh_t1.bpm = None;
+        fresh_t1.key = None;
+        fresh_t1.replay_gain_db = None;
+        fresh_t1.replay_gain_peak = None;
+        let mut rescanned = vec![fresh_t1];
+        let mut fps_rescan = HashMap::new();
+        fps_rescan.insert(rescanned[0].path.clone(), (Some(1000), Some(5000)));
+        let hydrated = hydrate_cached_analysis(&dir, &mut rescanned, &fps_rescan).unwrap();
+        assert_eq!(hydrated, 1);
+        assert_eq!(rescanned[0].bpm, Some(128));
+        assert_eq!(rescanned[0].key.as_deref(), Some("Am"));
+        assert!((rescanned[0].replay_gain_db.unwrap() - (-6.4)).abs() < 0.01);
+
+        // Modified fingerprint should NOT hydrate stale analysis.
+        let mut mod_t1 = sample_track("1", "C:\\Music\\TrackOne.flac");
+        mod_t1.bpm = None;
+        mod_t1.key = None;
+        mod_t1.replay_gain_db = None;
+        mod_t1.replay_gain_peak = None;
+        let mut modified = vec![mod_t1];
+        let mut fps_mod = HashMap::new();
+        fps_mod.insert(modified[0].path.clone(), (Some(2000), Some(6000)));
+        let hydrated_mod = hydrate_cached_analysis(&dir, &mut modified, &fps_mod).unwrap();
+        assert_eq!(hydrated_mod, 0);
+        assert_eq!(modified[0].bpm, None);
+
+        // Save rescanned tracks, then prune stale entries (`other` should be removed).
+        save_all_tracks_with_fingerprints(&dir, &rescanned, &fps_rescan).unwrap();
+        let pruned = prune_stale_library_cache(&dir).unwrap();
+        assert_eq!(pruned.analysis, 1);
+        assert_eq!(pruned.order, 1);
+
+        let after_prune = get_stale_library_cache_counts(&dir).unwrap();
+        assert_eq!(after_prune.analysis, 0);
+        assert_eq!(after_prune.order, 0);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

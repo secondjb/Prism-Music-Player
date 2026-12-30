@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { FolderPlus, PanelLeftClose } from 'lucide-react';
-import { open } from '@tauri-apps/plugin-dialog';
 import { Button, IconButton, Tooltip } from './ui';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { GeminiLogo } from './GeminiLogo';
 import { SidebarNav } from './sidebar/SidebarNav';
 import { SidebarContextMenu } from './sidebar/SidebarContextMenu';
+import { FolderPickerModal } from './FolderPickerModal';
 import { cn } from '../utils/cn';
 
 export const Sidebar: React.FC = () => {
@@ -20,20 +20,15 @@ export const Sidebar: React.FC = () => {
     playlistId: string;
     name: string;
   } | null>(null);
+  const [isFolderPickerOpen, setIsFolderPickerOpen] = useState(false);
 
-  const handleQuickAddDirectory = async () => {
-    try {
-      const selected = await open({
-        directory: true,
-        multiple: false,
-      });
-      if (selected && typeof selected === 'string') {
-        await addIncludedDirectory(selected);
-        setActiveTab('settings');
-      }
-    } catch (e) {
-      console.warn('Picker error:', e);
-    }
+  const handleQuickAddDirectory = () => {
+    setIsFolderPickerOpen(true);
+  };
+
+  const handleSelectDirectory = async (selected: string) => {
+    await addIncludedDirectory(selected);
+    setActiveTab('settings');
   };
 
   const handleOpenContextMenu = (pos: { top: number; left: number }, playlistId: string, name: string) => {
@@ -110,6 +105,13 @@ export const Sidebar: React.FC = () => {
         onClose={() => setContextMenu(null)}
         playlistId={contextMenu ? contextMenu.playlistId : null}
         playlistName={contextMenu ? contextMenu.name : ''}
+      />
+
+      <FolderPickerModal
+        open={isFolderPickerOpen}
+        mode="include"
+        onClose={() => setIsFolderPickerOpen(false)}
+        onSelectPath={handleSelectDirectory}
       />
     </aside>
   );

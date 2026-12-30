@@ -17,7 +17,7 @@ import { Checkbox, ProgressBar } from '../ui';
 import { invoke } from '@tauri-apps/api/core';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { clearArtistImageFrontendCache } from '../../utils/artistImageFetcher';
-import { open } from '@tauri-apps/plugin-dialog';
+import { FolderPickerModal } from '../FolderPickerModal';
 
 interface LibrarySettingsSectionProps {
   isCollapsed: boolean;
@@ -62,6 +62,27 @@ export const LibrarySettingsSection: React.FC<LibrarySettingsSectionProps> = ({
   const [isScanningLocal, setIsScanningLocal] = React.useState(false);
   const [isAnalyzingAudio, setIsAnalyzingAudio] = React.useState(false);
   const [customPathInput, setCustomPathInput] = React.useState('');
+  const [customPathError, setCustomPathError] = React.useState<string | null>(null);
+  const [folderPickerMode, setFolderPickerMode] = React.useState<'include' | 'exclude' | null>(null);
+  const [staleCacheCount, setStaleCacheCount] = React.useState<number>(0);
+  const [isPruningOldData, setIsPruningOldData] = React.useState(false);
+  const [pruneFeedback, setPruneFeedback] = React.useState<string | null>(null);
+
+  const refreshStaleCacheCounts = React.useCallback(async () => {
+    if (typeof window === 'undefined' || !(window as any).__TAURI_INTERNALS__) return;
+    try {
+      const counts = await invoke<{ analysis: number; order: number }>('get_stale_library_cache_counts');
+      setStaleCacheCount(Math.max(counts?.analysis ?? 0, counts?.order ?? 0));
+    } catch {
+      // ignore in non-tauri or older backend
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (!isCollapsed && shouldShow) {
+      void refreshStaleCacheCounts();
+    }
+  }, [isCollapsed, shouldShow, tracks.length, includedDirectories.length, refreshStaleCacheCounts]);
 
   const totalTracks = tracks.length;
   const genreCount = React.useMemo(() => tracks.filter((t) => t.genre && t.genre.trim()).length, [tracks]);
@@ -87,53 +108,68 @@ export const LibrarySettingsSection: React.FC<LibrarySettingsSectionProps> = ({
   const isRefreshing = isRefreshingLibrary;
   const isAnalyzing = isAnalyzingAudio || audioAnalysisProgress !== null;
 
-  const pickDirectory = async (): Promise<string | null> => {
-    const selected = await open({
-      directory: true,
-      multiple: false,
-    });
-    if (!selected) return null;
-    return typeof selected === 'string' ? selected : selected[0];
+  const handleAddIncludedDir = () => {
+    setFolderPickerMode('include');
   };
 
-  const handleAddIncludedDir = async () => {
+  const handleAddExcludedDir = () => {
+    setFolderPickerMode('exclude');
+  };
+
+  const handleConfirmFolderPicker = async (selectedPath: string) => {
+    const mode = folderPickerMode;
+    if (!mode || !selectedPath) return;
     try {
-      const selected = await pickDirectory();
-      if (selected) {
-        setIsScanningLocal(true);
-        await addIncludedDirectory(selected);
-        setIsScanningLocal(false);
+      setIsScanningLocal(true);
+      if (mode === 'include') {
+        await addIncludedDirectory(selectedPath);
+      } else {
+        await addExcludedDirectory(selectedPath);
       }
-    } catch (e) {
-      console.warn('Picker error:', e);
+      await refreshStaleCacheCounts();
+    } finally {
       setIsScanningLocal(false);
     }
   };
 
-  const handleAddExcludedDir = async () => {
+  const handlePruneOldData = async () => {
+    if (typeof window === 'undefined' || !(window as any).__TAURI_INTERNALS__) return;
+    setIsPruningOldData(true);
+    setPruneFeedback(null);
     try {
-      const selected = await pickDirectory();
-      if (selected) {
-        setIsScanningLocal(true);
-        await addExcludedDirectory(selected);
-        setIsScanningLocal(false);
-      }
+      const res = await invoke<{ analysis: number; order: number }>('prune_stale_library_cache');
+      const cleared = Math.max(res?.analysis ?? 0, res?.order ?? 0);
+      setStaleCacheCount(0);
+      setPruneFeedback(
+        cleared > 0
+          ? `Cleared old cached data for ${cleared} removed ${cleared === 1 ? 'track' : 'tracks'}.`
+          : 'No old cached data to clear.'
+      );
+      setTimeout(() => setPruneFeedback(null), 4000);
     } catch (e) {
-      console.warn('Picker error:', e);
-      setIsScanningLocal(false);
+      console.warn('Prune stale cache error:', e);
+    } finally {
+      setIsPruningOldData(false);
     }
   };
 
   const handleManualAddPath = async () => {
-    const path = customPathInput.trim();
-    if (!path) return;
+    const cleaned = customPathInput.trim().replace(/^["']|["']$/g, '').trim();
+    if (!cleaned) return;
+    setCustomPathError(null);
     try {
+      let validated = cleaned;
+      if (typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__) {
+        validated = await invoke<string>('validate_directory_path', { path: cleaned });
+      }
       setIsScanningLocal(true);
-      await addIncludedDirectory(path);
+      await addIncludedDirectory(validated);
       setCustomPathInput('');
+      await refreshStaleCacheCounts();
       setIsScanningLocal(false);
-    } catch (e) {
+    } catch (e: any) {
       console.warn('Manual path add error:', e);
+      setCustomPathError(typeof e === 'string' ? e : e?.message || 'Folder does not exist.');
       setIsScanningLocal(false);
     }
   };
@@ -411,7 +447,31 @@ export const LibrarySettingsSection: React.FC<LibrarySettingsSectionProps> = ({
               <RotateCcw className={`w-3.5 h-3.5 ${isScanning ? 'animate-spin' : ''}`} />
               <span>{isScanning ? 'Re-indexing...' : 'Re-index All Tags'}</span>
             </button>
+
+            <button
+              onClick={handlePruneOldData}
+              disabled={isPruningOldData || staleCacheCount === 0}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-medium text-xs transition-all border ${
+                isPruningOldData || staleCacheCount === 0
+                  ? 'bg-zinc-800/70 text-zinc-500 cursor-not-allowed border-white/5'
+                  : 'bg-white/5 text-zinc-200 hover:text-white hover:bg-white/10 border-white/10 cursor-pointer'
+              }`}
+              title="Remove cached Key, BPM, ReplayGain, and order history for tracks no longer in your active library"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>
+                {isPruningOldData
+                  ? 'Clearing...'
+                  : staleCacheCount > 0
+                  ? `Clear Old Data (${staleCacheCount})`
+                  : 'Clear Old Data'}
+              </span>
+            </button>
           </div>
+
+          {pruneFeedback && (
+            <span className="text-[11px] text-emerald-400 font-medium">{pruneFeedback}</span>
+          )}
 
           {/* ReplayGain Loudness Scanner Card */}
           <div className="p-4 rounded-xl bg-white/5 border border-white/10 flex flex-col gap-3">
@@ -556,29 +616,39 @@ export const LibrarySettingsSection: React.FC<LibrarySettingsSectionProps> = ({
           </div>
 
           {/* Manual Directory Path Input */}
-          <div className="flex items-center gap-2 pt-1">
-            <input
-              type="text"
-              placeholder="Paste directory path manually (e.g. D:\Music or /home/music)..."
-              value={customPathInput}
-              onChange={(e) => setCustomPathInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') handleManualAddPath();
-              }}
-              className="flex-1 bg-zinc-900/80 border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/20 transition-colors"
-            />
-            <button
-              onClick={() => handleManualAddPath()}
-              disabled={!customPathInput.trim() || isScanning || isRefreshing}
-              className="px-4 py-2 rounded-xl disabled:bg-zinc-800 disabled:text-zinc-600 text-white text-xs font-semibold transition-all shrink-0 cursor-pointer disabled:cursor-not-allowed"
-              style={
-                customPathInput.trim() && !isScanning && !isRefreshing
-                  ? { backgroundColor: 'var(--color-stop-1, #6366f1)' }
-                  : undefined
-              }
-            >
-              Add Path
-            </button>
+          <div className="flex flex-col gap-1.5 pt-1">
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                placeholder="Paste directory path manually (e.g. D:\Music or /home/music)..."
+                value={customPathInput}
+                onChange={(e) => {
+                  setCustomPathInput(e.target.value);
+                  if (customPathError) setCustomPathError(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleManualAddPath();
+                }}
+                className={`flex-1 bg-zinc-900/80 border rounded-xl px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none transition-colors ${
+                  customPathError ? 'border-rose-500/70' : 'border-white/10 focus:border-white/20'
+                }`}
+              />
+              <button
+                onClick={() => handleManualAddPath()}
+                disabled={!customPathInput.trim() || isScanning || isRefreshing}
+                className="px-4 py-2 rounded-xl disabled:bg-zinc-800 disabled:text-zinc-600 text-white text-xs font-semibold transition-all shrink-0 cursor-pointer disabled:cursor-not-allowed"
+                style={
+                  customPathInput.trim() && !isScanning && !isRefreshing
+                    ? { backgroundColor: 'var(--color-stop-1, #6366f1)' }
+                    : undefined
+                }
+              >
+                Add Path
+              </button>
+            </div>
+            {customPathError && (
+              <span className="text-[11px] text-rose-400 px-1">{customPathError}</span>
+            )}
           </div>
 
           {/* Included Folders List */}
@@ -708,6 +778,13 @@ export const LibrarySettingsSection: React.FC<LibrarySettingsSectionProps> = ({
           </div>
         </div>
       )}
+
+      <FolderPickerModal
+        open={folderPickerMode !== null}
+        mode={folderPickerMode ?? 'include'}
+        onClose={() => setFolderPickerMode(null)}
+        onSelectPath={handleConfirmFolderPicker}
+      />
     </div>
   );
 };

@@ -14,7 +14,44 @@ fn save_scanned_tracks_with_fingerprints(app_data_dir: &std::path::Path, tracks:
         .par_iter()
         .map(|t| (t.path.clone(), metadata::file_fingerprint(std::path::Path::new(&t.path))))
         .collect();
+    let _ = prism_core::library_db::hydrate_cached_analysis(app_data_dir, tracks, &fps);
     let _ = prism_core::library_db::save_all_tracks_with_fingerprints(app_data_dir, tracks, &fps);
+}
+
+#[tauri::command]
+pub async fn get_stale_library_cache_counts(
+    app_handle: AppHandle,
+) -> Result<prism_core::library_db::StaleCacheCounts, String> {
+    let dir = app_handle.path().app_data_dir().map_err(|e| e.to_string())?;
+    tokio::task::spawn_blocking(move || prism_core::library_db::get_stale_library_cache_counts(&dir))
+        .await
+        .map_err(|e| format!("Task execution failed: {}", e))?
+}
+
+#[tauri::command]
+pub async fn prune_stale_library_cache(
+    app_handle: AppHandle,
+) -> Result<prism_core::library_db::StaleCacheCounts, String> {
+    let dir = app_handle.path().app_data_dir().map_err(|e| e.to_string())?;
+    tokio::task::spawn_blocking(move || prism_core::library_db::prune_stale_library_cache(&dir))
+        .await
+        .map_err(|e| format!("Task execution failed: {}", e))?
+}
+
+#[tauri::command]
+pub async fn validate_directory_path(path: String) -> Result<String, String> {
+    let trimmed = path.trim().trim_matches('"').trim_matches('\'').trim();
+    if trimmed.is_empty() {
+        return Err("Please enter a folder path.".to_string());
+    }
+    let pb = PathBuf::from(trimmed);
+    if !pb.exists() {
+        return Err("Folder does not exist on disk.".to_string());
+    }
+    if !pb.is_dir() {
+        return Err("Path points to a file, not a folder.".to_string());
+    }
+    Ok(trimmed.to_string())
 }
 
 #[tauri::command]

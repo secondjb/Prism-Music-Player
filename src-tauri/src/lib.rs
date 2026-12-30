@@ -222,6 +222,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::scan_directory,
             commands::scan_libraries,
+            commands::get_stale_library_cache_counts,
+            commands::prune_stale_library_cache,
+            commands::validate_directory_path,
             commands::refresh_libraries,
             commands::purge_missing_tracks,
             commands::scan_sample_folder,

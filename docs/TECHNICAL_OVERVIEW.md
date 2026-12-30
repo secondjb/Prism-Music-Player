@@ -1,6 +1,6 @@
 # Technical Overview & Engineering Notes
 
-How Prism Desktop works under the hood, why key choices were made, and the major improvements implemented along the way. *(For AI-agent/contributor file maps, see [ARCHITECTURE.md](ARCHITECTURE.md).)*
+How Prism Desktop works under the hood, why key choices were made, and real-world resource benchmarks. *(For AI-agent/contributor file maps, see [ARCHITECTURE.md](ARCHITECTURE.md).)*
 
 ---
 
@@ -9,13 +9,13 @@ How Prism Desktop works under the hood, why key choices were made, and the major
 Prism splits responsibilities strictly: **all audio, DSP, storage, and networking run in native Rust**, while **React 19 handles UI inside Tauri v2's WebView2**.
 
 ```text
-React 19 Frontend (RevoGrid, Zustand, Adaptive OKLCH Theming)
+React 19 Frontend (Native Virtualized TrackTableView, Tailwind v4 + Base UI, Zustand, OKLCH Theming)
         │  Tauri v2 IPC + Lock-Free Atomic Position Reads
         ▼
 Rust Native Core (src-tauri/)
   ├── Audio Engine: Symphonia decode -> bounded ring buffer -> CPAL/WASAPI output
   ├── DSP & Loudness: EBU R128 (ebur128), Rubato sinc resampler, Stratum-DSP + RustFFT
-  ├── Persistence: SQLite WAL (library.db, playback_state.db, listening_stats.db)
+  ├── Persistence: SQLite WAL (library.db, playback_state.db, listening_history.db)
   ├── Metadata & Art: metaflac / lofty, on-demand thumbnail cache + LRU
   ├── Curator & Search: prism_core rules, lyric_metrics, optional ONNX semantic index
   └── Companion Sync: Tokio WebSocket server, mDNS-SD, PSK stream cipher
@@ -36,13 +36,13 @@ Rust Native Core (src-tauri/)
 
 ### Metadata, Caching & Large Libraries
 - **Dual tag parser:** Uses `metaflac` for FLAC Vorbis comments and `lofty` for ID3, MP4/M4A, and OGG.
-- **Artwork stays out of the DB:** Cover art is resolved on demand from tags or folder art (`cover.jpg`, `folder.png`), cached as disk JPEG thumbnails (`art_thumbs/`) plus a 32-entry in-memory LRU.
-- **SQLite WAL:** Separates `library.db`, `playback_state.db`, and `listening_stats.db`. Romanization caches and 6-stop album palettes are persisted so repeated loads avoid recomputation.
-- **Virtualized grid:** `@revolist/react-datagrid` renders only visible rows so 50,000+ track libraries stay responsive.
+- **Artwork stays out of the DB:** Cover art is resolved on demand from tags or folder art (`cover.jpg`, `folder.png`), cached as disk JPEG thumbnails (`art_thumbs/`) plus a bounded in-memory LRU.
+- **SQLite WAL:** Separates `library.db`, `playback_state.db`, and `listening_history.db`. Compact CJK romanization overlays (`CompactRomanizationV1`) and 6-stop album palettes are persisted so repeated loads avoid recomputation.
+- **Native virtualized views:** Zero-dependency fixed-height virtualized `TrackTableView`, `AlbumGrid`, and `ArtistsGrid` render only visible rows/tiles with `ResizeObserver` reflow so large libraries stay responsive with minimal DOM overhead.
 
 ### Lyrics Engine & Pop-Out Overlay
-- **Multi-provider cascade:** Queries local tags/sidecars first, then Unison, NetEase, LRCLIB, and SyncLRC with rate-limit retries and direct `SYNCEDLYRICS` tag embedding.
-- **Syllable sync & interludes:** Supports LRC/TTML word-level timing, 8 animation modes, 2-phase instrumental indicators (notes → 3-2-1 countdown), translations, and CJK romanization.
+- **Multi-provider cascade:** Queries local tags/sidecars first, then Apple Music, BetterLyrics, Unison, NetEase, Kugou, LRCLIB, and SyncLRC with rate-limit circle-back retries and direct `SYNCEDLYRICS` tag embedding.
+- **Syllable sync & CJK romanization:** Supports LRC/TTML word-level timing, 8 animation modes, 2-phase instrumental indicators, translations, and an ephemeral self-destructing Web Worker for Japanese/Korean/Chinese romanization that frees dictionary memory immediately after caching.
 - **Pop-out mini player:** Always-on-top frameless window synced via `BroadcastChannel` and atomic Rust position polling.
 
 ### Ray Curator, Lyric Metrics & Smart Match
@@ -58,14 +58,57 @@ Rust Native Core (src-tauri/)
 
 | Area | Problem | Fix / Methodology |
 | :--- | :--- | :--- |
+| **UI & bundle weight** | MUI, Emotion, RevoGrid, and Framer Motion bloated JS bundle size and runtime layout cost | Replaced with owned `@base-ui/react` + Tailwind CSS v4 primitives, native virtualized `TrackTableView`, pure-SVG stats visualizations, and native CSS/WAAPI transitions. |
 | **Playback CPU/jank** | React re-renders competing with progress polling and lyrics animation | Isolated `TrackProgressBar` and direct `requestAnimationFrame` DOM updates backed by atomic Rust position state. |
-| **RAM & startup** | Embedded cover art bloating serialized library state | Stripped artwork from library JSON/DB; added disk thumbnails and a bounded LRU cache. |
+| **RAM & CJK worker** | Embedded cover art and long-lived Kuromoji dictionaries inflating memory | Stripped artwork from DB, bounded thumbnail LRU, and isolated CJK romanization in an ephemeral self-destructing worker backed by compact SQLite overlays. |
 | **Color extraction** | Stale async art reads overwriting the active track's palette; poor contrast | Switched to OKLCH perceptual scoring with race guards and persistent 6-stop album palettes. |
 | **Gapless EOF** | Short tails cutting off right before track transitions | Drained the EOF ring buffer and synchronized next-track state immediately after `play_audio`. |
-| **Search & Curator** | Broad prompts returning noisy matches | Added weighted title/artist/album/lyric ranking, AND/OR match toggles, and streaming lyric metrics. |
 | **Build times** | Slow clean/incremental Rust builds | Enabled `sccache` + `rust-lld` locally and `sccache-action` in CI (see [docs/dev/BUILD_BENCHMARKS.md](dev/BUILD_BENCHMARKS.md)). |
+
+---
+
+## Benchmarks & Resource Footprint
+
+> **Context & Preface:** Resource usage scales with library size, display resolution, and active visual/network features. All measurements below were captured on a real local library using the `v0.5.0` Windows release build.
+
+### Test Environment & Active Configuration
+- **Hardware:** AMD Ryzen 7 7800X3D (8C/16T), NVIDIA GeForce RTX 4070, 32 GB RAM
+- **OS & Display:** Windows 11 Home (Build 26300), *4K display (verified during live run)*
+- **Library Size:** *Pending live inspection of `library.db`*
+- **Active Features:** *Pending live inspection of persisted settings (ReplayGain, CJK romanization/translation, Companion Sync server, ambient art backdrop)*
+
+### Live Runtime Measurements (Full Process Tree: Rust + WebView2)
+
+| State | Total RAM (Private WS) | Avg CPU | Avg GPU |
+| :--- | :---: | :---: | :---: |
+| **Background / Minimized (Playing)** | *Pending live v0.5.0 run* | *Pending* | *Pending* |
+| **Foreground — Library (Playing)** | *Pending live v0.5.0 run* | *Pending* | *Pending* |
+| **Foreground — Word-Synced Lyrics (Playing)** | *Pending live v0.5.0 run* | *Pending* | *Pending* |
+
+### Disk & Storage Footprint
+
+| Store / Cache | Size | Notes |
+| :--- | :---: | :--- |
+| `library.db` | *Pending* | Track metadata, tags, palettes, compact romanization cache |
+| `listening_history.db` | *Pending* | Local SQLite play logs & stats |
+| `art_thumbs/` | *Pending* | On-demand resized JPEG cover art thumbnails |
+| Total AppData (`Roaming` + `Local` incl. WebView2) | *Pending* | Includes WebView2 runtime cache |
+
+### Reproducible Benchmark Protocol
+
+Anyone can reproduce these measurements on Windows using [`scripts/benchmark-prism.ps1`](../scripts/benchmark-prism.ps1). It discovers `prism-music-player.exe` plus every child `msedgewebview2.exe` process, samples Private Working Set RAM, normalized CPU %, and GPU Engine utilization over a 15-second steady-state window, and reports AppData disk usage:
+
+```powershell
+# 1. Start the installed/built Prism release binary and play a track.
+# 2. Run one command per state (15 samples @ 1s interval):
+.\scripts\benchmark-prism.ps1 -Label "Background / Minimized (Playing)" -Samples 15
+.\scripts\benchmark-prism.ps1 -Label "Foreground - Library (Playing)" -Samples 15
+.\scripts\benchmark-prism.ps1 -Label "Foreground - Word-Synced Lyrics (Playing)" -Samples 15
+```
+
+---
 
 ## Tech Stack
 
-- **Frontend:** React 19, TypeScript 5.8, Vite 7, Tailwind CSS v4, Zustand 5, RevoGrid, Framer Motion, Chart.js
+- **Frontend:** React 19, TypeScript 5.8, Vite 7, Tailwind CSS v4, `@base-ui/react`, Zustand 5, Lucide icons, native virtualized tables/grids, pure-SVG stats
 - **Backend:** Tauri v2, Rust, `cpal`, `symphonia`, `rubato`, `ebur128`, `stratum-dsp`, `rustfft`, `metaflac`, `lofty`, `rusqlite`, `rayon`, `tokio`, `souvlaki`

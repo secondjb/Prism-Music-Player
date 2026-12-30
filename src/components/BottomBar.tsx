@@ -73,7 +73,7 @@ export const BottomBar: React.FC = () => {
       </div>
 
       {/* 3. Volume & Extra Actions (Right) */}
-      <div className="flex items-center justify-end gap-2 sm:gap-3 flex-1 min-w-fit">
+      <div className="flex items-center justify-end gap-1 sm:gap-2 md:gap-3 flex-1 max-w-[35%] sm:max-w-[40%] md:max-w-[35%] lg:max-w-[30%] min-w-0 shrink-0">
         <PlayerVolumeControl />
         <PlayerActions />
       </div>

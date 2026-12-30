@@ -1520,10 +1520,22 @@ pub fn refresh_configured_directories(
 
     let added_count = new_tracks.len();
 
-    // Run audio waveform Key & BPM analysis exclusively on new tracks
+    let mut fingerprints_map = new_fingerprints.into_inner().unwrap_or_default();
+    for t in &new_tracks {
+        fingerprints_map.insert(t.path.clone(), file_fingerprint(Path::new(&t.path)));
+    }
+
+    // Hydrate any previously cached BPM, Key, and ReplayGain before running analysis.
+    let _ = crate::library_db::hydrate_cached_analysis(
+        app_data_path,
+        &mut new_tracks,
+        &fingerprints_map,
+    );
+
+    // Run audio waveform Key, BPM, and ReplayGain analysis exclusively on new tracks
     new_tracks.par_iter_mut().for_each(|track| {
+        let p = PathBuf::from(&track.path);
         if track.bpm.is_none() || track.key.is_none() {
-            let p = PathBuf::from(&track.path);
             let analysis = crate::audio_analysis::analyze_audio_waveform(&p);
             if track.bpm.is_none() {
                 track.bpm = analysis.bpm;
@@ -1532,12 +1544,17 @@ pub fn refresh_configured_directories(
                 track.key = analysis.key;
             }
         }
+        let needs_rg = track
+            .replay_gain_db
+            .map(|v| v.abs() < 0.001)
+            .unwrap_or(true);
+        if needs_rg {
+            if let Ok((gain_db, peak)) = crate::loudness::analyze_track_replaygain(&p) {
+                track.replay_gain_db = Some(gain_db);
+                track.replay_gain_peak = Some(peak);
+            }
+        }
     });
-
-    let mut fingerprints_map = new_fingerprints.into_inner().unwrap_or_default();
-    for t in &new_tracks {
-        fingerprints_map.insert(t.path.clone(), file_fingerprint(Path::new(&t.path)));
-    }
 
     let added_track_names: Vec<String> = new_tracks
         .iter()

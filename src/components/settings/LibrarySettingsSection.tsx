@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   Folder,
+  FolderOpen,
   FolderPlus,
   FolderMinus,
   FolderGit2,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react';
 import { Checkbox, ProgressBar } from '../ui';
 import { invoke } from '@tauri-apps/api/core';
+import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { clearArtistImageFrontendCache } from '../../utils/artistImageFetcher';
 import { FolderPickerModal } from '../FolderPickerModal';
@@ -170,6 +172,31 @@ export const LibrarySettingsSection: React.FC<LibrarySettingsSectionProps> = ({
     } catch (e: any) {
       console.warn('Manual path add error:', e);
       setCustomPathError(typeof e === 'string' ? e : e?.message || 'Folder does not exist.');
+      setIsScanningLocal(false);
+    }
+  };
+
+  const handleBrowseSystemFolder = async () => {
+    setCustomPathError(null);
+    try {
+      const cleaned = customPathInput.trim().replace(/^["']|["']$/g, '').trim();
+      const selected = await openDialog({
+        directory: true,
+        multiple: false,
+        title: 'Select Music Folder',
+        defaultPath: cleaned || undefined,
+      });
+      if (!selected) return;
+      const chosen = typeof selected === 'string' ? selected : selected[0];
+      if (!chosen) return;
+      setIsScanningLocal(true);
+      await addIncludedDirectory(chosen);
+      setCustomPathInput('');
+      await refreshStaleCacheCounts();
+      setIsScanningLocal(false);
+    } catch (e: any) {
+      console.warn('System folder picker error:', e);
+      setCustomPathError(typeof e === 'string' ? e : e?.message || 'Could not open Windows folder picker.');
       setIsScanningLocal(false);
     }
   };
@@ -633,6 +660,16 @@ export const LibrarySettingsSection: React.FC<LibrarySettingsSectionProps> = ({
                   customPathError ? 'border-rose-500/70' : 'border-white/10 focus:border-white/20'
                 }`}
               />
+              <button
+                type="button"
+                onClick={() => handleBrowseSystemFolder()}
+                disabled={isScanning || isRefreshing}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 hover:text-white text-xs font-semibold transition-all shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                title="Browse with Windows Explorer folder picker"
+              >
+                <FolderOpen className="w-3.5 h-3.5" />
+                <span>Browse...</span>
+              </button>
               <button
                 onClick={() => handleManualAddPath()}
                 disabled={!customPathInput.trim() || isScanning || isRefreshing}

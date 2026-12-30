@@ -1860,6 +1860,18 @@ export const usePlayerStore = create<PlayerState>()(
             // Run background audio waveform analysis to detect missing Key & BPM
             const paths = scannedTracks.map((t) => t.path);
             await invoke('analyze_library_audio', { paths });
+
+            // Auto-scan ReplayGain for any newly added tracks still missing or at 0.00 dB
+            const needsRgScan = scannedTracks.some(
+              (t) => t.replay_gain_db == null || Math.abs(t.replay_gain_db) < 0.001
+            );
+            if (needsRgScan && !get().isScanningReplayGain) {
+              void get().startReplayGainScan({
+                untaggedOnly: true,
+                includeZeroDb: true,
+                writeToFiles: false,
+              });
+            }
           } else {
             set({
               isScanning: false,

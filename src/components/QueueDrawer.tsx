@@ -250,7 +250,7 @@ const QueueDrawerContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             </div>
 
             <div className="flex flex-col divide-y divide-white/[0.05]">
-              {userQueue.map((t, idx) => (
+              {userQueue.slice(0, 100).map((t, idx) => (
                 <QueueItemRow
                   key={`user-q-${t.id}-${idx}`}
                   track={t}
@@ -275,6 +275,11 @@ const QueueDrawerContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                   dropIndicator={draggedType === 'user' && dragOverInfo?.idx === idx && draggedIdx !== idx ? dragOverInfo.pos : null}
                 />
               ))}
+              {userQueue.length > 100 && (
+                <div className="py-2 text-center text-[11px] text-zinc-500 tabular-nums">
+                  +{userQueue.length - 100} more queued
+                </div>
+              )}
             </div>
           </div>
         )}

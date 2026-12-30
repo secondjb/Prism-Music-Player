@@ -58,6 +58,7 @@ import { cn } from '../../utils/cn';
 
 const MINI_FONT_OPTIONS = [
   { id: 'match', name: 'Match Main', fontFamily: undefined },
+  { id: "'Rubik', 'Plus Jakarta Sans', system-ui, sans-serif", name: 'Application Default', fontFamily: "'Rubik', 'Plus Jakarta Sans', system-ui, sans-serif" },
   { id: 'system-ui, -apple-system, sans-serif', name: 'System Default', fontFamily: 'system-ui, -apple-system, sans-serif' },
   { id: "'Plus Jakarta Sans', system-ui, sans-serif", name: 'Jakarta', fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif" },
   { id: "'Outfit', system-ui, sans-serif", name: 'Outfit', fontFamily: "'Outfit', system-ui, sans-serif" },

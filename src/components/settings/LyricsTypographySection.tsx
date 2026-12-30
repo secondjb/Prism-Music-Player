@@ -15,6 +15,7 @@ import { usePlayerStore } from '../../store/usePlayerStore';
 import { M3Selector } from '../M3Selector';
 
 const FONT_OPTIONS = [
+  { id: "'Rubik', 'Plus Jakarta Sans', system-ui, sans-serif", name: 'Application Default', desc: 'Rubik & Plus Jakarta Sans', fontFamily: "'Rubik', 'Plus Jakarta Sans', system-ui, sans-serif" },
   { id: 'system-ui, -apple-system, sans-serif', name: 'System Default', desc: 'Native OS typeface' },
   { id: "'Plus Jakarta Sans', system-ui, sans-serif", name: 'Google Sans / Jakarta', desc: 'Modern geometric sans', fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif" },
   { id: "'Outfit', system-ui, sans-serif", name: 'Outfit', desc: 'Warm display sans', fontFamily: "'Outfit', system-ui, sans-serif" },

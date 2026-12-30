@@ -21,6 +21,16 @@ import { BACKGROUND_OPTIONS, FONT_OPTIONS, ANIMATION_OPTIONS } from './types';
 import { Checkbox, IconButton, Tooltip } from '../ui';
 import { cn } from '../../utils/cn';
 
+const SETTINGS_FONT_OPTIONS = [
+  {
+    id: "'Rubik', 'Plus Jakarta Sans', system-ui, sans-serif",
+    name: 'Application Default',
+    desc: 'Rubik & Plus Jakarta Sans',
+    fontFamily: "'Rubik', 'Plus Jakarta Sans', system-ui, sans-serif",
+  },
+  ...FONT_OPTIONS,
+];
+
 export interface LyricsSettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -351,7 +361,7 @@ export const LyricsSettingsModal: React.FC<LyricsSettingsModalProps> = ({
                 icon={<TypeIcon className="w-3.5 h-3.5" />}
                 value={lyricsFontFamily}
                 onChange={(val) => setLyricsFontFamily(val)}
-                options={FONT_OPTIONS}
+                options={SETTINGS_FONT_OPTIONS}
               />
 
               {/* Lyrics Size Presets */}

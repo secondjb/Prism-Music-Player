@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { usePlayerStore } from '../store/usePlayerStore';
-import { Check, Clock, Music, Trash2, X } from 'lucide-react';
+import { Check, Clock, Minus, Music, Plus, Trash2, X } from 'lucide-react';
 
 interface SleepTimerModalProps {
   isOpen: boolean;
@@ -20,6 +20,7 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({ isOpen, onClos
   const [timeValue, setTimeValue] = useState<number>(30);
   const [tracksValue, setTracksValue] = useState<number>(3);
   const [isEditingReadout, setIsEditingReadout] = useState(false);
+  const isDraggingRef = useRef(false);
 
   if (!isOpen) return null;
 
@@ -61,8 +62,23 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({ isOpen, onClos
     } else {
       setTracksValue(val);
     }
-    if (sleepTimer.active) {
+    if (!isDraggingRef.current && sleepTimer.active) {
       applyTimer(tab, val);
+    }
+  };
+
+  const commitSliderValue = () => {
+    isDraggingRef.current = false;
+    if (sleepTimer.active) {
+      applyTimer(tab, tab === 'time' ? timeValue : tracksValue);
+    }
+  };
+
+  const stepCustomValue = (delta: number) => {
+    if (tab === 'time') {
+      setTimeValue((prev) => Math.max(0, Math.min(300, prev + delta)));
+    } else {
+      setTracksValue((prev) => Math.max(1, Math.min(50, prev + delta)));
     }
   };
 
@@ -174,6 +190,15 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({ isOpen, onClos
           <div className="flex flex-col items-center justify-center">
             {isEditingReadout ? (
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => stepCustomValue(-1)}
+                  aria-label={tab === 'time' ? 'Decrease minutes' : 'Decrease tracks'}
+                  className="w-8 h-8 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-zinc-200 hover:text-white active:scale-95 flex items-center justify-center transition-colors"
+                >
+                  <Minus className="w-3.5 h-3.5" />
+                </button>
                 <input
                   type="number"
                   autoFocus
@@ -197,9 +222,18 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({ isOpen, onClos
                       setIsEditingReadout(false);
                     }
                   }}
-                  className="w-24 text-center text-2xl font-extrabold tabular-nums bg-white/[0.06] border border-white/20 rounded-xl px-2 py-1 focus:outline-none"
+                  className="w-20 text-center text-2xl font-extrabold tabular-nums bg-white/[0.05] border border-[color-mix(in_srgb,var(--color-stop-1,#6366f1)_45%,transparent)] rounded-xl px-2 py-1 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                   style={{ color: ACCENT_TEXT }}
                 />
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => stepCustomValue(1)}
+                  aria-label={tab === 'time' ? 'Increase minutes' : 'Increase tracks'}
+                  className="w-8 h-8 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-zinc-200 hover:text-white active:scale-95 flex items-center justify-center transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
                 <span className="text-xs text-zinc-400 font-medium">
                   {tab === 'time' ? 'min' : 'tracks'}
                 </span>
@@ -227,7 +261,7 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({ isOpen, onClos
               <div className="w-full flex items-center">
                 {/* Active track */}
                 <div
-                  className="h-4 rounded-full relative overflow-hidden transition-[width] duration-75"
+                  className="h-4 rounded-full relative overflow-hidden"
                   style={{
                     width: `calc(${percent}% - 6px)`,
                     minWidth: percent > 0 ? '4px' : '0px',
@@ -278,6 +312,12 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({ isOpen, onClos
                 max={maxVal}
                 step={1}
                 value={clampedValue}
+                onPointerDown={() => {
+                  isDraggingRef.current = true;
+                }}
+                onPointerUp={commitSliderValue}
+                onTouchEnd={commitSliderValue}
+                onBlur={commitSliderValue}
                 onChange={handleSliderChange}
                 aria-label={tab === 'time' ? 'Sleep timer minutes' : 'Sleep timer tracks'}
                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"

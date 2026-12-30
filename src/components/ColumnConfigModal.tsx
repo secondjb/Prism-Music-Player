@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { RefreshCw, Check, X, SlidersHorizontal } from 'lucide-react';
-import { Slider } from './ui';
+import { Switch } from './ui';
 import {
   COLUMN_LABELS,
   TrackColumnId,
@@ -21,6 +21,15 @@ interface ColumnConfigModalProps {
   visibleTrackColumns: TrackColumnId[];
   onToggleColumn: (col: TrackColumnId) => void;
 }
+
+const DENSITY_OPTIONS: { key: TrackGridDensity; label: string; height: string }[] = [
+  { key: 'compact', label: 'Compact', height: '36px' },
+  { key: 'normal', label: 'Normal', height: '64px' },
+  { key: 'large', label: 'Large', height: '74px' },
+  { key: 'extra-large', label: 'XL', height: '84px' },
+  { key: 'huge', label: 'Huge', height: '96px' },
+  { key: 'massive', label: 'Massive', height: '120px' },
+];
 
 export const ColumnConfigModal: React.FC<ColumnConfigModalProps> = ({
   isOpen,
@@ -47,165 +56,127 @@ export const ColumnConfigModal: React.FC<ColumnConfigModalProps> = ({
 
   if (!isOpen) return null;
 
-  const densities: { key: TrackGridDensity; label: string; height: string }[] = [
-    { key: 'compact', label: 'Compact', height: '36px' },
-    { key: 'normal', label: 'Normal', height: '64px' },
-    { key: 'large', label: 'Large', height: '74px' },
-    { key: 'extra-large', label: 'XL', height: '84px' },
-    { key: 'huge', label: 'Huge', height: '96px' },
-    { key: 'massive', label: 'Massive', height: '120px' },
-  ];
-
-  const densitySteps: TrackGridDensity[] = ['compact', 'normal', 'large', 'extra-large', 'huge', 'massive'];
-  const currentStepIndex = Math.max(0, densitySteps.indexOf(density));
+  const configurableColumns = ALL_COLUMN_IDS.filter((id) => !LOCKED_COLUMN_IDS.includes(id));
 
   return createPortal(
     <>
-      {/* Invisible backdrop to dismiss popover without dimming the screen */}
       <div className="fixed inset-0 z-[999] bg-transparent" onClick={onClose} />
 
-      {/* Popover Card floating fixed in viewport so it never clips under scroll containers or scroll handles */}
-      <div className="fixed right-8 top-20 w-84 prism-modal-surface rounded-2xl p-4 z-[1000] flex flex-col gap-3.5 text-xs max-h-[34rem] overflow-y-auto custom-scrollbar animate-in fade-in zoom-in-95 duration-150 text-white">
+      <div className="fixed right-8 top-20 w-[340px] sm:w-[360px] prism-modal-surface rounded-2xl p-4 z-[1000] flex flex-col gap-3.5 text-xs animate-in fade-in zoom-in-95 duration-150 text-white">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
-          <div className="flex items-center gap-2 font-bold text-sm text-white">
+        <div className="flex items-center justify-between border-b border-white/[0.08] pb-2.5">
+          <div className="flex items-center gap-2 font-semibold text-sm text-white">
             <SlidersHorizontal
-              className="w-4 h-4"
+              className="w-4 h-4 shrink-0"
               style={{ color: 'var(--color-stop-1, #6366f1)' }}
             />
             <span>Table Customization</span>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={onResetGrid}
+              title="Reset grid defaults"
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-400 hover:text-white px-2 py-1 rounded-lg hover:bg-white/[0.06] transition-colors cursor-pointer"
+            >
+              <RefreshCw className="w-3 h-3" />
+              <span>Reset</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close table customization"
+              className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
-        {/* Reset Grid Button */}
-        <button
-          onClick={onResetGrid}
-          className="w-full py-2 px-3 rounded-xl font-semibold flex items-center justify-center gap-2 border transition-all cursor-pointer shadow-sm active:scale-[0.98]"
-          style={{
-            backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 18%, transparent)',
-            color: 'var(--color-stop-1, #6366f1)',
-            borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 40%, transparent)',
-          }}
-        >
-          <RefreshCw className="w-3.5 h-3.5" />
-          <span>Reset Grid Defaults</span>
-        </button>
-
-        {/* Item Density Discrete Slider & Buttons */}
-        <div className="flex flex-col gap-2 pt-1 border-t border-white/10">
-          <div className="flex items-center justify-between">
-            <span className="text-zinc-400 font-semibold text-[11px] uppercase tracking-wider">
-              Row Density Slider
-            </span>
-            <span
-              className="text-xs font-mono font-bold capitalize"
-              style={{ color: 'var(--color-stop-1, #6366f1)' }}
-            >
-              {density.replace('-', ' ')}
-            </span>
-          </div>
-
-          <div className="px-3 pt-1 pb-2">
-            <Slider
-              value={currentStepIndex}
-              min={0}
-              max={5}
-              step={1}
-              marks={[
-                { value: 0, label: '36p' },
-                { value: 1, label: '56p' },
-                { value: 2, label: '68p' },
-                { value: 3, label: '80p' },
-                { value: 4, label: '96p' },
-                { value: 5, label: '120p' },
-              ]}
-              onChange={(val) => {
-                const idx = Array.isArray(val) ? val[0] : val;
-                if (densitySteps[idx]) onDensityChange(densitySteps[idx]);
-              }}
-            />
-          </div>
-
-          <div className="grid grid-cols-6 gap-1 bg-white/5 p-1 rounded-xl border border-white/5">
-            {densities.map((d) => {
+        {/* Row Density */}
+        <div className="flex flex-col gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+            Row Density
+          </span>
+          <div className="grid grid-cols-6 gap-1 rounded-xl bg-white/[0.03] border border-white/[0.06] p-1">
+            {DENSITY_OPTIONS.map((d) => {
               const active = density === d.key;
               return (
                 <button
                   key={d.key}
+                  type="button"
                   onClick={() => onDensityChange(d.key)}
-                  className={`py-1.5 px-0.5 rounded-lg text-[10px] font-medium transition-all text-center cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
+                  className={`py-1.5 px-0.5 rounded-lg text-[10px] transition-all text-center cursor-pointer flex flex-col items-center justify-center gap-0.5 border ${
                     active
-                      ? 'text-white shadow-md font-semibold'
-                      : 'text-zinc-400 hover:text-white hover:bg-white/10'
+                      ? 'text-white font-semibold'
+                      : 'border-transparent text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.05]'
                   }`}
-                  style={active ? { backgroundColor: 'var(--color-stop-1, #6366f1)' } : undefined}
+                  style={
+                    active
+                      ? {
+                          backgroundColor:
+                            'color-mix(in srgb, var(--color-stop-1, #6366f1) 18%, transparent)',
+                          borderColor:
+                            'color-mix(in srgb, var(--color-stop-1, #6366f1) 42%, transparent)',
+                        }
+                      : undefined
+                  }
                 >
-                  <span className="truncate w-full text-center">{d.label}</span>
-                  <span className="text-[8px] opacity-75 font-mono">{d.height}</span>
+                  <span className="truncate w-full text-center leading-tight">{d.label}</span>
+                  <span className="text-[9px] font-mono opacity-75 leading-tight">{d.height}</span>
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Compact Layout Toggle: Sub-artist under title */}
-        <div className="flex items-center justify-between py-2 border-t border-b border-white/10">
-          <div className="flex flex-col">
-            <span className="text-zinc-200 font-medium text-xs">Artist under Song Title</span>
-            <span className="text-[10px] text-zinc-400">Merges title + artist into a single cell</span>
-          </div>
-          <input
-            type="checkbox"
+        {/* Artist under Song Title */}
+        <div className="flex items-center justify-between py-2.5 border-y border-white/[0.08]">
+          <span className="text-xs font-medium text-zinc-200">Artist under Song Title</span>
+          <Switch
+            size="sm"
             checked={showSubArtistUnderTitle}
-            onChange={(e) => onToggleSubArtist(e.target.checked)}
-            className="w-4 h-4 rounded cursor-pointer"
-            style={{ accentColor: 'var(--color-stop-1, #6366f1)' }}
+            onChange={onToggleSubArtist}
+            aria-label="Artist under Song Title"
           />
         </div>
 
-
-
-        {/* Column Visibility Checklist */}
-        <div className="flex flex-col gap-1.5 min-h-0 flex-1">
-          <span className="text-zinc-400 font-semibold text-[11px] uppercase tracking-wider">
+        {/* Visible Columns */}
+        <div className="flex flex-col gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
             Visible Columns
           </span>
-          <div className="flex flex-col gap-1 max-h-44 overflow-y-auto custom-scrollbar pr-1">
-            {ALL_COLUMN_IDS.map((colId) => {
-              if (LOCKED_COLUMN_IDS.includes(colId)) return null;
+          <div className="grid grid-cols-2 gap-1.5">
+            {configurableColumns.map((colId) => {
               const isVisible = visibleTrackColumns.includes(colId);
               const label = COLUMN_LABELS[colId];
 
               return (
                 <button
                   key={colId}
+                  type="button"
                   onClick={() => onToggleColumn(colId)}
-                  className={`flex items-center justify-between px-3 py-1.5 rounded-xl transition-all text-left cursor-pointer border ${
+                  aria-pressed={isVisible}
+                  className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg text-left text-[11px] transition-colors cursor-pointer border ${
                     isVisible
                       ? 'text-white font-medium'
-                      : 'text-zinc-400 border-transparent hover:bg-white/5 hover:text-zinc-200'
+                      : 'bg-white/[0.03] border-white/[0.06] text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.06]'
                   }`}
                   style={
                     isVisible
                       ? {
                           backgroundColor:
-                            'color-mix(in srgb, var(--color-stop-1, #6366f1) 15%, transparent)',
+                            'color-mix(in srgb, var(--color-stop-1, #6366f1) 14%, transparent)',
                           borderColor:
-                            'color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, transparent)',
+                            'color-mix(in srgb, var(--color-stop-1, #6366f1) 36%, transparent)',
                         }
                       : undefined
                   }
                 >
-                  <span>{label}</span>
+                  <span className="truncate">{label}</span>
                   {isVisible && (
                     <Check
-                      className="w-4 h-4 shrink-0"
+                      className="w-3.5 h-3.5 shrink-0"
                       style={{ color: 'var(--color-stop-1, #6366f1)' }}
                     />
                   )}

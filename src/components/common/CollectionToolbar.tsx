@@ -136,7 +136,7 @@ export const CollectionToolbar: React.FC<CollectionToolbarProps> = ({
                   ref={menuRef}
                   role="listbox"
                   style={{ top: menuPos.top, right: menuPos.right }}
-                  className="fixed z-50 min-w-[190px] p-1 bg-[#121218]/95 backdrop-blur-xl border border-white/[0.1] rounded-xl shadow-2xl"
+                  className="fixed z-50 min-w-[190px] p-1 prism-modal-surface rounded-xl shadow-2xl"
                 >
                   {sortOptions.map((opt) => {
                     const selected = opt.value === sortValue;

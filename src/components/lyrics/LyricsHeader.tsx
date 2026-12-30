@@ -10,6 +10,7 @@ import {
   PictureInPicture2,
 } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Track } from '../../types/player';
 import { IconButton, Tooltip } from '../ui';
 import { cn } from '../../utils/cn';
@@ -57,13 +58,26 @@ export const LyricsHeader: React.FC<LyricsHeaderProps> = ({
         : 'border-white/10 bg-transparent text-zinc-400 hover:bg-white/10 hover:text-white'
     );
 
+  const handleHeaderDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (isFullscreen) return;
+    if ((e.target as HTMLElement).closest('button')) return;
+    if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+      getCurrentWindow().toggleMaximize().catch(() => {});
+    }
+  };
+
   return (
     <div
+      data-tauri-drag-region={!isFullscreen ? true : undefined}
+      onDoubleClick={handleHeaderDoubleClick}
       className={`flex items-center justify-between z-10 transition-[opacity,transform] duration-300 ease-out ${
         controlsVisible ? 'opacity-100 translate-y-0 pointer-events-auto' : 'opacity-0 -translate-y-5 pointer-events-none'
       }`}
     >
-      <div className="flex flex-row items-center gap-3">
+      <div
+        data-tauri-drag-region={!isFullscreen ? true : undefined}
+        className="flex flex-row items-center gap-3"
+      >
         <div
           className="w-10 h-10 rounded-xl flex items-center justify-center border"
           style={{
@@ -103,6 +117,12 @@ export const LyricsHeader: React.FC<LyricsHeaderProps> = ({
           </div>
         )}
       </div>
+
+      {/* Draggable empty spacer */}
+      <div
+        data-tauri-drag-region={!isFullscreen ? true : undefined}
+        className="flex-1 h-10 min-w-[24px]"
+      />
 
       <div className="flex flex-row items-center gap-2">
         {/* Romanization Toggle */}

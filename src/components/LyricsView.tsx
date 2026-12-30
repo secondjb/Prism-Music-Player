@@ -1140,6 +1140,14 @@ export const LyricsView: React.FC = () => {
         </div>
       )}
 
+      {/* Persistent top-edge drag strip when not in OS fullscreen (works even when controls auto-hide) */}
+      {!isFullscreen && (
+        <div
+          data-tauri-drag-region
+          className="fixed top-0 left-0 right-0 h-5 z-20"
+        />
+      )}
+
       {/* Top Bar Controls */}
       <LyricsHeader
         controlsVisible={controlsVisible}

@@ -38,12 +38,7 @@
     -webkit-backdrop-filter: blur(32px);
   }
 
-  /* Global custom-scrollbar rules for non-grid scrollable containers */
-  .custom-scrollbar {
-    scrollbar-width: thin;
-    scrollbar-color: transparent transparent;
-  }
-
+  /* Global custom-scrollbar rules (use pure ::-webkit-scrollbar so Windows/WebView2 never draws native up/down arrows) */
   .custom-scrollbar::-webkit-scrollbar {
     width: 6px;
     height: 6px;
@@ -68,11 +63,6 @@
     background: transparent;
     border-radius: 9999px;
     transition: background-color 0.3s ease;
-  }
-
-  .custom-scrollbar:hover,
-  .is-scrolling.custom-scrollbar {
-    scrollbar-color: color-mix(in srgb, var(--color-stop-1, #6366f1) 65%, rgba(255, 255, 255, 0.35)) transparent;
   }
 
   .custom-scrollbar:hover::-webkit-scrollbar-thumb,

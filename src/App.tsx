@@ -65,40 +65,6 @@ const CompanionPairingModal = lazy(() =>
   import('./components/CompanionPairingModal').then((m) => ({ default: m.CompanionPairingModal }))
 );
 
-let cachedNoiseTileUrl: string | null | undefined;
-function getStaticNoiseTileUrl(): string | null {
-  if (cachedNoiseTileUrl !== undefined) return cachedNoiseTileUrl;
-  if (typeof document === 'undefined') {
-    cachedNoiseTileUrl = null;
-    return null;
-  }
-  try {
-    const size = 96;
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      cachedNoiseTileUrl = null;
-      return null;
-    }
-    const img = ctx.createImageData(size, size);
-    const data = img.data;
-    for (let i = 0; i < data.length; i += 4) {
-      const v = (Math.random() * 255) | 0;
-      data[i] = v;
-      data[i + 1] = v;
-      data[i + 2] = v;
-      data[i + 3] = 255;
-    }
-    ctx.putImageData(img, 0, 0);
-    cachedNoiseTileUrl = canvas.toDataURL('image/png');
-  } catch {
-    cachedNoiseTileUrl = null;
-  }
-  return cachedNoiseTileUrl;
-}
-
 const ViewSuspenseFallback: React.FC = () => (
   <div className="flex-1 flex items-center justify-center text-zinc-500 text-sm">
     <div className="w-5 h-5 border-2 border-zinc-500 border-t-transparent rounded-full animate-spin mr-2.5" />
@@ -136,7 +102,6 @@ export const App: React.FC = () => {
 
   const isLyricsActive = showLyricsFullscreen || activeTab === 'lyrics';
   const prebakedAmbientBg = usePrebakedBlur(ambientArt, 110, !isLyricsActive && !isMinimized);
-  const noiseTileUrl = useMemo(() => getStaticNoiseTileUrl(), []);
 
   // Dynamically extract and update theme gradient colors from album art globally across all views
   useEffect(() => {
@@ -607,26 +572,14 @@ export const App: React.FC = () => {
               </>
             )}
 
-            {/* Multi-point ambient depth wash & edge vignette */}
+            {/* Silky multi-point ambient depth wash & soft edge vignette (smooth multi-stop curves, zero grain) */}
             <div
               className="absolute inset-0 pointer-events-none transition-all duration-1000"
               style={{
                 background:
-                  'radial-gradient(ellipse 65% 55% at 18% 12%, color-mix(in srgb, var(--color-stop-1, #6366F1) 18%, transparent), transparent 68%), radial-gradient(ellipse 60% 55% at 88% 18%, color-mix(in srgb, var(--color-stop-2, #8B5CF6) 14%, transparent), transparent 65%), radial-gradient(ellipse 70% 60% at 82% 88%, color-mix(in srgb, var(--color-stop-3, #EC4899) 14%, transparent), transparent 70%), radial-gradient(ellipse 65% 55% at 12% 82%, color-mix(in srgb, var(--color-stop-4, #D946EF) 12%, transparent), transparent 68%), radial-gradient(ellipse at 50% 35%, transparent 25%, rgba(6,6,10,0.68) 100%)',
+                  'radial-gradient(ellipse 75% 65% at 15% 10%, color-mix(in srgb, var(--color-stop-1, #6366F1) 22%, transparent) 0%, color-mix(in srgb, var(--color-stop-1, #6366F1) 8%, transparent) 38%, transparent 72%), radial-gradient(ellipse 70% 60% at 88% 14%, color-mix(in srgb, var(--color-stop-2, #8B5CF6) 16%, transparent) 0%, color-mix(in srgb, var(--color-stop-2, #8B5CF6) 5%, transparent) 40%, transparent 70%), radial-gradient(ellipse 75% 65% at 84% 90%, color-mix(in srgb, var(--color-stop-3, #EC4899) 16%, transparent) 0%, color-mix(in srgb, var(--color-stop-3, #EC4899) 5%, transparent) 40%, transparent 72%), radial-gradient(ellipse 70% 60% at 10% 86%, color-mix(in srgb, var(--color-stop-4, #D946EF) 14%, transparent) 0%, color-mix(in srgb, var(--color-stop-4, #D946EF) 4%, transparent) 40%, transparent 70%), radial-gradient(ellipse at 50% 40%, transparent 20%, rgba(6,6,10,0.45) 68%, rgba(5,5,9,0.72) 100%)',
               }}
             />
-
-            {/* Ultra-subtle static monochrome PNG noise tile to prevent 4K 8-bit gradient banding without SVG filter / blend-mode cost */}
-            {noiseTileUrl && (
-              <div
-                className="absolute inset-0 pointer-events-none opacity-[0.028]"
-                style={{
-                  backgroundImage: `url(${noiseTileUrl})`,
-                  backgroundRepeat: 'repeat',
-                  backgroundSize: '96px 96px',
-                }}
-              />
-            )}
           </div>
         )}
 

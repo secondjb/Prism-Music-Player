@@ -95,8 +95,11 @@ Whenever you are asked to prepare, check, or publish a new release, you **must c
 In `prism-windows` (or the Windows repo root), stage, commit, and push to remote:
 ```bash
 git add -A
-git commit -m "<concise descriptive message>"
+git commit -m "<type>(<scope>): <imperative lowercase summary>"
 git push origin master
 ```
-Ensure commit messages are concise, clear, and descriptive.
+All commit messages must follow **Conventional Commits 1.0.0**:
+- Allowed `<type>`: `feat`, `fix`, `perf`, `refactor`, `style`, `docs`, `test`, `build`, `ci`, `chore`
+- `<scope>`: short kebab-case subsystem (e.g., `ui`, `shell`, `views`, `audio`, `lyrics`, `stats`, `sync`); omit if spanning 2+ unrelated areas
+- Summary: imperative mood, lowercase start, concise (≤72 chars total), no trailing period
 

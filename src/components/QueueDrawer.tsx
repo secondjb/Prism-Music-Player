@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ListMusic, X, Trash2, Shuffle } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
-import { Drawer, IconButton, Tooltip } from './ui';
+import { IconButton, Tooltip } from './ui';
 import { usePlayerStore, getEffectiveReplayGain } from '../store/usePlayerStore';
 import { Track } from '../types/player';
 import { QueueItemRow } from './queue/QueueItemRow';
@@ -367,15 +367,26 @@ const QueueDrawerContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 };
 
 export const QueueDrawer: React.FC<QueueDrawerProps> = ({ isOpen, onClose }) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
+
   return (
-    <Drawer
-      side="right"
-      open={isOpen}
-      onClose={onClose}
-      widthClassName="w-[320px] sm:w-[380px] md:w-[420px]"
-      className="bg-[#0e0e14]/88 backdrop-blur-2xl border-l border-white/[0.07] shadow-2xl p-5 flex flex-col"
+    <aside
+      role="dialog"
+      aria-label="Play Queue"
+      className="fixed right-4 top-14 bottom-[102px] w-[380px] sm:w-[410px] max-w-[calc(100vw-2rem)] rounded-2xl z-40 flex flex-col overflow-hidden p-5 prism-modal-surface animate-in fade-in slide-in-from-right-4 duration-150"
     >
-      {isOpen ? <QueueDrawerContent onClose={onClose} /> : null}
-    </Drawer>
+      <QueueDrawerContent onClose={onClose} />
+    </aside>
   );
 };

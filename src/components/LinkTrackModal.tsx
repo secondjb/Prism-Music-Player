@@ -106,12 +106,8 @@ export const LinkTrackModal: React.FC = () => {
       onClick={() => setLinkModalTrack(null)}
     >
       <div
-        className="w-full max-w-xl bg-[#101016]/92 backdrop-blur-2xl border border-white/[0.08] rounded-2xl p-6 shadow-2xl flex flex-col gap-4 max-h-[90vh] animate-in zoom-in-95 duration-150 text-white"
+        className="w-full max-w-xl prism-modal-surface rounded-2xl p-6 flex flex-col gap-4 max-h-[90vh] animate-in zoom-in-95 duration-150 text-white"
         onClick={(e) => e.stopPropagation()}
-        style={{
-          boxShadow:
-            '0 24px 48px -12px rgba(0, 0, 0, 0.8), 0 0 24px color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
-        }}
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/[0.06] pb-3">

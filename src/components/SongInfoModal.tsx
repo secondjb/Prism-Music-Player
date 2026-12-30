@@ -587,7 +587,7 @@ export const SongInfoModal: React.FC = () => {
               <p className="text-xs text-emerald-400 mt-0.5">{artistEditNotice}</p>
             )}
             {isEditingArtists && (
-              <div className="mt-2 p-3.5 rounded-2xl bg-black/45 border border-white/15 flex flex-col gap-2.5 text-left">
+              <div className="mt-2 p-3.5 rounded-2xl prism-modal-surface flex flex-col gap-2.5 text-left">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
                     Artist Split Override

@@ -112,7 +112,7 @@ export const LyricsSearchModal: React.FC<LyricsSearchModalProps> = ({
       open={isOpen}
       onClose={onClose}
       maxWidth="md"
-      className="bg-[#101016]/92 backdrop-blur-2xl border border-white/[0.08] rounded-2xl overflow-hidden shadow-2xl"
+      className="prism-modal-surface rounded-2xl overflow-hidden"
     >
       <DialogHeader className="px-6 py-4 border-b border-white/[0.06]">
         <div className="flex items-center gap-3.5">

@@ -617,45 +617,49 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
                   className="px-4 pb-4 pt-1 border-t border-white/10 space-y-2.5"
                 >
                   <p className="text-[11px] text-white/70 leading-relaxed">
-                    If connecting another laptop or a phone without a camera, copy this code and paste it on the other device:
+                    Open Prism Android → Sync → Enter Code Manually, or paste into another Prism Desktop client on the same network.
                   </p>
 
-                  <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-white/[0.04] border border-white/10 font-mono text-xs">
-                    <span
-                      className="truncate select-all"
+                  <div className="p-3 rounded-lg bg-white/[0.04] border border-white/10 space-y-2">
+                    <div
+                      className="break-all font-mono text-xs select-all leading-relaxed"
                       style={{ color: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 70%, white)' }}
                     >
                       {rawString}
-                    </span>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <Tooltip title={copiedType === 'string' ? 'Copied code!' : 'Copy Code (host:port:token)'}>
-                        <IconButton
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-white/5">
+                      <span className="text-[10px] text-white/45">
+                        Rotating the secret key invalidates old codes.
+                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <Button
                           size="sm"
-                          aria-label="Copy pairing code"
+                          variant="outline"
                           onClick={() => handleCopy(rawString, 'string')}
-                          className={
+                          startIcon={copiedType === 'string' ? <Check size={13} /> : <Copy size={13} />}
+                          className={`rounded-lg text-[11px] py-1 px-2.5 ${
                             copiedType === 'string'
-                              ? 'text-accent hover:text-white hover:bg-white/10'
-                              : 'text-white/60 hover:text-white hover:bg-white/10'
-                          }
+                              ? 'border-accent/50 text-accent'
+                              : 'border-white/15 text-zinc-200 hover:bg-white/10'
+                          }`}
                         >
-                          {copiedType === 'string' ? <Check size={14} /> : <Copy size={14} />}
-                        </IconButton>
-                      </Tooltip>
-                      <Tooltip title={copiedType === 'uri' ? 'Copied URI!' : 'Copy prism:// URI'}>
-                        <IconButton
-                          size="sm"
-                          aria-label="Copy pairing URI"
-                          onClick={() => handleCopy(pairingUri, 'uri')}
-                          className={
-                            copiedType === 'uri'
-                              ? 'text-accent hover:text-white hover:bg-white/10'
-                              : 'text-white/60 hover:text-white hover:bg-white/10'
-                          }
-                        >
-                          {copiedType === 'uri' ? <Check size={14} /> : <ExternalLink size={14} />}
-                        </IconButton>
-                      </Tooltip>
+                          {copiedType === 'string' ? 'Copied' : 'Copy'}
+                        </Button>
+                        <Tooltip title={copiedType === 'uri' ? 'Copied URI!' : 'Copy prism:// URI'}>
+                          <IconButton
+                            size="sm"
+                            aria-label="Copy pairing URI"
+                            onClick={() => handleCopy(pairingUri, 'uri')}
+                            className={
+                              copiedType === 'uri'
+                                ? 'text-accent hover:text-white hover:bg-white/10'
+                                : 'text-white/60 hover:text-white hover:bg-white/10'
+                            }
+                          >
+                            {copiedType === 'uri' ? <Check size={14} /> : <ExternalLink size={14} />}
+                          </IconButton>
+                        </Tooltip>
+                      </div>
                     </div>
                   </div>
 
@@ -1638,38 +1642,56 @@ export const CompanionSyncView: React.FC<{ initialTab?: 'share' | 'connect' }> =
                       <KeyRound className="w-3.5 h-3.5" style={{ color: 'var(--color-stop-1, #6366f1)' }} />
                       Manual Pairing Code
                     </span>
-                    <ChevronDown
-                      className={`w-4 h-4 text-zinc-400 transition-transform duration-200 ${
-                        showManualCode ? 'rotate-180' : ''
-                      }`}
-                    />
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="text-[11px] text-zinc-400">
+                        {showManualCode ? 'Hide' : 'Show'}
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-zinc-400 transition-transform duration-200 ${
+                          showManualCode ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </div>
                   </button>
                   {showManualCode && (
-                    <div className="px-3.5 pb-3 pt-2 border-t border-white/[0.06] flex items-center justify-between gap-2">
-                      <span className="font-mono text-[11px] text-zinc-200 truncate select-all">
-                        {rawString}
-                      </span>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <Tooltip title={copiedType === 'string' ? 'Copied' : 'Copy code'}>
-                          <IconButton
-                            size="sm"
-                            aria-label="Copy pairing code"
-                            onClick={() => handleCopy(rawString, 'string')}
-                            className="text-zinc-400 hover:text-white"
-                          >
-                            {copiedType === 'string' ? <Check size={14} /> : <Copy size={14} />}
-                          </IconButton>
-                        </Tooltip>
-                        <Tooltip title={copiedType === 'uri' ? 'Copied' : 'Copy URI'}>
-                          <IconButton
-                            size="sm"
-                            aria-label="Copy pairing URI"
-                            onClick={() => handleCopy(pairingUri, 'uri')}
-                            className="text-zinc-400 hover:text-white"
-                          >
-                            {copiedType === 'uri' ? <Check size={14} /> : <ExternalLink size={14} />}
-                          </IconButton>
-                        </Tooltip>
+                    <div className="px-3.5 pb-3.5 pt-2.5 border-t border-white/[0.06] space-y-2.5">
+                      <p className="text-[11px] text-zinc-400 leading-relaxed">
+                        Open Prism Android → Sync → Enter Code Manually, or paste into another Prism Desktop client on the same network.
+                      </p>
+                      <div className="p-3 rounded-lg bg-white/[0.04] border border-white/[0.08] space-y-2">
+                        <div className="break-all font-mono text-xs text-zinc-100 select-all leading-relaxed">
+                          {rawString}
+                        </div>
+                        <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/[0.06]">
+                          <span className="text-[10px] text-zinc-500">
+                            Rotating the secret key invalidates old codes.
+                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleCopy(rawString, 'string')}
+                              startIcon={copiedType === 'string' ? <Check size={13} /> : <Copy size={13} />}
+                              className={`rounded-lg text-[11px] py-1 px-2.5 ${
+                                copiedType === 'string'
+                                  ? 'border-accent/50 text-accent'
+                                  : 'border-white/15 text-zinc-200 hover:bg-white/10'
+                              }`}
+                            >
+                              {copiedType === 'string' ? 'Copied' : 'Copy'}
+                            </Button>
+                            <Tooltip title={copiedType === 'uri' ? 'Copied' : 'Copy URI'}>
+                              <IconButton
+                                size="sm"
+                                aria-label="Copy pairing URI"
+                                onClick={() => handleCopy(pairingUri, 'uri')}
+                                className="text-zinc-400 hover:text-white"
+                              >
+                                {copiedType === 'uri' ? <Check size={14} /> : <ExternalLink size={14} />}
+                              </IconButton>
+                            </Tooltip>
+                          </div>
+                        </div>
                       </div>
                     </div>
                   )}

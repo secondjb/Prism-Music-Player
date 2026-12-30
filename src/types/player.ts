@@ -174,6 +174,7 @@ export interface PopoutLyricsSettings {
   showAlbumArt: boolean;
   showSeekbar: boolean;
   showPlaybackControls: boolean;
+  showVolumeSlider?: boolean;
   layoutMode: PopoutLayoutMode;
   fontSize: PopoutFontSize;
   backgroundStyle: PopoutBackgroundStyle;

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ListMusic, Timer, Speaker, Mic2 } from 'lucide-react';
 import { IconButton, Badge, Tooltip } from '../ui';
 import { usePlayerStore } from '../../store/usePlayerStore';
@@ -16,6 +16,32 @@ export const PlayerActions: React.FC = () => {
   const [isTimerModalOpen, setIsTimerModalOpen] = useState(false);
   const [isDeviceModalOpen, setIsDeviceModalOpen] = useState(false);
 
+  // Close popovers whenever the Queue modal opens externally
+  useEffect(() => {
+    if (isQueueOpen) {
+      setIsTimerModalOpen(false);
+      setIsDeviceModalOpen(false);
+    }
+  }, [isQueueOpen]);
+
+  const handleToggleQueue = () => {
+    setIsTimerModalOpen(false);
+    setIsDeviceModalOpen(false);
+    usePlayerStore.setState((s) => ({ isQueueOpen: !s.isQueueOpen }));
+  };
+
+  const handleToggleTimer = () => {
+    usePlayerStore.setState({ isQueueOpen: false });
+    setIsDeviceModalOpen(false);
+    setIsTimerModalOpen((prev) => !prev);
+  };
+
+  const handleToggleDevice = () => {
+    usePlayerStore.setState({ isQueueOpen: false });
+    setIsTimerModalOpen(false);
+    setIsDeviceModalOpen((prev) => !prev);
+  };
+
   return (
     <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
       {/* Play Queue Drawer Button */}
@@ -24,7 +50,7 @@ export const PlayerActions: React.FC = () => {
           size="sm"
           variant="ghost"
           aria-label="Play Queue"
-          onClick={() => usePlayerStore.setState((s) => ({ isQueueOpen: !s.isQueueOpen }))}
+          onClick={handleToggleQueue}
           className={cn(
             'p-2 mr-1 rounded-xl hover:text-white hover:bg-white/8',
             isQueueOpen ? 'text-white bg-white/10' : 'text-zinc-400 bg-transparent',
@@ -46,7 +72,7 @@ export const PlayerActions: React.FC = () => {
             size="sm"
             variant="ghost"
             aria-label="Sleep Timer"
-            onClick={() => setIsTimerModalOpen(!isTimerModalOpen)}
+            onClick={handleToggleTimer}
             className={cn(
               'relative p-2 rounded-xl bg-transparent border-0 hover:text-white hover:bg-white/8',
               sleepTimerActive ? 'text-accent' : 'text-zinc-400',
@@ -75,7 +101,7 @@ export const PlayerActions: React.FC = () => {
             size="sm"
             variant="ghost"
             aria-label="Audio Output & Quality"
-            onClick={() => setIsDeviceModalOpen(!isDeviceModalOpen)}
+            onClick={handleToggleDevice}
             className={cn(
               'p-2 rounded-xl hover:text-white',
               isDeviceModalOpen

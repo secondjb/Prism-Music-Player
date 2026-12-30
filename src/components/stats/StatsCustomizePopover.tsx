@@ -104,7 +104,7 @@ export const StatsCustomizePopover: React.FC<StatsCustomizePopoverProps> = ({
 
       {open && (
         <div
-          className="absolute right-0 top-10 z-50 w-72 rounded-2xl border border-white/12 bg-zinc-950/88 backdrop-blur-2xl shadow-2xl p-2"
+          className="absolute right-0 top-10 z-50 w-72 rounded-2xl prism-modal-surface p-2"
           role="dialog"
           aria-label="Customize dashboard widgets"
         >

@@ -47,11 +47,7 @@ export const CreatePlaylistModal: React.FC<CreatePlaylistModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="bg-[#101016]/92 backdrop-blur-2xl border border-white/[0.08] rounded-2xl p-5 shadow-2xl flex flex-col gap-4 max-w-sm w-full animate-in zoom-in-95 duration-150"
-        style={{
-          boxShadow:
-            '0 24px 60px rgba(0, 0, 0, 0.75), 0 0 30px color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
-        }}
+        className="prism-modal-surface rounded-2xl p-5 flex flex-col gap-4 max-w-sm w-full animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-white/[0.06] pb-3">

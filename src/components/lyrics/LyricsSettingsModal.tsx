@@ -137,7 +137,7 @@ export const LyricsSettingsModal: React.FC<LyricsSettingsModalProps> = ({
     <>
       {isOpen && (
         <div
-          className="absolute right-8 top-20 w-[360px] max-h-[82vh] overflow-y-auto custom-scrollbar bg-[#101016]/92 backdrop-blur-2xl border border-white/[0.08] rounded-2xl shadow-2xl p-3 z-50 flex flex-col gap-2.5 text-xs text-zinc-200"
+          className="absolute right-8 top-20 w-[360px] max-h-[82vh] overflow-y-auto custom-scrollbar prism-modal-surface rounded-2xl p-3 z-50 flex flex-col gap-2.5 text-xs text-zinc-200"
         >
           {/* Header */}
           <div className="flex items-center justify-between border-b border-white/[0.06] pb-1.5">

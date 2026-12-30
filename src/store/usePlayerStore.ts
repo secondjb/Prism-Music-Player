@@ -304,6 +304,7 @@ export const defaultPopoutLyricsSettings: PopoutLyricsSettings & { fontFamily?: 
   showAlbumArt: true,
   showSeekbar: true,
   showPlaybackControls: true,
+  showVolumeSlider: true,
   layoutMode: 'stacked',
   fontSize: 'balanced',
   fontFamily: 'match',

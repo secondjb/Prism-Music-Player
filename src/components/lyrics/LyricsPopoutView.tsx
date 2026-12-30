@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { useShallow } from 'zustand/react/shallow';
 import { PopoutLyricsSettings } from '../../types/player';
@@ -43,6 +44,7 @@ import {
   Minus,
   Music,
   Check,
+  ChevronDown,
   Disc3,
   Sliders,
   RotateCcw,
@@ -65,6 +67,159 @@ const MINI_FONT_OPTIONS = [
   { id: "'DM Sans', system-ui, sans-serif", name: 'DM Sans', fontFamily: "'DM Sans', system-ui, sans-serif" },
   { id: "'Nunito', system-ui, sans-serif", name: 'Nunito', fontFamily: "'Nunito', system-ui, sans-serif" },
 ];
+
+const MINI_APPEARANCE_OPTIONS = [
+  { id: 'frosted', label: 'Frosted Glass' },
+  { id: 'album_art_blur', label: 'Art Blur' },
+  { id: 'album_art_color', label: 'Art Color' },
+  { id: 'solid', label: 'Solid Dark' },
+  { id: 'transparent', label: 'Transparent' },
+];
+
+interface CompactSelectOption {
+  value: string;
+  label: string;
+  fontFamily?: string;
+}
+
+const CompactSelect: React.FC<{
+  value: string;
+  options: CompactSelectOption[];
+  onChange: (value: string) => void;
+  ariaLabel?: string;
+}> = ({ value, options, onChange, ariaLabel }) => {
+  const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState<{ top: number; left: number; width: number; maxHeight: number } | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const selected = useMemo(
+    () => options.find((opt) => opt.value === value) ?? options[0],
+    [options, value]
+  );
+
+  const computePos = useCallback(() => {
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const width = Math.min(Math.max(rect.width, 160), Math.max(120, vw - 16));
+    const left = Math.min(Math.max(8, rect.left), Math.max(8, vw - width - 8));
+    const spaceBelow = vh - rect.bottom - 8;
+    const spaceAbove = rect.top - 8;
+    const openUp = spaceBelow < 140 && spaceAbove > spaceBelow;
+    const available = openUp ? spaceAbove : spaceBelow;
+    const maxHeight = Math.max(96, Math.min(176, available));
+    const top = openUp
+      ? Math.max(8, rect.top - maxHeight - 4)
+      : Math.min(vh - maxHeight - 8, rect.bottom + 4);
+    setPosition({ top, left, width, maxHeight });
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    computePos();
+
+    const handlePointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', computePos);
+    window.addEventListener('scroll', computePos, true);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', computePos);
+      window.removeEventListener('scroll', computePos, true);
+    };
+  }, [open, computePos]);
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs text-zinc-100 bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 transition-colors cursor-pointer"
+      >
+        <span className="truncate" style={selected?.fontFamily ? { fontFamily: selected.fontFamily } : undefined}>
+          {selected?.label ?? value}
+        </span>
+        <ChevronDown
+          size={13}
+          className={cn('text-zinc-400 shrink-0 transition-transform duration-150', open && 'rotate-180')}
+        />
+      </button>
+
+      {open &&
+        position &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="listbox"
+            style={{
+              top: position.top,
+              left: position.left,
+              width: position.width,
+              maxHeight: position.maxHeight,
+            }}
+            className="fixed z-50 flex flex-col bg-[#121218]/95 backdrop-blur-xl border border-white/[0.12] rounded-xl shadow-2xl overflow-hidden"
+          >
+            <div className="p-1 max-h-44 overflow-y-auto custom-scrollbar flex-1">
+              {options.map((opt) => {
+                const isSel = opt.value === value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="option"
+                    aria-selected={isSel}
+                    onClick={() => {
+                      onChange(opt.value);
+                      setOpen(false);
+                    }}
+                    className={cn(
+                      'w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer text-left',
+                      isSel
+                        ? 'bg-white/[0.1] text-white font-semibold'
+                        : 'text-zinc-300 hover:bg-white/[0.06] hover:text-white'
+                    )}
+                  >
+                    <span className="truncate" style={opt.fontFamily ? { fontFamily: opt.fontFamily } : undefined}>
+                      {opt.label}
+                    </span>
+                    {isSel && (
+                      <Check
+                        size={12}
+                        className="shrink-0"
+                        style={{ color: 'var(--color-stop-1, #6366f1)' }}
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>,
+          document.body
+        )}
+    </>
+  );
+};
 
 const formatTime = (secs: number) => {
   const s = Math.max(0, Math.floor(secs));
@@ -976,26 +1131,28 @@ export const LyricsPopoutView: React.FC = () => {
             </div>
 
             {/* Quick Volume with Mouse Wheel Scrolling - anchored to the right */}
-            <div
-              onWheel={handleVolumeWheel}
-              className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-1 w-24 shrink-0 cursor-pointer"
-              title="Scroll to change volume"
-            >
-              <IconButton
-                size="xs"
-                onClick={() => sendCommand('setVolume', volume > 0 ? 0 : 0.7)}
-                className="p-1 text-white/60"
+            {popoutSettings.showVolumeSlider !== false && (
+              <div
+                onWheel={handleVolumeWheel}
+                className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-1 w-24 shrink-0 cursor-pointer"
+                title="Scroll to change volume"
               >
-                {volume > 0 ? <Volume2 size={13} /> : <VolumeX size={13} />}
-              </IconButton>
-              <Slider
-                value={volume}
-                min={0}
-                max={1}
-                step={0.02}
-                onChange={(val) => sendCommand('setVolume', val as number)}
-              />
-            </div>
+                <IconButton
+                  size="xs"
+                  onClick={() => sendCommand('setVolume', volume > 0 ? 0 : 0.7)}
+                  className="p-1 text-white/60"
+                >
+                  {volume > 0 ? <Volume2 size={13} /> : <VolumeX size={13} />}
+                </IconButton>
+                <Slider
+                  value={volume}
+                  min={0}
+                  max={1}
+                  step={0.02}
+                  onChange={(val) => sendCommand('setVolume', val as number)}
+                />
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -1063,42 +1220,19 @@ export const LyricsPopoutView: React.FC = () => {
 
             {/* Font Family */}
             <div className="space-y-1.5 pt-2.5 border-t border-white/10">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
-                  Font Family
-                </span>
-                <span className="text-[10px] text-zinc-400 truncate max-w-[140px]">
-                  {MINI_FONT_OPTIONS.find((f) => f.id === (popoutSettings.fontFamily || 'match'))?.name || 'Match Main'}
-                </span>
+              <div className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
+                Font Family
               </div>
-              <div className="grid grid-cols-3 gap-1.5">
-                {MINI_FONT_OPTIONS.map((font) => {
-                  const isSel = (popoutSettings.fontFamily || 'match') === font.id;
-                  return (
-                    <button
-                      key={font.id}
-                      onClick={() => updateSettings({ fontFamily: font.id })}
-                      style={{
-                        fontFamily: font.fontFamily || syncedLyricsFontFamily,
-                        ...(isSel
-                          ? {
-                              borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 60%, transparent)',
-                              backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
-                            }
-                          : {}),
-                      }}
-                      className={cn(
-                        'px-2 py-1.5 rounded-lg text-xs transition-all flex items-center justify-center border truncate cursor-pointer',
-                        isSel
-                          ? 'text-white font-semibold'
-                          : 'border-white/10 bg-white/[0.04] text-zinc-300 hover:bg-white/[0.08]'
-                      )}
-                    >
-                      <span className="truncate">{font.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              <CompactSelect
+                ariaLabel="Font Family"
+                value={popoutSettings.fontFamily || 'match'}
+                onChange={(val) => updateSettings({ fontFamily: val })}
+                options={MINI_FONT_OPTIONS.map((font) => ({
+                  value: font.id,
+                  label: font.name,
+                  fontFamily: font.fontFamily || syncedLyricsFontFamily,
+                }))}
+              />
             </div>
 
             {/* Widgets: compact 2-column toggle grid */}
@@ -1126,6 +1260,13 @@ export const LyricsPopoutView: React.FC = () => {
                   <ThemeSwitch
                     checked={popoutSettings.showPlaybackControls}
                     onChange={(e) => updateSettings({ showPlaybackControls: e.target.checked })}
+                  />
+                </div>
+                <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-white/10">
+                  <span className="text-xs text-zinc-200 truncate">Volume Slider</span>
+                  <ThemeSwitch
+                    checked={popoutSettings.showVolumeSlider !== false}
+                    onChange={(e) => updateSettings({ showVolumeSlider: e.target.checked })}
                   />
                 </div>
                 <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-white/10">
@@ -1214,87 +1355,39 @@ export const LyricsPopoutView: React.FC = () => {
               </div>
             </div>
 
-            {/* Lyric Animation Style: compact pill chip grid */}
+            {/* Lyric Animation Style */}
             <div className="space-y-1.5 pt-2.5 border-t border-white/10">
               <div className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
                 Animation Style
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {ANIMATION_OPTIONS.map((opt) => {
-                  const isSel = lyricsAnimationStyle === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      onClick={() => {
-                        setLyricsAnimationStyle(opt.id as any);
-                        sendCommand('setLyricsAnimationStyle', opt.id);
-                      }}
-                      style={
-                        isSel
-                          ? {
-                              borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 60%, transparent)',
-                              backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
-                            }
-                          : undefined
-                      }
-                      className={cn(
-                        'px-2.5 py-1.5 rounded-lg text-xs transition-all flex items-center gap-1 border cursor-pointer',
-                        isSel
-                          ? 'text-white font-semibold'
-                          : 'border-white/10 bg-white/[0.04] text-zinc-300 hover:bg-white/[0.08]'
-                      )}
-                    >
-                      <span>{opt.name}</span>
-                      {isSel && (
-                        <Check size={11} className="shrink-0" style={{ color: 'var(--color-stop-1, #6366f1)' }} />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+              <CompactSelect
+                ariaLabel="Animation Style"
+                value={lyricsAnimationStyle}
+                onChange={(val) => {
+                  setLyricsAnimationStyle(val as any);
+                  sendCommand('setLyricsAnimationStyle', val);
+                }}
+                options={ANIMATION_OPTIONS.map((opt) => ({
+                  value: opt.id,
+                  label: opt.name,
+                }))}
+              />
             </div>
 
-            {/* Appearance Styles: compact pill chip grid */}
+            {/* Appearance Styles */}
             <div className="space-y-1.5 pt-2.5 border-t border-white/10">
               <div className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
                 Appearance
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {[
-                  { id: 'frosted', label: 'Frosted Glass' },
-                  { id: 'album_art_blur', label: 'Art Blur' },
-                  { id: 'album_art_color', label: 'Art Color' },
-                  { id: 'solid', label: 'Solid Dark' },
-                  { id: 'transparent', label: 'Transparent' },
-                ].map((style) => {
-                  const isSel = popoutSettings.backgroundStyle === style.id;
-                  return (
-                    <button
-                      key={style.id}
-                      onClick={() => updateSettings({ backgroundStyle: style.id as any })}
-                      style={
-                        isSel
-                          ? {
-                              borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 60%, transparent)',
-                              backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
-                            }
-                          : undefined
-                      }
-                      className={cn(
-                        'px-2.5 py-1.5 rounded-lg text-xs transition-all flex items-center gap-1 border cursor-pointer',
-                        isSel
-                          ? 'text-white font-semibold'
-                          : 'border-white/10 bg-white/[0.04] text-zinc-300 hover:bg-white/[0.08]'
-                      )}
-                    >
-                      <span>{style.label}</span>
-                      {isSel && (
-                        <Check size={11} className="shrink-0" style={{ color: 'var(--color-stop-1, #6366f1)' }} />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+              <CompactSelect
+                ariaLabel="Appearance"
+                value={popoutSettings.backgroundStyle}
+                onChange={(val) => updateSettings({ backgroundStyle: val as any })}
+                options={MINI_APPEARANCE_OPTIONS.map((style) => ({
+                  value: style.id,
+                  label: style.label,
+                }))}
+              />
             </div>
 
             {/* Album Art Blur Settings */}

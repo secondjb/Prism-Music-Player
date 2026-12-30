@@ -15,7 +15,6 @@ import {
 import { WordSyncedLyricsFinder } from './WordSyncedLyricsFinder';
 import { LibrarySettingsSection } from './settings/LibrarySettingsSection';
 import { AudioSettingsSection } from './settings/AudioSettingsSection';
-import { CompanionSyncSection } from './settings/CompanionSyncSection';
 import { ChatSettingsSection } from './settings/ChatSettingsSection';
 import { LyricsBackgroundSection } from './settings/LyricsBackgroundSection';
 import { LyricsTypographySection } from './settings/LyricsTypographySection';
@@ -53,6 +52,7 @@ export const SettingsView: React.FC = () => {
   const includedDirectories = usePlayerStore((s) => s.includedDirectories);
   const refreshConfiguredLibraries = usePlayerStore((s) => s.refreshConfiguredLibraries);
   const isRefreshingLibrary = usePlayerStore((s) => s.isRefreshingLibrary);
+  const p2pConnectedClients = usePlayerStore((s) => s.p2pConnectedClients);
   const setActiveTab = usePlayerStore((s) => s.setActiveTab);
 
   const [rgToastMessage, setRgToastMessage] = useState<string | null>(null);
@@ -367,36 +367,6 @@ export const SettingsView: React.FC = () => {
           </div>
         )}
 
-        {/* LAN Sync & Companion Quick-Link */}
-        <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
-          <div className="flex items-center gap-3 min-w-0">
-            <div
-              className="w-9 h-9 rounded-xl border flex items-center justify-center shrink-0"
-              style={{
-                backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 16%, transparent)',
-                borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 30%, transparent)',
-                color: 'var(--color-stop-1, #6366f1)',
-              }}
-            >
-              <Smartphone className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-white truncate">LAN Sync &amp; Companion</p>
-              <p className="text-xs text-zinc-400 truncate">QR pairing, device routing, and stats sync</p>
-            </div>
-          </div>
-          <button
-            onClick={() => setActiveTab('sync')}
-            className="px-3.5 py-1.5 rounded-xl text-xs font-semibold shrink-0 transition-all hover:brightness-110 active:scale-[0.98] cursor-pointer"
-            style={{
-              backgroundColor: 'var(--color-stop-1, #6366f1)',
-              color: 'var(--color-stop-1-text, #ffffff)',
-            }}
-          >
-            Open Sync
-          </button>
-        </div>
-
         {/* SECTION 1: LIBRARY & FOLDERS */}
         <LibrarySettingsSection
           isCollapsed={collapsedSections.has('library')}
@@ -413,12 +383,53 @@ export const SettingsView: React.FC = () => {
         />
 
         {/* SECTION 3: COMPANION & P2P SYNC */}
-        <CompanionSyncSection
-          isCollapsed={collapsedSections.has('sync')}
-          onToggleCollapse={() => toggleSection('sync')}
-          shouldShow={shouldShowSection('sync', 'companion sync android phone pairing remote control mdns udp discovery stats-only stats only qr wifi')}
-          onOpenPairingModal={() => setActiveTab('sync')}
-        />
+        {shouldShowSection('sync', 'companion sync android phone pairing remote control mdns udp discovery stats-only stats only qr wifi') && (
+          <div className="glass-card rounded-2xl border border-white/10 shadow-xl p-5 flex items-center justify-between gap-4 shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <div
+                className="w-9 h-9 rounded-xl border flex items-center justify-center shrink-0"
+                style={{
+                  backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
+                  borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, transparent)',
+                  color: 'var(--color-stop-1, #6366f1)',
+                }}
+              >
+                <Smartphone className="w-4.5 h-4.5" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-bold text-white truncate">LAN Sync &amp; Companion</h3>
+                  {p2pConnectedClients > 0 && (
+                    <span
+                      className="px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0"
+                      style={{
+                        backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 18%, transparent)',
+                        borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, transparent)',
+                        color: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 75%, white)',
+                      }}
+                    >
+                      {p2pConnectedClients} connected
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-zinc-400 truncate">
+                  QR pairing, audio output routing, and stats sync live on the Sync page.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('sync')}
+              className="px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0 transition-all hover:brightness-110 active:scale-[0.98] cursor-pointer"
+              style={{
+                backgroundColor: 'var(--color-stop-1, #6366f1)',
+                color: 'var(--color-stop-1-text, #ffffff)',
+              }}
+            >
+              Open Companion Sync
+            </button>
+          </div>
+        )}
 
         {/* SECTION 4: CHAT DJ & TAG CURATION */}
         <ChatSettingsSection

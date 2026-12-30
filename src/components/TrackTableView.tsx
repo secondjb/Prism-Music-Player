@@ -303,7 +303,7 @@ const ArtistLinks: React.FC<ArtistLinksProps> = React.memo(
     }
 
     return (
-      <span title={artists.join(', ')} className="truncate min-w-0 max-w-full inline-block">
+      <span title={artists.join(', ')} className="truncate min-w-0 max-w-full block leading-tight">
         {artists.map((artistName, i) => (
           <React.Fragment key={`${artistName}-${i}`}>
             {i > 0 && <span className="text-zinc-500 shrink-0">, </span>}
@@ -313,7 +313,7 @@ const ArtistLinks: React.FC<ArtistLinksProps> = React.memo(
                 e.stopPropagation();
                 onNavigateToArtist(artistName);
               }}
-              className={`hover:underline hover:text-indigo-400 cursor-pointer ${className}`}
+              className={`hover:underline hover:text-white cursor-pointer ${className}`}
             >
               {artistName}
             </span>
@@ -467,12 +467,12 @@ const TrackRow: React.FC<TrackRowProps> = React.memo(
           const titleSizeClass = isCompact
             ? 'text-[13px] leading-none'
             : trackGridDensity === 'massive'
-            ? 'text-xl leading-snug'
+            ? 'text-xl leading-tight'
             : trackGridDensity === 'huge'
-            ? 'text-lg leading-snug'
+            ? 'text-lg leading-tight'
             : trackGridDensity === 'extra-large'
-            ? 'text-base leading-snug'
-            : 'text-sm leading-snug';
+            ? 'text-base leading-tight'
+            : 'text-sm leading-tight';
           const subSizeClass =
             trackGridDensity === 'massive'
               ? 'text-sm'
@@ -481,7 +481,7 @@ const TrackRow: React.FC<TrackRowProps> = React.memo(
               : 'text-[11px]';
 
           return (
-            <div className="flex flex-col justify-center h-full min-w-0 pr-2 w-full">
+            <div className="flex flex-col justify-center gap-0.5 h-full min-w-0 pr-2 w-full">
               {matchedLyricSnippet && !isCompact && (
                 <span
                   className="text-[10px] text-zinc-400 font-medium tracking-tight truncate leading-tight select-none mb-0.5"
@@ -537,7 +537,7 @@ const TrackRow: React.FC<TrackRowProps> = React.memo(
                 )}
               </div>
               {showSubArtistUnderTitle && !isCompact && (
-                <div className="flex items-center min-w-0 leading-none mt-0.5">
+                <div className="flex items-center min-w-0">
                   <ArtistLinks
                     track={track}
                     className={`text-zinc-400 leading-tight ${subSizeClass}`}

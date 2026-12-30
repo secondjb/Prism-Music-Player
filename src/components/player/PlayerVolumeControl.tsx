@@ -92,11 +92,10 @@ export const PlayerVolumeControl: React.FC<PlayerVolumeControlProps> = ({
     <div
       ref={volContainerRef}
       style={inlineWidth}
-      title="Scroll wheel to adjust volume"
       className={cn(
-        'group/vol items-center max-w-full min-w-[80px] sm:min-w-[110px] md:min-w-[120px] shrink-0',
+        'group/vol items-center max-w-full min-w-[80px] sm:min-w-[128px] md:min-w-[150px] shrink-0',
         size === 'lg' ? 'gap-2.5' : 'gap-2',
-        !width && 'w-[80px] sm:w-[110px] md:w-[138px]',
+        !width && 'w-[80px] sm:w-[128px] md:w-[172px]',
         showAlways ? 'flex' : 'hidden sm:flex',
       )}
     >

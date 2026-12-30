@@ -93,9 +93,9 @@ export const PlayerVolumeControl: React.FC<PlayerVolumeControlProps> = ({
       ref={volContainerRef}
       style={inlineWidth}
       className={cn(
-        'group/vol items-center min-w-[76px] max-w-full',
-        size === 'lg' ? 'gap-2.5' : 'gap-2',
-        !width && 'flex-1 max-w-[172px]',
+        'group/vol items-center shrink-0',
+        size === 'lg' ? 'gap-1.5' : 'gap-0.5',
+        !width && 'w-[104px] sm:w-[132px] md:w-[168px]',
         showAlways ? 'flex' : 'hidden sm:flex',
       )}
     >
@@ -139,38 +139,28 @@ export const PlayerVolumeControl: React.FC<PlayerVolumeControlProps> = ({
         <div
           className={cn(
             'shrink-0 justify-end',
-            size === 'lg' ? 'w-[42px]' : 'w-9',
-            showAlways ? 'flex' : 'hidden lg:flex',
+            size === 'lg' ? 'w-[40px]' : 'w-8',
+            showAlways ? 'flex' : 'hidden md:flex',
           )}
         >
           {isEditingVol ? (
             <input
-              type="number"
-              min={0}
-              max={100}
-              step={1}
+              type="text"
+              inputMode="numeric"
               autoFocus
               value={volInputText}
-              onChange={(e) => setVolInputText(e.target.value)}
+              onChange={(e) => setVolInputText(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') handleVolInputSubmit();
                 if (e.key === 'Escape') setIsEditingVol(false);
               }}
               onBlur={handleVolInputSubmit}
+              className={cn(
+                'w-full px-1 py-0.5 text-center tabular-nums font-semibold rounded-md bg-white/[0.08] border outline-none text-white [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none',
+                size === 'lg' ? 'text-[13px]' : 'text-[11px]',
+              )}
               style={{
-                color: 'var(--color-stop-1, #6366f1)',
-                borderColor: 'var(--color-stop-1, #6366f1)',
-                width: '100%',
-                padding: '2px',
-                fontSize: size === 'lg' ? '13px' : '11px',
-                fontFamily: 'monospace',
-                fontWeight: 700,
-                textAlign: 'center',
-                backgroundColor: '#27272a',
-                borderBottomWidth: '2px',
-                borderStyle: 'solid',
-                borderRadius: '4px',
-                outline: 'none',
+                borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 60%, transparent)',
               }}
             />
           ) : (
@@ -182,9 +172,10 @@ export const PlayerVolumeControl: React.FC<PlayerVolumeControlProps> = ({
               }}
               title="Click to type volume"
               className={cn(
-                'p-0.5 tabular-nums font-semibold cursor-pointer bg-transparent border-0 text-right text-zinc-400 group-hover/vol:text-accent hover:brightness-125 transition-colors',
+                'px-0.5 py-0.5 tabular-nums font-semibold cursor-pointer bg-transparent border-0 text-right hover:brightness-125 transition-colors',
                 size === 'lg' ? 'text-[13px]' : 'text-[11px]',
               )}
+              style={{ color: 'var(--color-stop-1, #6366f1)' }}
             >
               {Math.round(effectiveVol * 100)}%
             </button>

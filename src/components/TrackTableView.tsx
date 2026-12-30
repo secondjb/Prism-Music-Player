@@ -281,6 +281,75 @@ const TrackArtThumb: React.FC<TrackArtThumbProps> = React.memo(({ track, density
 
 TrackArtThumb.displayName = 'TrackArtThumb';
 
+interface QueueActionButtonProps {
+  track: Track;
+  isPlayNext: boolean;
+  buttonClass: string;
+  iconClass: string;
+  onQueueAction: (track: Track, isPlayNext: boolean, btn: HTMLButtonElement | null) => void;
+}
+
+const QueueActionButton: React.FC<QueueActionButtonProps> = React.memo(
+  ({ track, isPlayNext, buttonClass, iconClass, onQueueAction }) => {
+    const [confirmed, setConfirmed] = useState(false);
+    const timerRef = useRef<number | null>(null);
+
+    useEffect(() => {
+      return () => {
+        if (timerRef.current !== null) {
+          window.clearTimeout(timerRef.current);
+        }
+      };
+    }, []);
+
+    const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+      e.stopPropagation();
+      onQueueAction(track, isPlayNext, e.currentTarget);
+      setConfirmed(true);
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+      timerRef.current = window.setTimeout(() => {
+        timerRef.current = null;
+        setConfirmed(false);
+      }, 900);
+    };
+
+    return (
+      <button
+        type="button"
+        title={isPlayNext ? 'Play Next' : 'Add to Queue'}
+        onClick={handleClick}
+        onDoubleClick={(e) => e.stopPropagation()}
+        className={`${buttonClass} rounded-lg transition-all cursor-pointer flex items-center justify-center ${
+          confirmed
+            ? 'opacity-100'
+            : 'text-zinc-400 opacity-0 group-hover/row:opacity-100 hover:text-white hover:bg-white/10'
+        }`}
+        style={
+          confirmed
+            ? {
+                color: 'var(--color-stop-1, #6366f1)',
+                backgroundColor:
+                  'color-mix(in srgb, var(--color-stop-1, #6366f1) 18%, transparent)',
+              }
+            : undefined
+        }
+      >
+        {confirmed ? (
+          <Check className={iconClass} />
+        ) : isPlayNext ? (
+          <ListPlus className={iconClass} />
+        ) : (
+          <ListEnd className={iconClass} />
+        )}
+      </button>
+    );
+  }
+);
+
+QueueActionButton.displayName = 'QueueActionButton';
+
 interface ArtistLinksProps {
   track: Track;
   className: string;
@@ -663,22 +732,13 @@ const TrackRow: React.FC<TrackRowProps> = React.memo(
           const isPlayNext = colId === 'playNext';
           return (
             <div className="w-full h-full flex items-center justify-center">
-              <button
-                type="button"
-                title={isPlayNext ? 'Play Next' : 'Add to Queue'}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onQueueAction(track, isPlayNext, e.currentTarget);
-                }}
-                onDoubleClick={(e) => e.stopPropagation()}
-                className={`${actionCfg.buttonClass} rounded-lg text-zinc-400 opacity-0 group-hover/row:opacity-100 hover:text-white hover:bg-white/10 transition-all cursor-pointer flex items-center justify-center`}
-              >
-                {isPlayNext ? (
-                  <ListPlus className={actionCfg.iconClass} />
-                ) : (
-                  <ListEnd className={actionCfg.iconClass} />
-                )}
-              </button>
+              <QueueActionButton
+                track={track}
+                isPlayNext={isPlayNext}
+                buttonClass={actionCfg.buttonClass}
+                iconClass={actionCfg.iconClass}
+                onQueueAction={onQueueAction}
+              />
             </div>
           );
         }
@@ -1582,14 +1642,6 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
 
   const isLikedView = activeTab === 'liked' || playlistId === '__liked__';
 
-  const handleQueueFlash = useCallback((btn: HTMLButtonElement | null) => {
-    if (!btn) return;
-    btn.classList.add('!opacity-100', '!text-emerald-400', '!bg-emerald-500/15');
-    setTimeout(() => {
-      btn.classList.remove('!opacity-100', '!text-emerald-400', '!bg-emerald-500/15');
-    }, 900);
-  }, []);
-
   // Stable callbacks for React.memo TrackRow
   const handleRowClick = useCallback(
     (e: React.MouseEvent<HTMLDivElement>, track: Track) => {
@@ -1658,7 +1710,7 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
   );
 
   const handleRowQueueAction = useCallback(
-    (track: Track, isPlayNext: boolean, btn: HTMLButtonElement | null) => {
+    (track: Track, isPlayNext: boolean) => {
       const ctx = getContextTracks(track);
       if (ctx.length > 1) {
         if (isPlayNext) playNextTracks(ctx);
@@ -1667,9 +1719,8 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
         if (isPlayNext) playNext(track);
         else addToQueue(track);
       }
-      handleQueueFlash(btn);
     },
-    [getContextTracks, playNextTracks, addTracksToQueue, playNext, addToQueue, handleQueueFlash]
+    [getContextTracks, playNextTracks, addTracksToQueue, playNext, addToQueue]
   );
 
   const handleOpenMenuForTrack = useCallback(

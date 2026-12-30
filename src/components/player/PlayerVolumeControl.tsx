@@ -94,8 +94,8 @@ export const PlayerVolumeControl: React.FC<PlayerVolumeControlProps> = ({
       style={inlineWidth}
       className={cn(
         'group/vol items-center shrink-0',
-        size === 'lg' ? 'gap-1.5' : 'gap-0.5',
-        !width && 'w-[104px] sm:w-[132px] md:w-[168px]',
+        size === 'lg' ? 'gap-1' : 'gap-0',
+        !width && 'w-[96px] sm:w-[116px] md:w-[155px]',
         showAlways ? 'flex' : 'hidden sm:flex',
       )}
     >
@@ -118,7 +118,7 @@ export const PlayerVolumeControl: React.FC<PlayerVolumeControlProps> = ({
         </IconButton>
       </Tooltip>
 
-      <div className="flex-1 min-w-[46px] sm:min-w-[50px] md:min-w-[60px]">
+      <div className="flex-1 min-w-[46px] sm:min-w-[50px] md:min-w-[60px] -ml-1.5">
         <AudioSlider
           value={effectiveVol}
           min={0}
@@ -138,8 +138,8 @@ export const PlayerVolumeControl: React.FC<PlayerVolumeControlProps> = ({
       {showNumericInput && (
         <div
           className={cn(
-            'shrink-0 justify-end',
-            size === 'lg' ? 'w-[40px]' : 'w-8',
+            'shrink-0 justify-end ml-1.5',
+            size === 'lg' ? 'w-[42px]' : 'w-9',
             showAlways ? 'flex' : 'hidden md:flex',
           )}
         >
@@ -156,7 +156,7 @@ export const PlayerVolumeControl: React.FC<PlayerVolumeControlProps> = ({
               }}
               onBlur={handleVolInputSubmit}
               className={cn(
-                'w-full px-1 py-0.5 text-center tabular-nums font-semibold rounded-md bg-white/[0.08] border outline-none text-white [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none',
+                'w-full px-1 py-0.5 text-center font-mono font-bold rounded-md bg-white/[0.08] border outline-none text-white [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none',
                 size === 'lg' ? 'text-[13px]' : 'text-[11px]',
               )}
               style={{
@@ -172,7 +172,7 @@ export const PlayerVolumeControl: React.FC<PlayerVolumeControlProps> = ({
               }}
               title="Click to type volume"
               className={cn(
-                'px-0.5 py-0.5 tabular-nums font-semibold cursor-pointer bg-transparent border-0 text-right hover:brightness-125 transition-colors',
+                'px-0.5 py-0.5 font-mono font-bold cursor-pointer bg-transparent border-0 text-right hover:brightness-125 transition-colors',
                 size === 'lg' ? 'text-[13px]' : 'text-[11px]',
               )}
               style={{ color: 'var(--color-stop-1, #6366f1)' }}

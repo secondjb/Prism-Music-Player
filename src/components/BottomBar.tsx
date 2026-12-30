@@ -46,8 +46,7 @@ export const BottomBar: React.FC = () => {
 
   return (
     <footer
-      className="w-full h-[92px] flex items-center justify-between px-4 sm:px-6 md:px-8 border-t border-white/8 relative z-30 shadow-[0_-8px_32px_rgba(0,0,0,0.4)] backdrop-blur-3xl"
-      style={{ backgroundColor: 'rgba(12, 12, 16, 0.85)' }}
+      className="w-full h-[84px] flex items-center justify-between px-4 sm:px-6 md:px-8 border-t border-white/[0.06] relative z-30 shadow-[0_-8px_32px_rgba(0,0,0,0.4)] backdrop-blur-2xl bg-[#09090d]/90"
     >
       {/* 1. Track Info (Left) */}
       <PlayerTrackInfo

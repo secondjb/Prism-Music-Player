@@ -59,13 +59,10 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({ onOpenContextMenu }) => 
   };
 
   return (
-    <nav className="flex flex-col gap-1">
-      <span className="px-3 text-[11px] font-bold text-zinc-400 uppercase tracking-[0.05em] mb-1 select-none">
-        Navigation
-      </span>
-
+    <nav className="flex flex-col gap-0.5">
       {navItems.map((item) => {
-        const isActive = activeTab === item.id;
+        const isActive =
+          activeTab === item.id || (item.id === 'library' && activeTab === 'home');
         const isPlaylists = item.id === 'playlists';
 
         return (
@@ -74,12 +71,19 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({ onOpenContextMenu }) => 
               type="button"
               onClick={() => handleNavClick(item.id)}
               className={cn(
-                'flex items-center justify-between px-3.5 py-2.5 rounded-xl border cursor-pointer text-left transition-all duration-150',
+                'relative flex items-center justify-between px-3.5 py-2.5 rounded-xl border-0 cursor-pointer text-left transition-all duration-150',
                 isActive
-                  ? 'border-white/10 bg-white/12 text-white hover:bg-white/15'
-                  : 'border-transparent bg-transparent text-zinc-400 hover:text-white hover:bg-white/5',
+                  ? 'bg-white/[0.08] text-white font-medium'
+                  : 'bg-transparent text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04]',
               )}
             >
+              {isActive && (
+                <span
+                  aria-hidden="true"
+                  className="absolute left-1 top-1/2 -translate-y-1/2 w-[3px] h-4 rounded-full"
+                  style={{ backgroundColor: 'var(--color-stop-1, #6366f1)' }}
+                />
+              )}
               <div className="flex items-center gap-3">
                 <span
                   className="flex items-center"
@@ -87,7 +91,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({ onOpenContextMenu }) => 
                 >
                   {item.icon}
                 </span>
-                <span className={cn('text-[13px]', isActive ? 'font-semibold' : 'font-medium')}>
+                <span className={cn('text-[13px]', isActive ? 'font-medium' : 'font-normal')}>
                   {item.label}
                 </span>
               </div>

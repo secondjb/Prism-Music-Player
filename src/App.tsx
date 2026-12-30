@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, useDeferredValue, lazy, Suspense } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { cn } from './utils/cn';
 import { usePlayerStore, getEffectiveReplayGain } from './store/usePlayerStore';
 import { Track, LibraryChunkResponse } from './types/player';
 import { filterAndSortTracksByRelevance } from './utils/searchRelevance';
@@ -81,6 +82,7 @@ export const App: React.FC = () => {
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const showLyricsFullscreen = usePlayerStore((s) => s.showLyricsFullscreen);
   const isQueueOpen = usePlayerStore((s) => s.isQueueOpen);
+  const isSidebarVisible = usePlayerStore((s) => s.isSidebarVisible);
   const infoModalTrack = usePlayerStore((s) => s.infoModalTrack);
   const isStatsCollectionEnabled = usePlayerStore((s) => s.isStatsCollectionEnabled);
   const trackFinishCount = usePlayerStore((s) => s.trackFinishCount);
@@ -541,7 +543,7 @@ export const App: React.FC = () => {
   };
 
   return (
-      <div className="w-screen h-screen flex flex-col bg-zinc-950 text-zinc-100 overflow-hidden relative">
+      <div className="w-screen h-screen flex flex-col bg-[#09090d] text-zinc-100 overflow-hidden relative">
         {/* Dynamic Ambient Background Glows (prebaked offscreen & unmounted when minimized to save GPU) */}
         {!isLyricsActive && !isMinimized && (
           <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden">
@@ -576,9 +578,14 @@ export const App: React.FC = () => {
           <>
             <div className="flex flex-1 min-h-0 z-10">
               <Sidebar />
-              <main className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
+              <main
+                className={cn(
+                  'flex-1 flex flex-col min-w-0 overflow-hidden my-2 mr-2 rounded-2xl bg-[#131319]/80 border border-white/[0.06] backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.35)] transition-[margin] duration-200',
+                  isSidebarVisible ? 'ml-0' : 'ml-2',
+                )}
+              >
                 <Header />
-                <div className="flex-1 min-h-0 overflow-hidden px-8 py-2 flex flex-col">
+                <div className="flex-1 min-h-0 overflow-hidden px-6 pb-2 pt-0 flex flex-col">
                   {renderContent()}
                 </div>
               </main>

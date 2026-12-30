@@ -17,7 +17,7 @@ export const PlayerActions: React.FC = () => {
   const [isDeviceModalOpen, setIsDeviceModalOpen] = useState(false);
 
   return (
-    <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+    <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
       {/* Play Queue Drawer Button */}
       <Tooltip title="Play Queue">
         <IconButton
@@ -26,7 +26,7 @@ export const PlayerActions: React.FC = () => {
           aria-label="Play Queue"
           onClick={() => usePlayerStore.setState((s) => ({ isQueueOpen: !s.isQueueOpen }))}
           className={cn(
-            'p-2 rounded-xl hover:text-white hover:bg-white/8',
+            'p-2 mr-1 rounded-xl hover:text-white hover:bg-white/8',
             isQueueOpen ? 'text-white bg-white/10' : 'text-zinc-400 bg-transparent',
           )}
         >

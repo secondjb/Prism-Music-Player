@@ -13,12 +13,12 @@ Prism Music Player is built on **Tauri v2**, combining a high-performance, low-l
 +-----------------------------------------------------------------------------------+
 |                                React 18 Frontend                                  |
 |                                                                                   |
-|  [App.tsx] Router, Root Scaffolding & Ambient Album-Art Backdrop                   |
+|  [App.tsx] Router, Desktop Shell (Recessed Frame + Elevated Main Panel) & Backdrop |
 |     ├── [Header.tsx] Search & Navigation Header                                  |
 |     ├── [Sidebar.tsx] Coordinator -> [sidebar/{Nav, Playlists, ContextMenu}]      |
 |     ├── [BottomBar.tsx] Coordinator -> [player/{TrackInfo, Controls, Volume, ...}]|
 |     ├── [QueueDrawer.tsx] Base UI Drawer -> [queue/{ItemRow, ContextMenu}]        |
-|     ├── [TrackTableView.tsx] RevoGrid Virtual Data Grid                           |
+|     ├── [TrackTableView.tsx] Native React Fixed-Height Virtualized Table          |
 |     ├── [LyricsView.tsx] Split/Centered Lyrics -> [lyrics/*]                      |
 |     ├── [SettingsView.tsx] Coordinator -> [settings/{Library, Audio, Lyrics, ...}]|
 |     ├── [AlbumGrid / AlbumView] Coordinator -> [albums/*]                         |
@@ -159,18 +159,17 @@ const { volume, setVolume } = usePlayerStore(
 
 ## 4. Track Table & Virtualized Grid (`src/components/TrackTableView.tsx`)
 
-Prism utilizes `@revolist/react-datagrid` (RevoGrid) backed by Stencil web components for buttery smooth 60fps scrolling over 50,000+ tracks.
+Prism utilizes a zero-dependency **native React fixed-height virtualized table** for smooth 60fps scrolling over 50,000+ tracks inside the desktop shell's elevated rounded main panel (framed by the recessed sidebar/header chrome).
 
-### 4.1 Stencil / React Cell Templates
-- Cell contents (like Column Headers) use `createReactCellTemplate`.
-- Native Stencil `h(...)` VNode templates are used for all row cells (`order`, `art`, `title`, `artist`, `album`, `date`, `genre`, `duration`, `bitrate`, `sampleRate`, `bitDepth`, `favorite`, `playNext`, `addToQueue`, `addToPlaylist`, and `actions`) to eliminate per-cell React Fiber roots and `mountedCellRoots` overhead.
-- `TrackTableView` strips `unsynced_lyrics` and `embedded_art_base64` from RevoGrid `source` rows, unmounts while `isLyricsActive || isMinimized`, and preserves vertical scroll position in `lastScrollTopMap`.
+### 4.1 Virtualization & Direct Interaction
+- **Fixed-Height Windowing**: Computes the visible row slice directly from scroll offset, viewport height (`ResizeObserver` live window reflow), and `DENSITY_ROW_HEIGHTS`, rendering only the active window plus overscan.
+- **Column & Row Interactions**: Supports pointer-capture column resizing, drag-and-drop column reordering, and row drag-to-playlist natively in React without external grid wrappers or Stencil cell templates.
+- `TrackTableView` avoids passing heavy `unsynced_lyrics` or `embedded_art_base64` payloads into row props, unmounts while `isLyricsActive || isMinimized`, and preserves vertical scroll position in `lastScrollTopMap`.
 
-### 4.2 Grid Sorting & Smooth Data Updates
-- **Headless React Sorting**: To resolve conflicts between RevoGrid's internal sorting state and React's `usePlayerStore` state, we use an industry-standard "dumb grid" pattern. RevoGrid's built-in sorting (`sortable: true`) is completely disabled.
-- **Explicit React Column Headers**: The `ColumnHeader` component explicitly receives React's authoritative `sortState` and `onSort` click handlers via custom props (`columnHeaderTemplate`). This guarantees the UI arrow and click behavior never drift out of sync, because RevoGrid has zero internal sorting state.
-- **Smooth Re-ordering**: To prevent the table from flashing blank and unmounting virtual nodes on every sort, `sortState` is **excluded** from `gridKey`. `sortedTracks` seamlessly calculates the sorted array and provides it to the `<RevoGrid source={source} />` prop.
-- **Reset Grid Defaults**: Invoking `resetGrid()` resets custom column widths, density, visibility, order, and resets `sortState` (`mainGridSortState` and `localSortState`) to `null` to return to the natural track sequence.
+### 4.2 React-Owned Sorting & State Persistence
+- **Single Source of Truth**: Sorting is handled strictly by React via `sortedTracks` and interactive column header click handlers, eliminating any mismatch between grid state and `usePlayerStore`.
+- **Smooth Re-ordering**: Sort updates re-slice the virtualized rows in place without remounting the table container.
+- **Reset Grid Defaults**: Invoking `resetGrid()` resets custom column widths, density, visibility, order (persisted via `useTrackTableState`), and resets `sortState` (`mainGridSortState` and `localSortState`) to `null` to return to the natural track sequence.
 
 ### 4.3 Album Art & Thumbnail High-Performance Pipeline
 - **Strict Per-Track Keying**: To prevent cross-track artwork pollution across tracks sharing flat directories or unknown albums, artwork and thumbnails are keyed strictly by each audio file's canonical `track.path`.
@@ -223,7 +222,7 @@ Prism utilizes `@revolist/react-datagrid` (RevoGrid) backed by Stencil web compo
 ### 5.4 Pop-Out Lyric Viewer & Multi-Window Overlay Architecture (`LyricsPopoutView.tsx`)
 - **Secondary Tauri Webview Window (`lyrics-popout`)**:
   - Lazily spawned on demand via **async** Rust IPC commands (`open_lyrics_popout`, `toggle_lyrics_popout` in `src-tauri/src/commands/playback.rs`) so `WebviewWindowBuilder::build()` does not deadlock the Windows WebView2 main thread, with `decorations: false`, `alwaysOnTop: true`, `transparent: true`, and `resizable: true`. Closing via either `close_lyrics_popout` or the pop-out `X` button fully destroys the window (rather than hiding it), releasing WebView2 resources and emitting `lyrics-popout-closed` so the main window stops broadcasting sync updates until reopened.
-  - Dedicated entrypoint in `src/main.tsx` (`?window=lyrics-popout`), directly mounting `<LyricsPopoutView />` inside `ThemeProvider (prismDarkTheme)` and completely bypassing the main player scaffolding, RevoGrid tables, and audio device polling loops for minimal CPU/GPU overhead. Position polling pauses automatically when `document.hidden` is true.
+  - Dedicated entrypoint in `src/main.tsx` (`?window=lyrics-popout`), directly mounting `<LyricsPopoutView />` inside `ThemeProvider (prismDarkTheme)` and completely bypassing the main player scaffolding, `TrackTableView` tables, and audio device polling loops for minimal CPU/GPU overhead. Position polling pauses automatically when `document.hidden` is true.
 - **Cross-Window Synchronization Bus (`src/hooks/usePopoutSync.ts`)**:
   - Employs `BroadcastChannel('prism-popout-sync')` to synchronize track changes, paused seeks (`currentTime`), volume levels, play/pause states, lyric animation styles, and user commands across windows (with the main window acting as the single IPC executor when `BroadcastChannel` is active).
   - The popout window polls `get_playback_position` directly from the Rust CPAL atomic clock at 150ms intervals, deriving active lyric lines via `buildLyricTimingIndex` + `useShallow` and isolating `PopoutSeekbar` so only active line transitions and the seekbar re-render.

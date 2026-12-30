@@ -1041,15 +1041,12 @@ export function useAudioPlayback({ trackArt }: UseAudioPlaybackOptions = {}) {
       const target = e.target as HTMLElement;
       if (target && target.classList) {
         target.classList.add('is-scrolling');
-        const grid = target.closest('revo-grid');
-        if (grid) grid.classList.add('is-scrolling');
         const prevTimeout = scrollTimeouts.get(target);
         if (prevTimeout) clearTimeout(prevTimeout);
         const nextTimeout = setTimeout(() => {
           scrollTimeouts.delete(target);
           if (disposed) return;
           target.classList.remove('is-scrolling');
-          if (grid) grid.classList.remove('is-scrolling');
         }, 1000);
         scrollTimeouts.set(target, nextTimeout);
       }

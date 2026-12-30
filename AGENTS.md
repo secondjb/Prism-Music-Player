@@ -17,7 +17,7 @@
   * [`src/hooks/useAudioPlayback.ts`](src/hooks/useAudioPlayback.ts): Centralized playback loop. Synchronizes store state with Rust audio engine, polls position, handles MediaSession / Windows SMTC, auto-advances tracks, and handles crossfading.
   * [`src/types/player.ts`](src/types/player.ts): Core TypeScript interfaces (`Track`, `AudioDeviceInfo`, `AudioAnalysisResult`, `LibraryChunkResponse`).
 * **Grids & Library Views**:
-  * [`src/components/TrackTableView.tsx`](src/components/TrackTableView.tsx): High-performance RevoGrid data grid. Custom Stencil/React cell templates (`createReactCellTemplate`), custom column headers, sorting persistence, and multi-selection (`BatchActionPill`).
+  * [`src/components/TrackTableView.tsx`](src/components/TrackTableView.tsx): Zero-dependency native React fixed-height virtualized table with `ResizeObserver` live window reflow, pointer-capture column resizing, drag-and-drop column reordering, row drag-to-playlist, sorting persistence, and multi-selection (`BatchActionPill`).
   * [`src/components/AlbumGrid.tsx`](src/components/AlbumGrid.tsx) & [`AlbumView.tsx`](src/components/AlbumView.tsx): Album card grid and album detail drilldown.
   * [`src/components/ArtistsGrid.tsx`](src/components/ArtistsGrid.tsx) & [`ArtistView.tsx`](src/components/ArtistView.tsx): Artist list and artist discography.
   * [`src/components/PlaylistView.tsx`](src/components/PlaylistView.tsx): Custom user playlists and track reordering.
@@ -57,8 +57,8 @@
 
 ## ⚠️ Critical Architectural Gotchas & Pitfalls
 
-1. **RevoGrid Headless Sorting**:
-   * We disabled RevoGrid's built-in sorting (`sortable: false`). Do not re-enable it. Sorting is handled strictly by React via `sortedTracks` updating the `source` array. The column headers are interactive via `ColumnHeader` React click handlers. `sortState` MUST remain EXCLUDED from `gridKey` to prevent the UI from flashing blank on every sort.
+1. **Native Virtualized `TrackTableView`**:
+   * `TrackTableView` uses fixed-height virtualization over `DENSITY_ROW_HEIGHTS` with `ResizeObserver` live window reflow—do not reintroduce RevoGrid or Stencil cell templates. Sorting is owned strictly by React via `sortedTracks`, and column sizing/order/visibility/density persistence lives in `useTrackTableState`.
 2. **Lyrics View Rendering & Performance**:
    * Lyrics progress runs at 60 FPS. **Never** subscribe components directly to `currentTime` inside `usePlayerStore` if they render large trees. Use `requestAnimationFrame` or localized timer subscriptions (e.g. `LyricsSeekbar` or syllable highlighter memoization).
    * Always use `useShallow` when pulling multiple actions/properties from `usePlayerStore`.
@@ -79,7 +79,7 @@ Whenever you make changes to:
 - Core audio pipelines or playback commands
 - Zustand state schemas or persistence keys
 - View structures or navigation tabs
-- RevoGrid table logic or Lyrics rendering mechanics
+- Virtualized `TrackTableView` logic or Lyrics rendering mechanics
 
 👉 **You must update [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) to reflect the new architecture before ending your turn.**
 

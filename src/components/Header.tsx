@@ -1,5 +1,5 @@
 import React from 'react';
-import { Search, Settings, Smartphone, X, PanelLeft } from 'lucide-react';
+import { Search, Smartphone, X, PanelLeft } from 'lucide-react';
 import { IconButton, Tooltip, Badge, Input } from './ui';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { computeEffectiveStatsOnly } from '../utils/p2pSync';
@@ -9,7 +9,6 @@ export const Header: React.FC = () => {
   const searchQuery = usePlayerStore((s) => s.searchQuery);
   const setSearchQuery = usePlayerStore((s) => s.setSearchQuery);
   const activeTab = usePlayerStore((s) => s.activeTab);
-  const setActiveTab = usePlayerStore((s) => s.setActiveTab);
   const isSidebarVisible = usePlayerStore((s) => s.isSidebarVisible);
   const toggleSidebar = usePlayerStore((s) => s.toggleSidebar);
   const p2pConnectedClients = usePlayerStore((s) => s.p2pConnectedClients);
@@ -57,7 +56,7 @@ export const Header: React.FC = () => {
   const trackCount = activeTab === 'liked' ? likedTrackIds.length : tracks.length;
 
   return (
-    <header className="w-full py-3 sm:py-4 px-4 sm:px-8 flex items-center justify-between z-10 shrink-0 gap-4">
+    <header className="w-full py-3 sm:py-4 px-4 sm:px-6 flex items-center justify-between z-10 shrink-0 gap-4">
       {/* Title & Count Badge */}
       <div className="flex items-center gap-3 sm:gap-4 min-w-0">
         {!isSidebarVisible && (
@@ -74,19 +73,12 @@ export const Header: React.FC = () => {
           </Tooltip>
         )}
 
-        <h1 className="font-bold text-white tracking-[-0.02em] text-xl sm:text-2xl truncate">
+        <h1 className="text-xl font-semibold tracking-tight text-zinc-50 truncate">
           {getTitle()}
         </h1>
 
-        {(activeTab === 'library' || activeTab === 'liked') && (
-          <span
-            className="hidden sm:inline-block px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-mono font-semibold shrink-0 border"
-            style={{
-              backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
-              color: 'var(--color-stop-1, #6366f1)',
-              borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 40%, transparent)',
-            }}
-          >
+        {(activeTab === 'library' || activeTab === 'home' || activeTab === 'liked') && (
+          <span className="hidden sm:inline-block px-2.5 py-0.5 rounded-full text-xs font-medium text-zinc-400 tabular-nums shrink-0 bg-white/[0.05] border border-white/[0.07]">
             {trackCount} tracks
           </span>
         )}
@@ -97,9 +89,9 @@ export const Header: React.FC = () => {
         <Input
           value={searchQuery}
           onChange={handleChange}
-          placeholder="Search tracks, artists, or 'replaygain:0'..."
-          title="Search tracks, artists, albums, or type 'replaygain:0' / 'replaygain:missing' to find tracks without tags or at 0.00 dB"
-          startAdornment={<Search size={20} className="text-zinc-400" />}
+          placeholder="Search your library"
+          title="Search tracks, artists, albums, lyrics, or type 'replaygain:0' / 'replaygain:missing' to find untagged tracks"
+          startAdornment={<Search size={18} className="text-zinc-400" />}
           endAdornment={
             searchQuery ? (
               <IconButton
@@ -114,10 +106,10 @@ export const Header: React.FC = () => {
             ) : undefined
           }
           className={cn(
-            'relative w-[180px] sm:w-[240px] md:w-[300px] rounded-xl bg-white/5 px-3 py-1',
+            'relative w-64 sm:w-72 focus-within:w-80 transition-all duration-200 rounded-xl bg-white/[0.04] hover:bg-white/[0.06] px-3 py-1',
             searchQuery.trim()
               ? 'border-accent shadow-[0_0_12px_color-mix(in_srgb,var(--color-stop-1,#6366f1)_25%,transparent)]'
-              : 'border-white/10',
+              : 'border-white/[0.08]',
           )}
           inputClassName="h-7 text-[13px] placeholder:text-zinc-500"
         />
@@ -134,10 +126,10 @@ export const Header: React.FC = () => {
             onClick={() => setIsPairingModalOpen(true)}
             aria-label="Android Companion Pairing & Remote"
             className={cn(
-              'border border-white/10 rounded-xl p-2',
+              'border border-white/[0.08] rounded-xl p-2',
               isPairingModalOpen || showActiveCompanionBadge
                 ? 'text-white bg-accent hover:bg-[color-mix(in_srgb,var(--color-stop-1,#4f46e5)_85%,black)]'
-                : 'text-zinc-400 bg-white/5 hover:bg-white/12 hover:text-white',
+                : 'text-zinc-400 bg-white/[0.04] hover:bg-white/[0.08] hover:text-white',
             )}
           >
             <Badge
@@ -146,22 +138,6 @@ export const Header: React.FC = () => {
             >
               <Smartphone size={20} />
             </Badge>
-          </IconButton>
-        </Tooltip>
-
-        {/* Settings Button */}
-        <Tooltip title="Library Folders & Settings">
-          <IconButton
-            onClick={() => setActiveTab('settings')}
-            aria-label="Library Folders & Settings"
-            className={cn(
-              'border border-white/10 rounded-xl p-2',
-              activeTab === 'settings'
-                ? 'text-white bg-accent hover:bg-[color-mix(in_srgb,var(--color-stop-1,#4f46e5)_85%,black)]'
-                : 'text-zinc-400 bg-white/5 hover:bg-white/12 hover:text-white',
-            )}
-          >
-            <Settings size={20} />
           </IconButton>
         </Tooltip>
       </div>

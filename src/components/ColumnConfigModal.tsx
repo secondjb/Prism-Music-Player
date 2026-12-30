@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { RefreshCw, Check, X, SlidersHorizontal } from 'lucide-react';
 import { Slider } from './ui';
@@ -33,6 +33,18 @@ export const ColumnConfigModal: React.FC<ColumnConfigModalProps> = ({
   visibleTrackColumns,
   onToggleColumn,
 }) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const densities: { key: TrackGridDensity; label: string; height: string }[] = [

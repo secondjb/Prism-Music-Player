@@ -128,7 +128,7 @@ const ACTION_ICON_COLS: Set<TrackColumnId> = new Set([
 ]);
 
 const ART_SIZE_CLASSES: Record<string, string> = {
-  compact: 'w-6 h-6 rounded',
+  compact: 'w-[26px] h-[26px] rounded',
   normal: 'w-10 h-10 rounded-md',
   large: 'w-12 h-12 rounded-md',
   'extra-large': 'w-14 h-14 rounded-lg',
@@ -463,14 +463,16 @@ const TrackRow: React.FC<TrackRowProps> = React.memo(
               }
             }
           }
-          const titleSizeClass =
-            trackGridDensity === 'massive'
-              ? 'text-xl'
-              : trackGridDensity === 'huge'
-              ? 'text-lg'
-              : trackGridDensity === 'extra-large'
-              ? 'text-base'
-              : 'text-sm';
+          const isCompact = trackGridDensity === 'compact';
+          const titleSizeClass = isCompact
+            ? 'text-[13px] leading-none'
+            : trackGridDensity === 'massive'
+            ? 'text-xl leading-snug'
+            : trackGridDensity === 'huge'
+            ? 'text-lg leading-snug'
+            : trackGridDensity === 'extra-large'
+            ? 'text-base leading-snug'
+            : 'text-sm leading-snug';
           const subSizeClass =
             trackGridDensity === 'massive'
               ? 'text-sm'
@@ -480,7 +482,7 @@ const TrackRow: React.FC<TrackRowProps> = React.memo(
 
           return (
             <div className="flex flex-col justify-center h-full min-w-0 pr-2 w-full">
-              {matchedLyricSnippet && (
+              {matchedLyricSnippet && !isCompact && (
                 <span
                   className="text-[10px] text-zinc-400 font-medium tracking-tight truncate leading-tight select-none mb-0.5"
                   title={`Lyrics match: "${matchedLyricSnippet}"`}
@@ -491,7 +493,7 @@ const TrackRow: React.FC<TrackRowProps> = React.memo(
               <div className="flex items-center gap-1.5 min-w-0">
                 <span
                   title={title}
-                  className={`truncate font-medium min-w-0 leading-snug ${titleSizeClass}`}
+                  className={`truncate font-medium min-w-0 ${titleSizeClass}`}
                   style={
                     isCurrentPlaying
                       ? { color: 'var(--color-stop-1, #6366f1)', fontWeight: 700 }
@@ -534,7 +536,7 @@ const TrackRow: React.FC<TrackRowProps> = React.memo(
                   </span>
                 )}
               </div>
-              {showSubArtistUnderTitle && (
+              {showSubArtistUnderTitle && !isCompact && (
                 <div className="flex items-center min-w-0 leading-none mt-0.5">
                   <ArtistLinks
                     track={track}

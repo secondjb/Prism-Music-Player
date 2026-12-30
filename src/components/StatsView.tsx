@@ -50,6 +50,28 @@ const TIMEFRAMES: { value: StatsTimeframe; label: string }[] = [
   { value: 'all', label: 'All Time' },
 ];
 
+const STATS_TIMEFRAME_STORAGE_KEY = 'prism_stats_timeframe_v1';
+const VALID_TIMEFRAMES: ReadonlySet<string> = new Set<StatsTimeframe>([
+  'today',
+  '7d',
+  '4w',
+  '6m',
+  'year',
+  'all',
+]);
+
+function loadSavedTimeframe(): StatsTimeframe {
+  try {
+    const saved = localStorage.getItem(STATS_TIMEFRAME_STORAGE_KEY);
+    if (saved && VALID_TIMEFRAMES.has(saved)) {
+      return saved as StatsTimeframe;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 'all';
+}
+
 const DOW_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 function formatHoursMinutes(ms: number): string {
@@ -126,7 +148,7 @@ const HistoryAreaChart: React.FC<{
   const labelStride = Math.max(1, Math.ceil(coords.length / 6));
 
   return (
-    <div className="flex flex-col rounded-2xl bg-white/[0.03] border border-white/[0.06] p-4 min-w-0">
+    <div className="h-full flex flex-col justify-between rounded-2xl bg-white/[0.03] border border-white/[0.06] p-4 min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-white">Listening History</h3>
@@ -163,7 +185,7 @@ const HistoryAreaChart: React.FC<{
           No listening events recorded for this range.
         </div>
       ) : (
-        <div className="w-full overflow-hidden">
+        <div className="w-full overflow-hidden flex-1 flex flex-col justify-end">
           <svg
             viewBox={`0 0 ${W} ${H}`}
             className="w-full h-auto select-none"
@@ -293,7 +315,7 @@ const DayOfWeekChart: React.FC<{
   const maxMs = useMemo(() => Math.max(1, ...dayOfWeekMs), [dayOfWeekMs]);
 
   return (
-    <div className="flex flex-col rounded-2xl bg-white/[0.03] border border-white/[0.06] p-4 min-w-0">
+    <div className="h-full flex flex-col justify-between rounded-2xl bg-white/[0.03] border border-white/[0.06] p-4 min-w-0">
       <div className="flex items-start justify-between gap-2 mb-3">
         <div>
           <h3 className="text-sm font-semibold text-white">Day-of-Week Rhythm</h3>
@@ -305,43 +327,45 @@ const DayOfWeekChart: React.FC<{
         </div>
       </div>
 
-      <div className="flex items-end justify-between gap-2 h-[160px] pt-3 px-1">
-        {DOW_LABELS.map((label, idx) => {
-          const ms = dayOfWeekMs[idx] || 0;
-          const pct = Math.max(ms > 0 ? 6 : 2, (ms / maxMs) * 100);
-          const isHovered = hoveredDay === idx;
-          return (
-            <div
-              key={label}
-              className="flex-1 flex flex-col items-center gap-2 h-full justify-end cursor-pointer group"
-              onMouseEnter={() => setHoveredDay(idx)}
-              onMouseLeave={() => setHoveredDay(null)}
-            >
-              <div className="relative w-full max-w-[34px] flex-1 flex items-end rounded-t-lg bg-white/[0.025] overflow-hidden">
-                <div
-                  className="w-full rounded-t-lg transition-all duration-200"
-                  style={{
-                    height: `${pct}%`,
-                    backgroundColor:
-                      ms > 0
-                        ? `color-mix(in srgb, var(--color-stop-1, #6366f1) ${
-                            isHovered ? 100 : Math.round(38 + (ms / maxMs) * 62)
-                          }%, rgba(255,255,255,0.08))`
-                        : 'rgba(255,255,255,0.06)',
-                  }}
-                />
-              </div>
-              <span
-                className={cn(
-                  'text-[10.5px] font-medium transition-colors',
-                  isHovered ? 'text-white' : 'text-zinc-500'
-                )}
+      <div className="flex-1 flex flex-col justify-end">
+        <div className="flex items-end justify-between gap-2 h-[160px] pt-3 px-1">
+          {DOW_LABELS.map((label, idx) => {
+            const ms = dayOfWeekMs[idx] || 0;
+            const pct = Math.max(ms > 0 ? 6 : 2, (ms / maxMs) * 100);
+            const isHovered = hoveredDay === idx;
+            return (
+              <div
+                key={label}
+                className="flex-1 flex flex-col items-center gap-2 h-full justify-end cursor-pointer group"
+                onMouseEnter={() => setHoveredDay(idx)}
+                onMouseLeave={() => setHoveredDay(null)}
               >
-                {label}
-              </span>
-            </div>
-          );
-        })}
+                <div className="relative w-full max-w-[34px] flex-1 flex items-end rounded-t-lg bg-white/[0.025] overflow-hidden">
+                  <div
+                    className="w-full rounded-t-lg transition-all duration-200"
+                    style={{
+                      height: `${pct}%`,
+                      backgroundColor:
+                        ms > 0
+                          ? `color-mix(in srgb, var(--color-stop-1, #6366f1) ${
+                              isHovered ? 100 : Math.round(38 + (ms / maxMs) * 62)
+                            }%, rgba(255,255,255,0.08))`
+                          : 'rgba(255,255,255,0.06)',
+                    }}
+                  />
+                </div>
+                <span
+                  className={cn(
+                    'text-[10.5px] font-medium transition-colors',
+                    isHovered ? 'text-white' : 'text-zinc-500'
+                  )}
+                >
+                  {label}
+                </span>
+              </div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
@@ -417,7 +441,7 @@ const LeaderboardRow: React.FC<LeaderboardRowProps> = React.memo(({
         style={{
           width: `${Math.max(4, Math.round(ratio * 100))}%`,
           background:
-            'linear-gradient(90deg, color-mix(in srgb, var(--color-stop-1, #6366f1) 14%, transparent), color-mix(in srgb, var(--color-stop-1, #6366f1) 4%, transparent))',
+            'linear-gradient(90deg, color-mix(in srgb, var(--color-stop-1, #6366f1) 22%, transparent), color-mix(in srgb, var(--color-stop-1, #6366f1) 8%, transparent))',
         }}
       />
 
@@ -479,14 +503,15 @@ LeaderboardRow.displayName = 'LeaderboardRow';
 /* -------------------------------------------------------------------------- */
 
 export const StatsView: React.FC = () => {
-  const { events: rawEvents, loading, refresh } = useListeningStats();
-  const [timeframe, setTimeframe] = useState<StatsTimeframe>('4w');
+  const { events: rawEvents, loading, isRefreshing: statsRefreshing, refresh } = useListeningStats();
+  const [timeframe, setTimeframe] = useState<StatsTimeframe>(() => loadSavedTimeframe());
   const [granularity, setGranularity] = useState<StatsGranularity>('day');
   const [leaderboardFilter, setLeaderboardFilter] = useState<'all' | 'tracks' | 'artists' | 'albums'>('all');
   const [leaderboardMetric, setLeaderboardMetric] = useState<'time' | 'plays'>('time');
   const [visibleLimit, setVisibleLimit] = useState(10);
   const [customizeOpen, setCustomizeOpen] = useState(false);
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [manualRefreshing, setManualRefreshing] = useState(false);
+  const isRefreshing = statsRefreshing || manualRefreshing;
   const [widgetVisibility, setWidgetVisibility] = useState<StatsWidgetVisibility>(() =>
     loadStatsWidgetVisibility()
   );
@@ -501,6 +526,15 @@ export const StatsView: React.FC = () => {
   const playIndex = usePlayerStore((s) => s.playIndex);
   const navigateToArtist = usePlayerStore((s) => s.navigateToArtist);
   const navigateToAlbum = usePlayerStore((s) => s.navigateToAlbum);
+
+  // Persist timeframe selection
+  useEffect(() => {
+    try {
+      localStorage.setItem(STATS_TIMEFRAME_STORAGE_KEY, timeframe);
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [timeframe]);
 
   // Persist widget toggles
   useEffect(() => {
@@ -628,11 +662,11 @@ export const StatsView: React.FC = () => {
   }, []);
 
   const handleRefresh = useCallback(async () => {
-    setIsRefreshing(true);
+    setManualRefreshing(true);
     try {
       await refresh();
     } finally {
-      setTimeout(() => setIsRefreshing(false), 350);
+      setTimeout(() => setManualRefreshing(false), 350);
     }
   }, [refresh]);
 
@@ -672,7 +706,7 @@ export const StatsView: React.FC = () => {
     );
   }
 
-  if (loading && !showDemoStats) {
+  if (loading && rawEvents.length === 0 && !showDemoStats) {
     return (
       <div className="w-full h-full flex items-center justify-center">
         <div className="flex items-center gap-2.5 text-zinc-400 text-sm">
@@ -873,10 +907,11 @@ export const StatsView: React.FC = () => {
 
       {/* 5. Listening History, Day-of-Week Rhythm & Genres */}
       {showHistoryRow && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
           {widgetVisibility.history && (
             <div
               className={cn(
+                'h-full',
                 widgetVisibility.dayOfWeek && widgetVisibility.genres
                   ? 'lg:col-span-6'
                   : widgetVisibility.dayOfWeek || widgetVisibility.genres
@@ -895,6 +930,7 @@ export const StatsView: React.FC = () => {
           {widgetVisibility.dayOfWeek && (
             <div
               className={cn(
+                'h-full',
                 widgetVisibility.history && widgetVisibility.genres
                   ? 'lg:col-span-3'
                   : widgetVisibility.history || widgetVisibility.genres
@@ -912,7 +948,7 @@ export const StatsView: React.FC = () => {
           {widgetVisibility.genres && (
             <div
               className={cn(
-                'flex flex-col rounded-2xl bg-white/[0.03] border border-white/[0.06] p-4 min-w-0',
+                'h-full flex flex-col justify-between rounded-2xl bg-white/[0.03] border border-white/[0.06] p-4 min-w-0',
                 widgetVisibility.history && widgetVisibility.dayOfWeek
                   ? 'lg:col-span-3'
                   : widgetVisibility.history || widgetVisibility.dayOfWeek
@@ -920,15 +956,17 @@ export const StatsView: React.FC = () => {
                   : 'lg:col-span-12'
               )}
             >
-              <h3 className="text-sm font-semibold text-white mb-0.5">Top Genres</h3>
-              <p className="text-[11px] text-zinc-400 mb-3">Share by listening time</p>
+              <div>
+                <h3 className="text-sm font-semibold text-white mb-0.5">Top Genres</h3>
+                <p className="text-[11px] text-zinc-400 mb-3">Share by listening time</p>
+              </div>
 
               {displayedGenres.length === 0 ? (
                 <div className="flex-1 min-h-[120px] flex items-center justify-center text-xs text-zinc-500">
                   No genre metadata yet.
                 </div>
               ) : (
-                <div className="flex flex-col gap-2.5 flex-1 justify-center">
+                <div className="flex flex-col gap-2.5 flex-1 justify-end">
                   {displayedGenres.map((genre, i) => {
                     const pct = Math.round((genre.totalMs / totalGenreMs) * 100);
                     return (

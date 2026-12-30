@@ -48,31 +48,33 @@ export const MediaTile: React.FC<MediaTileProps> = React.memo(({
         className
       )}
     >
-      <div
-        className={cn(
-          'relative aspect-square w-full overflow-hidden ring-1 ring-white/[0.09] bg-white/[0.03] shadow-[0_8px_24px_rgba(0,0,0,0.28)]',
-          isCircle ? 'rounded-full' : 'rounded-xl'
-        )}
-      >
-        {imageUrl ? (
-          <img
-            src={imageUrl}
-            alt={title}
-            loading="lazy"
-            decoding="async"
-            className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
-          />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center text-zinc-500 bg-white/[0.02]">
-            {fallbackIcon ?? <Disc3 className="w-10 h-10 opacity-40" />}
-          </div>
-        )}
+      <div className="relative aspect-square w-full">
+        <div
+          className={cn(
+            'relative w-full h-full overflow-hidden ring-1 ring-white/[0.09] bg-white/[0.03] shadow-[0_8px_24px_rgba(0,0,0,0.28)]',
+            isCircle ? 'rounded-full' : 'rounded-xl'
+          )}
+        >
+          {imageUrl ? (
+            <img
+              src={imageUrl}
+              alt={title}
+              loading="lazy"
+              decoding="async"
+              className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
+            />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center text-zinc-500 bg-white/[0.02]">
+              {fallbackIcon ?? <Disc3 className="w-10 h-10 opacity-40" />}
+            </div>
+          )}
 
-        {badge && (
-          <div className="absolute top-2 left-2 z-10 pointer-events-none">
-            {badge}
-          </div>
-        )}
+          {badge && (
+            <div className="absolute top-2 left-2 z-10 pointer-events-none">
+              {badge}
+            </div>
+          )}
+        </div>
 
         {onPlay && (
           <button
@@ -83,10 +85,10 @@ export const MediaTile: React.FC<MediaTileProps> = React.memo(({
               onPlay(e);
             }}
             className={cn(
-              'absolute w-10 h-10 rounded-full flex items-center justify-center text-white shadow-xl cursor-pointer',
+              'absolute z-20 w-10 h-10 rounded-full flex items-center justify-center text-white shadow-xl cursor-pointer',
               'opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 focus-visible:opacity-100 focus-visible:translate-y-0',
               'transition-all duration-200 ease-out hover:scale-105 active:scale-95',
-              isCircle ? 'bottom-3 right-3' : 'bottom-2.5 right-2.5'
+              isCircle ? 'bottom-1.5 right-1.5' : 'bottom-2 right-2'
             )}
             style={{ background: 'var(--color-stop-1, #7c3aed)' }}
           >

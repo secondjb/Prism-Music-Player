@@ -35,8 +35,41 @@ export const GlobalTooltipHost: React.FC = () => {
       setTooltip(null);
     };
 
+    const SVG_TITLE_TAGS = new Set([
+      'rect',
+      'path',
+      'circle',
+      'ellipse',
+      'polygon',
+      'polyline',
+      'line',
+      'text',
+      'g',
+      'svg',
+    ]);
+
+    const promoteSvgTitle = (start: Element | null) => {
+      let node: Element | null = start;
+      while (node && node !== document.body) {
+        if (SVG_TITLE_TAGS.has(node.tagName.toLowerCase())) {
+          const titleEl = node.querySelector(':scope > title');
+          if (titleEl) {
+            const text = (titleEl.textContent || '').trim();
+            titleEl.remove();
+            if (text && !node.getAttribute('data-prism-tooltip')) {
+              node.setAttribute('data-prism-tooltip', text);
+            }
+          }
+        }
+        node = node.parentElement;
+      }
+    };
+
     const handleMouseOver = (e: MouseEvent) => {
-      const target = (e.target as Element | null)?.closest?.(
+      const rawTarget = e.target as Element | null;
+      promoteSvgTitle(rawTarget);
+
+      const target = rawTarget?.closest?.(
         '[title], [data-prism-tooltip]'
       );
 

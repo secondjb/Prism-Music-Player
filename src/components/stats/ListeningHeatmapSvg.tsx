@@ -200,13 +200,10 @@ export const ListeningHeatmapSvg: React.FC<ListeningHeatmapSvgProps> = React.mem
                 stroke={isHovered ? '#ffffff' : 'rgba(255,255,255,0.03)'}
                 strokeWidth={isHovered ? 1.2 : 0.5}
                 className="cursor-pointer transition-[stroke] duration-100"
+                data-prism-tooltip={`${formatDateReadable(c.point.date)}: ${c.point.streams} streams, ${c.point.minutes}m`}
                 onMouseEnter={() => setHovered(c.point)}
                 onMouseLeave={() => setHovered(null)}
-              >
-                <title>
-                  {`${formatDateReadable(c.point.date)}: ${c.point.streams} streams, ${c.point.minutes}m`}
-                </title>
-              </rect>
+              />
             );
           })}
         </svg>

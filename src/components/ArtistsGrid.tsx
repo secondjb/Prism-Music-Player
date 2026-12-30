@@ -13,6 +13,7 @@ import { getTrackArtists, normalizeArtistKey } from '../utils/artistParser';
 import { useListeningStats, type EntityListeningStat } from '../hooks/useListeningStats';
 
 type ArtistSortKey = 'name' | 'songs' | 'mostPlayed' | 'listeningTime' | 'recentlyPlayed';
+type SortDirection = 'asc' | 'desc';
 
 const NATURAL_COLLATOR = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
@@ -21,7 +22,7 @@ const ARTIST_SORT_OPTIONS: CollectionSortOption[] = [
   { value: 'listeningTime', label: 'Most Listened' },
   { value: 'recentlyPlayed', label: 'Recently Played' },
   { value: 'songs', label: 'Most Songs' },
-  { value: 'name', label: 'Name (A–Z)' },
+  { value: 'name', label: 'Name' },
 ];
 
 const VALID_SORT_KEYS = new Set<string>(ARTIST_SORT_OPTIONS.map((o) => o.value));
@@ -29,6 +30,15 @@ const ALPHA_RAIL = [
   'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M',
   'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', '#',
 ];
+
+const GRID_GAP = 12;
+const HEADER_HEIGHT = 44;
+const LIST_ROW_HEIGHT = 68;
+const OVERSCAN_ROWS = 3;
+
+function getDefaultSortDirection(key: ArtistSortKey): SortDirection {
+  return key === 'name' ? 'asc' : 'desc';
+}
 
 function formatListeningDuration(totalMs: number): string {
   const totalMinutes = Math.round(totalMs / 60_000);
@@ -103,6 +113,27 @@ const GROUP_ORDER: Record<ArtistSortKey, string[] | null> = {
   name: ALPHA_RAIL,
 };
 
+type VirtualArtistRow =
+  | { type: 'header'; key: string; label: string; count: number; top: number; height: number }
+  | { type: 'items'; key: string; items: [string, Track[]][]; top: number; height: number };
+
+function findRowIndexAtOffset(rows: VirtualArtistRow[], offset: number): number {
+  let lo = 0;
+  let hi = rows.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    const row = rows[mid];
+    if (row.top + row.height <= offset) {
+      lo = mid + 1;
+    } else if (row.top > offset) {
+      hi = mid - 1;
+    } else {
+      return mid;
+    }
+  }
+  return Math.max(0, Math.min(lo, rows.length - 1));
+}
+
 export interface ArtistsGridProps {
   tracks: Track[];
 }
@@ -126,25 +157,90 @@ export const ArtistsGrid: React.FC<ArtistsGridProps> = ({ tracks }) => {
     return 'name';
   });
 
+  const [sortDirection, setSortDirection] = useState<SortDirection>(() => {
+    const saved = localStorage.getItem('prism_artist_sort_dir');
+    if (saved === 'asc' || saved === 'desc') return saved;
+    const savedKey = localStorage.getItem('prism_artist_sort_key');
+    return getDefaultSortDirection(
+      (savedKey && VALID_SORT_KEYS.has(savedKey) ? savedKey : 'name') as ArtistSortKey
+    );
+  });
+
   const [viewMode, setViewMode] = useState<CollectionViewMode>(() => {
     const saved = localStorage.getItem('prism_artist_view_mode');
     if (saved === 'grid' || saved === 'list' || saved === 'grouped') return saved;
     return 'grid';
   });
 
-  const [renderCount, setRenderCount] = useState(40);
-  const sentinelRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const rafRef = useRef<number | null>(null);
+  const [containerWidth, setContainerWidth] = useState(960);
+  const [viewportHeight, setViewportHeight] = useState(600);
+  const [scrollTop, setScrollTop] = useState(0);
 
-  const handleSortChange = useCallback((value: string) => {
-    const next = (VALID_SORT_KEYS.has(value) ? value : 'name') as ArtistSortKey;
-    setSortKey(next);
-    localStorage.setItem('prism_artist_sort_key', next);
-  }, []);
+  const handleSortChange = useCallback(
+    (value: string) => {
+      const next = (VALID_SORT_KEYS.has(value) ? value : 'name') as ArtistSortKey;
+      if (next === sortKey) {
+        setSortDirection((prev) => {
+          const toggled = prev === 'asc' ? 'desc' : 'asc';
+          localStorage.setItem('prism_artist_sort_dir', toggled);
+          return toggled;
+        });
+      } else {
+        const defaultDir = getDefaultSortDirection(next);
+        setSortKey(next);
+        setSortDirection(defaultDir);
+        localStorage.setItem('prism_artist_sort_key', next);
+        localStorage.setItem('prism_artist_sort_dir', defaultDir);
+      }
+      if (scrollContainerRef.current) {
+        scrollContainerRef.current.scrollTop = 0;
+      }
+      setScrollTop(0);
+    },
+    [sortKey]
+  );
 
   const handleToggleViewMode = useCallback((mode: CollectionViewMode) => {
     setViewMode(mode);
     localStorage.setItem('prism_artist_view_mode', mode);
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = 0;
+    }
+    setScrollTop(0);
+  }, []);
+
+  // Measure scroll container with ResizeObserver
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const updateSize = () => {
+      setContainerWidth(Math.max(320, el.clientWidth));
+      setViewportHeight(Math.max(200, el.clientHeight));
+    };
+    updateSize();
+    const ro = new ResizeObserver(updateSize);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // rAF-batched scroll handler
+  const handleScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+    const nextScrollTop = e.currentTarget.scrollTop;
+    if (rafRef.current !== null) return;
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      setScrollTop(nextScrollTop);
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+      }
+    };
   }, []);
 
   // Group tracks by individual split artists (case-insensitive canonical bucket)
@@ -178,9 +274,10 @@ export const ArtistsGrid: React.FC<ArtistsGridProps> = ({ tracks }) => {
     [artistStatsMap]
   );
 
-  // Sort artists
+  // Sort artists respecting sortDirection
   const artistList = useMemo(() => {
     const list = Array.from(artistMap.entries());
+    const dirFactor = sortDirection === 'asc' ? 1 : -1;
 
     list.sort(([nameA, tracksA], [nameB, tracksB]) => {
       const statA = getStat(nameA);
@@ -188,13 +285,15 @@ export const ArtistsGrid: React.FC<ArtistsGridProps> = ({ tracks }) => {
       let cmp = 0;
 
       if (sortKey === 'mostPlayed') {
-        cmp = (statB?.plays ?? 0) - (statA?.plays ?? 0);
+        cmp = ((statA?.plays ?? 0) - (statB?.plays ?? 0)) * dirFactor;
       } else if (sortKey === 'listeningTime') {
-        cmp = (statB?.totalMs ?? 0) - (statA?.totalMs ?? 0);
+        cmp = ((statA?.totalMs ?? 0) - (statB?.totalMs ?? 0)) * dirFactor;
       } else if (sortKey === 'recentlyPlayed') {
-        cmp = (statB?.lastPlayedMs ?? 0) - (statA?.lastPlayedMs ?? 0);
+        cmp = ((statA?.lastPlayedMs ?? 0) - (statB?.lastPlayedMs ?? 0)) * dirFactor;
       } else if (sortKey === 'songs') {
-        cmp = tracksB.length - tracksA.length;
+        cmp = (tracksA.length - tracksB.length) * dirFactor;
+      } else {
+        cmp = NATURAL_COLLATOR.compare(nameA, nameB) * dirFactor;
       }
 
       if (cmp === 0) {
@@ -204,33 +303,7 @@ export const ArtistsGrid: React.FC<ArtistsGridProps> = ({ tracks }) => {
     });
 
     return list;
-  }, [artistMap, sortKey, getStat]);
-
-  const hasMore = renderCount < artistList.length;
-
-  useEffect(() => {
-    setRenderCount(40);
-  }, [artistList]);
-
-  useEffect(() => {
-    if (!hasMore) return;
-    const el = sentinelRef.current;
-    if (!el) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setRenderCount((prev) => Math.min(prev + 40, artistList.length));
-        }
-      },
-      { rootMargin: '300px' }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [artistList.length, hasMore]);
-
-  const visibleArtists = useMemo(() => {
-    return artistList.slice(0, renderCount);
-  }, [artistList, renderCount]);
+  }, [artistMap, sortKey, sortDirection, getStat]);
 
   const groupedSections = useMemo(() => {
     if (viewMode !== 'grouped') return [];
@@ -247,34 +320,107 @@ export const ArtistsGrid: React.FC<ArtistsGridProps> = ({ tracks }) => {
     }
 
     const order = GROUP_ORDER[sortKey];
+    let sections: { label: string; items: [string, Track[]][] }[];
     if (order) {
-      return order
+      sections = order
         .filter((label) => buckets.has(label))
         .map((label) => ({ label, items: buckets.get(label)! }));
+      if (sortDirection === 'desc' && sortKey === 'name') {
+        sections = [...sections].reverse();
+      }
+    } else {
+      sections = Array.from(buckets.entries()).map(([label, items]) => ({ label, items }));
     }
-    return Array.from(buckets.entries()).map(([label, items]) => ({ label, items }));
-  }, [viewMode, artistList, sortKey, getStat]);
+    return sections;
+  }, [viewMode, artistList, sortKey, sortDirection, getStat]);
 
-  const visibleGroupedSections = useMemo(() => {
-    if (viewMode !== 'grouped') return [];
-    const result: { label: string; items: [string, Track[]][]; totalCount: number }[] = [];
-    let remaining = renderCount;
-    for (let i = 0; i < groupedSections.length && remaining > 0; i++) {
-      const section = groupedSections[i];
-      if (section.items.length <= remaining) {
-        result.push({ label: section.label, items: section.items, totalCount: section.items.length });
-        remaining -= section.items.length;
-      } else {
-        result.push({
-          label: section.label,
-          items: section.items.slice(0, remaining),
-          totalCount: section.items.length,
+  // Compute responsive columns and deterministic row heights
+  const columns = viewMode === 'list' ? 1 : Math.max(2, Math.floor((containerWidth + GRID_GAP) / 168));
+  const cardWidth =
+    viewMode === 'list'
+      ? containerWidth
+      : Math.max(120, (containerWidth - GRID_GAP * (columns - 1)) / columns);
+  const gridRowHeight =
+    viewMode === 'list'
+      ? LIST_ROW_HEIGHT
+      : Math.ceil(cardWidth + 58 + GRID_GAP);
+
+  // Flatten into a single virtual row list with exact offsets
+  const { virtualRows, totalHeight, sectionTopMap } = useMemo(() => {
+    const rows: VirtualArtistRow[] = [];
+    const topMap = new Map<string, number>();
+    let top = 0;
+
+    if (viewMode === 'list') {
+      for (let i = 0; i < artistList.length; i++) {
+        const item = artistList[i];
+        rows.push({
+          type: 'items',
+          key: item[0],
+          items: [item],
+          top,
+          height: LIST_ROW_HEIGHT,
         });
-        remaining = 0;
+        top += LIST_ROW_HEIGHT;
+      }
+    } else if (viewMode === 'grid') {
+      for (let i = 0; i < artistList.length; i += columns) {
+        const slice = artistList.slice(i, i + columns);
+        rows.push({
+          type: 'items',
+          key: `row-${slice[0][0]}`,
+          items: slice,
+          top,
+          height: gridRowHeight,
+        });
+        top += gridRowHeight;
+      }
+    } else {
+      for (let s = 0; s < groupedSections.length; s++) {
+        const section = groupedSections[s];
+        topMap.set(section.label, top);
+        rows.push({
+          type: 'header',
+          key: `header-${section.label}`,
+          label: section.label,
+          count: section.items.length,
+          top,
+          height: HEADER_HEIGHT,
+        });
+        top += HEADER_HEIGHT;
+
+        for (let i = 0; i < section.items.length; i += columns) {
+          const slice = section.items.slice(i, i + columns);
+          rows.push({
+            type: 'items',
+            key: `grp-${section.label}-${slice[0][0]}`,
+            items: slice,
+            top,
+            height: gridRowHeight,
+          });
+          top += gridRowHeight;
+        }
+        top += 12;
       }
     }
-    return result;
-  }, [viewMode, groupedSections, renderCount]);
+
+    return {
+      virtualRows: rows,
+      totalHeight: top + 24,
+      sectionTopMap: topMap,
+    };
+  }, [viewMode, artistList, groupedSections, columns, gridRowHeight]);
+
+  // Visible window with overscan
+  const { startIndex, endIndex } = useMemo(() => {
+    if (virtualRows.length === 0) return { startIndex: 0, endIndex: -1 };
+    const first = findRowIndexAtOffset(virtualRows, scrollTop);
+    const last = findRowIndexAtOffset(virtualRows, scrollTop + viewportHeight);
+    return {
+      startIndex: Math.max(0, first - OVERSCAN_ROWS),
+      endIndex: Math.min(virtualRows.length - 1, last + OVERSCAN_ROWS),
+    };
+  }, [virtualRows, scrollTop, viewportHeight]);
 
   const activeLetters = useMemo(() => {
     return new Set(groupedSections.map((s) => s.label));
@@ -282,27 +428,12 @@ export const ArtistsGrid: React.FC<ArtistsGridProps> = ({ tracks }) => {
 
   const handleJumpToLetter = useCallback(
     (letter: string) => {
-      let needed = 0;
-      let found = false;
-      for (let i = 0; i < groupedSections.length; i++) {
-        const section = groupedSections[i];
-        needed += section.items.length;
-        if (section.label === letter) {
-          found = true;
-          break;
-        }
-      }
-      if (!found) return;
-      if (needed > renderCount) {
-        setRenderCount(needed);
-        requestAnimationFrame(() => {
-          document.getElementById(`artist-group-${letter}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        });
-      } else {
-        document.getElementById(`artist-group-${letter}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
+      const targetTop = sectionTopMap.get(letter);
+      if (targetTop === undefined || !scrollContainerRef.current) return;
+      scrollContainerRef.current.scrollTop = targetTop;
+      setScrollTop(targetTop);
     },
-    [groupedSections, renderCount]
+    [sectionTopMap]
   );
 
   const handlePlayArtist = useCallback(
@@ -334,6 +465,7 @@ export const ArtistsGrid: React.FC<ArtistsGridProps> = ({ tracks }) => {
         summary={`${artistList.length} artists`}
         sortOptions={ARTIST_SORT_OPTIONS}
         sortValue={sortKey}
+        sortDirection={sortDirection}
         onSortChange={handleSortChange}
         viewMode={viewMode}
         onViewModeChange={handleToggleViewMode}
@@ -343,60 +475,60 @@ export const ArtistsGrid: React.FC<ArtistsGridProps> = ({ tracks }) => {
       <div className="relative flex-1 min-h-0 flex overflow-hidden">
         <div
           ref={scrollContainerRef}
+          onScroll={handleScroll}
           className={showAlphaRail ? 'overflow-y-auto flex-1 pr-7 custom-scrollbar' : 'overflow-y-auto flex-1 pr-1 custom-scrollbar'}
         >
-          {viewMode === 'grid' && (
-            <div className="grid gap-3 pb-6 grid-cols-[repeat(auto-fill,minmax(140px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(158px,1fr))] md:grid-cols-[repeat(auto-fill,minmax(172px,1fr))]">
-              {visibleArtists.map(([artistName, artistTracks]) => {
-                const cbs = artistCallbacks.get(artistName)!;
-                return (
-                  <ArtistCard
-                    key={artistName}
-                    artistName={artistName}
-                    artistTracks={artistTracks}
-                    meta={formatArtistMeta(artistTracks.length, getStat(artistName), sortKey)}
-                    onPlay={cbs.onPlay}
-                    onNavigate={cbs.onNavigate}
-                  />
-                );
-              })}
-            </div>
-          )}
+          <div className="relative w-full" style={{ height: `${totalHeight}px` }}>
+            {endIndex >= startIndex &&
+              virtualRows.slice(startIndex, endIndex + 1).map((row) => {
+                if (row.type === 'header') {
+                  return (
+                    <div
+                      key={row.key}
+                      style={{ top: `${row.top}px`, height: `${row.height}px` }}
+                      className="absolute left-0 right-0 flex items-end pb-2"
+                    >
+                      <h3 className="w-full flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-zinc-400 border-b border-white/[0.06] pb-1.5">
+                        <span>{row.label}</span>
+                        <span className="text-[11px] font-normal text-zinc-500 tabular-nums">
+                          {row.count}
+                        </span>
+                      </h3>
+                    </div>
+                  );
+                }
 
-          {viewMode === 'list' && (
-            <div className="flex flex-col gap-1 pb-6">
-              {visibleArtists.map(([artistName, artistTracks]) => {
-                const cbs = artistCallbacks.get(artistName)!;
-                return (
-                  <ArtistListRow
-                    key={artistName}
-                    artistName={artistName}
-                    artistTracks={artistTracks}
-                    meta={formatArtistMeta(artistTracks.length, getStat(artistName), sortKey)}
-                    onPlay={cbs.onPlay}
-                    onNavigate={cbs.onNavigate}
-                  />
-                );
-              })}
-            </div>
-          )}
+                if (viewMode === 'list') {
+                  const [artistName, artistTracks] = row.items[0];
+                  const cbs = artistCallbacks.get(artistName)!;
+                  return (
+                    <div
+                      key={row.key}
+                      style={{ top: `${row.top}px`, height: `${row.height}px` }}
+                      className="absolute left-0 right-0 flex items-center"
+                    >
+                      <ArtistListRow
+                        artistName={artistName}
+                        artistTracks={artistTracks}
+                        meta={formatArtistMeta(artistTracks.length, getStat(artistName), sortKey)}
+                        onPlay={cbs.onPlay}
+                        onNavigate={cbs.onNavigate}
+                      />
+                    </div>
+                  );
+                }
 
-          {viewMode === 'grouped' && (
-            <div className="flex flex-col gap-7 pb-8">
-              {visibleGroupedSections.map((section) => (
-                <section
-                  key={section.label}
-                  id={`artist-group-${section.label}`}
-                  className="scroll-mt-2"
-                >
-                  <h3 className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-zinc-400 border-b border-white/[0.06] pb-1.5 mb-3">
-                    <span>{section.label}</span>
-                    <span className="text-[11px] font-normal text-zinc-500 tabular-nums">
-                      {section.totalCount}
-                    </span>
-                  </h3>
-                  <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(140px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(158px,1fr))] md:grid-cols-[repeat(auto-fill,minmax(172px,1fr))]">
-                    {section.items.map(([artistName, artistTracks]) => {
+                return (
+                  <div
+                    key={row.key}
+                    style={{
+                      top: `${row.top}px`,
+                      gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+                      gap: `${GRID_GAP}px`,
+                    }}
+                    className="absolute left-0 right-0 grid"
+                  >
+                    {row.items.map(([artistName, artistTracks]) => {
                       const cbs = artistCallbacks.get(artistName)!;
                       return (
                         <ArtistCard
@@ -410,19 +542,9 @@ export const ArtistsGrid: React.FC<ArtistsGridProps> = ({ tracks }) => {
                       );
                     })}
                   </div>
-                </section>
-              ))}
-            </div>
-          )}
-
-          {hasMore && (
-            <div
-              ref={sentinelRef}
-              className="w-full h-12 flex items-center justify-center text-zinc-400 text-xs"
-            >
-              Loading more artists...
-            </div>
-          )}
+                );
+              })}
+          </div>
         </div>
 
         {showAlphaRail && (

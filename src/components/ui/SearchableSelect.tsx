@@ -10,8 +10,11 @@ export interface SearchableSelectOption {
 }
 
 export interface SearchableSelectProps {
-  value: string;
-  onChange: (val: string) => void;
+  value?: string;
+  onChange?: (val: string) => void;
+  multiple?: boolean;
+  values?: string[];
+  onChangeValues?: (next: string[]) => void;
   options: SearchableSelectOption[];
   placeholder?: string;
   allLabel?: string;
@@ -20,8 +23,11 @@ export interface SearchableSelectProps {
 }
 
 export const SearchableSelect: React.FC<SearchableSelectProps> = ({
-  value,
+  value = '',
   onChange,
+  multiple = false,
+  values = [],
+  onChangeValues,
   options,
   placeholder = 'Select...',
   allLabel,
@@ -43,11 +49,35 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
     [options, value]
   );
 
-  const displayLabel = selectedOption
-    ? selectedOption.label
-    : value === '' && allLabel
-      ? allLabel
-      : placeholder;
+  const selectedSet = useMemo(() => new Set(values), [values]);
+
+  const displayLabel = useMemo(() => {
+    if (multiple) {
+      if (values.length === 0) return allLabel ?? placeholder;
+      const labels = values.map((v) => options.find((opt) => opt.value === v)?.label ?? v);
+      if (labels.length === 1) return labels[0];
+      if (labels.length === 2) return `${labels[0]}, ${labels[1]}`;
+      return `${labels.length} selected`;
+    }
+    return selectedOption
+      ? selectedOption.label
+      : value === '' && allLabel
+        ? allLabel
+        : placeholder;
+  }, [multiple, values, options, selectedOption, value, allLabel, placeholder]);
+
+  const isPlaceholderStyle = multiple
+    ? values.length === 0 && !allLabel
+    : !selectedOption && !allLabel;
+
+  const toggleMultiValue = (val: string) => {
+    if (!onChangeValues) return;
+    if (selectedSet.has(val)) {
+      onChangeValues(values.filter((v) => v !== val));
+    } else {
+      onChangeValues([...values, val]);
+    }
+  };
 
   const filteredOptions = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -129,15 +159,31 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
           className
         )}
       >
-        <span className={cn('truncate', !selectedOption && !allLabel && 'text-zinc-400')}>
+        <span className={cn('truncate', isPlaceholderStyle && 'text-zinc-400')}>
           {displayLabel}
         </span>
-        <ChevronDown
-          className={cn(
-            'w-3.5 h-3.5 text-zinc-400 shrink-0 transition-transform duration-150',
-            open && 'rotate-180'
+        <span className="flex items-center gap-1 shrink-0">
+          {multiple && values.length > 0 && onChangeValues && (
+            <span
+              role="button"
+              tabIndex={-1}
+              aria-label="Clear selection"
+              onClick={(e) => {
+                e.stopPropagation();
+                onChangeValues([]);
+              }}
+              className="p-0.5 rounded hover:bg-white/[0.12] text-zinc-400 hover:text-zinc-100 transition-colors cursor-pointer"
+            >
+              <X className="w-3 h-3" />
+            </span>
           )}
-        />
+          <ChevronDown
+            className={cn(
+              'w-3.5 h-3.5 text-zinc-400 shrink-0 transition-transform duration-150',
+              open && 'rotate-180'
+            )}
+          />
+        </span>
       </button>
 
       {open &&
@@ -147,6 +193,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
           <div
             ref={menuRef}
             role="listbox"
+            aria-multiselectable={multiple || undefined}
             style={{
               top: position.top,
               left: position.left,
@@ -186,20 +233,24 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                 <button
                   type="button"
                   role="option"
-                  aria-selected={value === ''}
+                  aria-selected={multiple ? values.length === 0 : value === ''}
                   onClick={() => {
-                    onChange('');
-                    setOpen(false);
+                    if (multiple) {
+                      onChangeValues?.([]);
+                    } else {
+                      onChange?.('');
+                      setOpen(false);
+                    }
                   }}
                   className={cn(
                     'w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer text-left',
-                    value === ''
+                    (multiple ? values.length === 0 : value === '')
                       ? 'bg-white/[0.08] text-zinc-100 font-medium'
                       : 'text-zinc-300 hover:bg-white/[0.05] hover:text-zinc-100'
                   )}
                 >
                   <span className="truncate">{allLabel}</span>
-                  {value === '' && (
+                  {(multiple ? values.length === 0 : value === '') && (
                     <Check
                       className="w-3.5 h-3.5 shrink-0"
                       style={{ color: 'var(--color-stop-1, #a78bfa)' }}
@@ -209,7 +260,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
               )}
 
               {filteredOptions.map((opt) => {
-                const selected = opt.value === value;
+                const selected = multiple ? selectedSet.has(opt.value) : opt.value === value;
                 return (
                   <button
                     key={opt.value}
@@ -217,8 +268,12 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                     role="option"
                     aria-selected={selected}
                     onClick={() => {
-                      onChange(opt.value);
-                      setOpen(false);
+                      if (multiple) {
+                        toggleMultiValue(opt.value);
+                      } else {
+                        onChange?.(opt.value);
+                        setOpen(false);
+                      }
                     }}
                     className={cn(
                       'w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer text-left',
@@ -227,12 +282,29 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                         : 'text-zinc-300 hover:bg-white/[0.05] hover:text-zinc-100'
                     )}
                   >
-                    <span className="truncate">{opt.label}</span>
+                    <span className="flex items-center gap-2 min-w-0">
+                      {multiple && (
+                        <span
+                          className={cn(
+                            'w-3.5 h-3.5 rounded-[4px] border flex items-center justify-center shrink-0 transition-colors',
+                            selected ? 'border-transparent' : 'border-white/20 bg-white/[0.03]'
+                          )}
+                          style={
+                            selected
+                              ? { backgroundColor: 'var(--color-stop-1, #a78bfa)' }
+                              : undefined
+                          }
+                        >
+                          {selected && <Check className="w-2.5 h-2.5 text-white stroke-[3]" />}
+                        </span>
+                      )}
+                      <span className="truncate">{opt.label}</span>
+                    </span>
                     <span className="flex items-center gap-1.5 shrink-0">
                       {opt.count !== undefined && (
                         <span className="text-[11px] text-zinc-500 tabular-nums">{opt.count}</span>
                       )}
-                      {selected && (
+                      {!multiple && selected && (
                         <Check
                           className="w-3.5 h-3.5"
                           style={{ color: 'var(--color-stop-1, #a78bfa)' }}

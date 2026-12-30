@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowUpDown, Check, ChevronDown, Layers, LayoutGrid, List } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, Layers, LayoutGrid, List } from 'lucide-react';
 import { cn } from '../../utils/cn';
 
 export type CollectionViewMode = 'grid' | 'list' | 'grouped';
@@ -18,6 +18,7 @@ export interface CollectionToolbarProps {
   /** Sort dropdown options. */
   sortOptions?: CollectionSortOption[];
   sortValue?: string;
+  sortDirection?: 'asc' | 'desc';
   onSortChange?: (value: string) => void;
   /** View mode toggle (Grid | List | Grouped). */
   viewMode?: CollectionViewMode;
@@ -40,6 +41,7 @@ export const CollectionToolbar: React.FC<CollectionToolbarProps> = ({
   leftSlot,
   sortOptions,
   sortValue,
+  sortDirection = 'desc',
   onSortChange,
   viewMode,
   onViewModeChange,
@@ -109,9 +111,14 @@ export const CollectionToolbar: React.FC<CollectionToolbarProps> = ({
               onClick={() => setSortOpen((v) => !v)}
               aria-haspopup="listbox"
               aria-expanded={sortOpen}
+              title="Click again to reverse order"
               className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-medium text-zinc-200 transition-colors cursor-pointer"
             >
-              <ArrowUpDown className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+              {sortDirection === 'asc' ? (
+                <ArrowUp className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+              ) : (
+                <ArrowDown className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+              )}
               <span className="truncate max-w-[140px]">{activeSort?.label ?? 'Sort'}</span>
               <ChevronDown
                 className={cn(
@@ -129,7 +136,7 @@ export const CollectionToolbar: React.FC<CollectionToolbarProps> = ({
                   ref={menuRef}
                   role="listbox"
                   style={{ top: menuPos.top, right: menuPos.right }}
-                  className="fixed z-50 min-w-[180px] p-1 bg-[#121218]/95 backdrop-blur-xl border border-white/[0.1] rounded-xl shadow-2xl"
+                  className="fixed z-50 min-w-[190px] p-1 bg-[#121218]/95 backdrop-blur-xl border border-white/[0.1] rounded-xl shadow-2xl"
                 >
                   {sortOptions.map((opt) => {
                     const selected = opt.value === sortValue;
@@ -139,6 +146,7 @@ export const CollectionToolbar: React.FC<CollectionToolbarProps> = ({
                         type="button"
                         role="option"
                         aria-selected={selected}
+                        title={selected ? 'Click again to reverse order' : undefined}
                         onClick={() => {
                           onSortChange(opt.value);
                           setSortOpen(false);
@@ -152,10 +160,17 @@ export const CollectionToolbar: React.FC<CollectionToolbarProps> = ({
                       >
                         <span className="truncate">{opt.label}</span>
                         {selected && (
-                          <Check
-                            className="w-3.5 h-3.5 shrink-0"
-                            style={{ color: 'var(--color-stop-1, #a78bfa)' }}
-                          />
+                          sortDirection === 'asc' ? (
+                            <ArrowUp
+                              className="w-3.5 h-3.5 shrink-0"
+                              style={{ color: 'var(--color-stop-1, #a78bfa)' }}
+                            />
+                          ) : (
+                            <ArrowDown
+                              className="w-3.5 h-3.5 shrink-0"
+                              style={{ color: 'var(--color-stop-1, #a78bfa)' }}
+                            />
+                          )
                         )}
                       </button>
                     );

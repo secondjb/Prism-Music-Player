@@ -123,8 +123,8 @@ export const FilterView: React.FC = () => {
   // Primary Filter States
   const [query, setQuery] = useState('');
   const [artist, setArtist] = useState('');
-  const [genre, setGenre] = useState('');
-  const [keyQuery, setKeyQuery] = useState('');
+  const [selectedGenres, setSelectedGenres] = useState<string[]>([]);
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
 
   // Advanced Drawer Filter States
   const [showMoreFilters, setShowMoreFilters] = useState(false);
@@ -296,15 +296,15 @@ export const FilterView: React.FC = () => {
   const hasAnyFilter =
     Boolean(query.trim()) ||
     Boolean(artist.trim()) ||
-    Boolean(genre) ||
-    Boolean(keyQuery) ||
+    selectedGenres.length > 0 ||
+    selectedKeys.length > 0 ||
     advancedFilterCount > 0;
 
   const handleResetFilters = () => {
     setQuery('');
     setArtist('');
-    setGenre('');
-    setKeyQuery('');
+    setSelectedGenres([]);
+    setSelectedKeys([]);
     setSelectedDecades([]);
     setSelectedSampleRates([]);
     setSelectedLyricsTypes([]);
@@ -337,14 +337,14 @@ export const FilterView: React.FC = () => {
     const timer = setTimeout(async () => {
       const params = {
         artist: artist.trim() || undefined,
-        genre: genre.trim() || undefined,
+        genre: selectedGenres.length === 1 ? selectedGenres[0].trim() : undefined,
         min_year: useYearFilter ? yearRange[0] : undefined,
         max_year: useYearFilter ? yearRange[1] : undefined,
         decades: selectedDecades.length > 0 ? selectedDecades : undefined,
         min_bitrate_kbps: useBitrateFilter ? bitrateRange[0] : undefined,
         max_bitrate_kbps: useBitrateFilter ? bitrateRange[1] : undefined,
         sample_rates: selectedSampleRates.length > 0 ? selectedSampleRates : undefined,
-        key: keyQuery.trim() || undefined,
+        key: selectedKeys.length === 1 ? selectedKeys[0].trim() : undefined,
         min_bpm: useBpmFilter ? bpmRange[0] : undefined,
         max_bpm: useBpmFilter ? bpmRange[1] : undefined,
         query: query.trim() || undefined,
@@ -355,16 +355,38 @@ export const FilterView: React.FC = () => {
       try {
         if (window.__TAURI_INTERNALS__) {
           const matchedIds: string[] = await invoke('filter_tracks', { params });
+          const lowerGenres = selectedGenres.map((g) => g.toLowerCase());
+          const lowerKeys = selectedKeys.map((k) => k.toLowerCase());
           const verifiedIds = matchedIds.filter((id) => {
             const t = trackMap.get(id);
-            return t ? checkTrackLyrics(t) : false;
+            if (!t || !checkTrackLyrics(t)) return false;
+            if (
+              lowerGenres.length > 1 &&
+              (!t.genre || !lowerGenres.some((g) => t.genre!.toLowerCase().includes(g)))
+            ) {
+              return false;
+            }
+            if (
+              lowerKeys.length > 1 &&
+              (!t.key || !lowerKeys.some((k) => t.key!.toLowerCase().includes(k)))
+            ) {
+              return false;
+            }
+            return true;
           });
           setFilteredTrackIds(verifiedIds);
         } else {
+          const lowerGenres = selectedGenres.map((g) => g.toLowerCase());
+          const lowerKeys = selectedKeys.map((k) => k.toLowerCase());
           const matched = tracks.filter((t) => {
             if (!checkTrackLyrics(t)) return false;
             if (artist && !t.artist.toLowerCase().includes(artist.toLowerCase())) return false;
-            if (genre && (!t.genre || !t.genre.toLowerCase().includes(genre.toLowerCase()))) return false;
+            if (
+              lowerGenres.length > 0 &&
+              (!t.genre || !lowerGenres.some((g) => t.genre!.toLowerCase().includes(g)))
+            ) {
+              return false;
+            }
             if (selectedDecades.length > 0) {
               if (!t.year) return false;
               const matchesDecade = selectedDecades.some((d) => {
@@ -376,7 +398,12 @@ export const FilterView: React.FC = () => {
             if (useYearFilter && (!t.year || t.year < yearRange[0] || t.year > yearRange[1])) return false;
             if (useBitrateFilter && (!t.bit_rate_kbps || t.bit_rate_kbps < bitrateRange[0] || t.bit_rate_kbps > bitrateRange[1])) return false;
             if (selectedSampleRates.length > 0 && !selectedSampleRates.includes(t.sample_rate)) return false;
-            if (keyQuery && (!t.key || !t.key.toLowerCase().includes(keyQuery.toLowerCase()))) return false;
+            if (
+              lowerKeys.length > 0 &&
+              (!t.key || !lowerKeys.some((k) => t.key!.toLowerCase().includes(k)))
+            ) {
+              return false;
+            }
             if (useBpmFilter && (!t.bpm || t.bpm < bpmRange[0] || t.bpm > bpmRange[1])) return false;
             if (query) {
               const q = query.toLowerCase();
@@ -403,7 +430,7 @@ export const FilterView: React.FC = () => {
   }, [
     query,
     artist,
-    genre,
+    selectedGenres,
     selectedDecades,
     selectedLyricsTypes,
     lyricsMatchMode,
@@ -412,7 +439,7 @@ export const FilterView: React.FC = () => {
     useBitrateFilter,
     bitrateRange,
     selectedSampleRates,
-    keyQuery,
+    selectedKeys,
     useBpmFilter,
     bpmRange,
     tracks,
@@ -491,10 +518,10 @@ export const FilterView: React.FC = () => {
 
   const defaultPlaylistName = useMemo(() => {
     if (artist.trim()) return `${artist.trim()} Selection`;
-    if (genre) return `${genre} Mix`;
+    if (selectedGenres.length > 0) return `${selectedGenres.slice(0, 2).join(', ')} Mix`;
     if (selectedDecades.length > 0) return `${selectedDecades.join(', ')} Mix`;
     return 'Filtered Playlist';
-  }, [artist, genre, selectedDecades]);
+  }, [artist, selectedGenres, selectedDecades]);
 
   const handleConfirmSavePlaylist = (name: string) => {
     if (filteredTracks.length === 0) return;
@@ -519,8 +546,20 @@ export const FilterView: React.FC = () => {
     const chips: { key: string; label: string; onRemove: () => void }[] = [];
     if (query.trim()) chips.push({ key: 'q', label: `Search: ${query.trim()}`, onRemove: () => setQuery('') });
     if (artist.trim()) chips.push({ key: 'a', label: `Artist: ${artist.trim()}`, onRemove: () => setArtist('') });
-    if (genre) chips.push({ key: 'g', label: `Genre: ${genre}`, onRemove: () => setGenre('') });
-    if (keyQuery) chips.push({ key: 'k', label: `Key: ${keyQuery}`, onRemove: () => setKeyQuery('') });
+    selectedGenres.forEach((g) =>
+      chips.push({
+        key: `g-${g}`,
+        label: `Genre: ${g}`,
+        onRemove: () => toggleInList(setSelectedGenres, g),
+      })
+    );
+    selectedKeys.forEach((k) =>
+      chips.push({
+        key: `k-${k}`,
+        label: `Key: ${k}`,
+        onRemove: () => toggleInList(setSelectedKeys, k),
+      })
+    );
     selectedDecades.forEach((d) =>
       chips.push({ key: `d-${d}`, label: d, onRemove: () => toggleDecade(d) })
     );
@@ -553,7 +592,7 @@ export const FilterView: React.FC = () => {
     if (raySoaringVocals) chips.push({ key: 'rsv', label: 'Soaring vocals', onRemove: () => setRaySoaringVocals(false) });
     return chips;
   }, [
-    query, artist, genre, keyQuery, selectedDecades, selectedSampleRates, selectedLyricsTypes,
+    query, artist, selectedGenres, selectedKeys, selectedDecades, selectedSampleRates, selectedLyricsTypes,
     useYearFilter, yearRange, useBitrateFilter, bitrateRange, useBpmFilter, bpmRange,
     rayGenres, rayMoods, rayActivities, rayLanguages,
     rayCleanOnly, rayBilingual, rayMinimalVocals, rayFastFlow, rayNoLongIntro, raySoaringVocals,
@@ -609,8 +648,9 @@ export const FilterView: React.FC = () => {
 
         {/* Genre SearchableSelect */}
         <SearchableSelect
-          value={genre}
-          onChange={setGenre}
+          multiple
+          values={selectedGenres}
+          onChangeValues={setSelectedGenres}
           options={genreOptions}
           allLabel="All Genres"
           placeholder="Genre"
@@ -620,8 +660,9 @@ export const FilterView: React.FC = () => {
 
         {/* Musical Key SearchableSelect */}
         <SearchableSelect
-          value={keyQuery}
-          onChange={setKeyQuery}
+          multiple
+          values={selectedKeys}
+          onChangeValues={setSelectedKeys}
           options={keyOptions}
           allLabel="All Keys"
           placeholder="Musical Key"

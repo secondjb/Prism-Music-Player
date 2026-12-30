@@ -38,23 +38,27 @@ export const ArtistView: React.FC = () => {
   const sortedAlbums = Object.keys(albumsMap).sort();
 
   return (
-    <div className="flex flex-col h-full overflow-y-auto pr-1 pb-16 custom-scrollbar">
-      <ArtistDetailHeader
-        artistName={selectedArtist}
-        totalSongs={artistTracks.length}
-        fallbackTrack={artistTracks[0] ?? null}
-        onBack={() => setActiveTab('artists')}
-      />
+    <div className="flex flex-col h-full overflow-hidden">
+      <div className="shrink-0">
+        <ArtistDetailHeader
+          artistName={selectedArtist}
+          totalSongs={artistTracks.length}
+          fallbackTrack={artistTracks[0] ?? null}
+          onBack={() => setActiveTab('artists')}
+        />
+      </div>
 
-      <div className="flex flex-col gap-2">
-        {sortedAlbums.map((albumName) => (
-          <ArtistAlbumSection
-            key={albumName}
-            albumName={albumName}
-            tracks={albumsMap[albumName]}
-            artistName={selectedArtist}
-          />
-        ))}
+      <div className="flex-1 min-h-0 overflow-y-auto pr-1 pb-16 pt-4 custom-scrollbar">
+        <div className="flex flex-col gap-2">
+          {sortedAlbums.map((albumName) => (
+            <ArtistAlbumSection
+              key={albumName}
+              albumName={albumName}
+              tracks={albumsMap[albumName]}
+              artistName={selectedArtist}
+            />
+          ))}
+        </div>
       </div>
     </div>
   );

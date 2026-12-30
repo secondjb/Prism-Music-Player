@@ -40,13 +40,18 @@ export const AlbumListRow: React.FC<AlbumListRowProps> = React.memo(({
   const firstTrack = albumTracks[0];
   const art = useTrackArt(isVisible ? firstTrack : null, { thumbnail: true, maxSize: 128 });
 
+  const defaultSongLabel = `${albumTracks.length} song${albumTracks.length !== 1 ? 's' : ''}`;
+  const metaParts = meta ? meta.split(' · ') : [defaultSongLabel];
+  const songText = metaParts[0] || defaultSongLabel;
+  const statText = metaParts[1] || '';
+
   return (
     <div
       ref={rowRef}
       onClick={onNavigate}
-      className="group flex items-center justify-between p-3 rounded-xl border border-transparent cursor-pointer transition-all duration-150 hover:bg-white/5 hover:border-white/[0.08]"
+      className="group w-full max-w-5xl flex items-center justify-between gap-4 px-3 py-2.5 border-b border-white/[0.05] last:border-b-0 rounded-xl cursor-pointer transition-colors duration-150 hover:bg-white/[0.05]"
     >
-      <div className="flex flex-row items-center gap-4 min-w-0 flex-1">
+      <div className="flex flex-row items-center gap-3.5 min-w-0 flex-1">
         {/* Cover Art Thumbnail */}
         <div className="relative w-12 h-12 rounded-[10px] overflow-hidden bg-zinc-900 border border-white/[0.08] shrink-0">
           {art ? (
@@ -73,7 +78,7 @@ export const AlbumListRow: React.FC<AlbumListRowProps> = React.memo(({
 
         {/* Album Titles */}
         <div className="min-w-0 flex-1">
-          <div className="font-semibold text-white text-[13px] truncate hover:underline">
+          <div className="font-semibold text-white text-[13px] truncate group-hover:underline">
             {albumName}
           </div>
 
@@ -87,9 +92,12 @@ export const AlbumListRow: React.FC<AlbumListRowProps> = React.memo(({
         </div>
       </div>
 
-      <span className="text-zinc-500 text-[11px] tabular-nums ml-4 shrink-0">
-        {meta ?? `${albumTracks.length} song${albumTracks.length !== 1 ? 's' : ''}`}
-      </span>
+      <div className="flex items-center gap-4 shrink-0 tabular-nums text-[11px]">
+        <span className="text-zinc-400 w-20 text-right">{songText}</span>
+        <span className="text-zinc-500 w-24 text-right hidden sm:inline">
+          {statText}
+        </span>
+      </div>
     </div>
   );
 });

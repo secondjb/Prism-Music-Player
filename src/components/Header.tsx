@@ -23,9 +23,22 @@ export const Header: React.FC = () => {
 
   const tracks = usePlayerStore((s) => s.tracks);
   const likedTrackIds = usePlayerStore((s) => s.likedTrackIds);
+  const searchWrapperRef = React.useRef<HTMLDivElement>(null);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setSearchQuery(e.target.value);
+  };
+
+  const handleHeaderMouseDown = (e: React.MouseEvent<HTMLElement>) => {
+    const active = document.activeElement as HTMLElement | null;
+    if (
+      searchWrapperRef.current &&
+      !searchWrapperRef.current.contains(e.target as Node) &&
+      active &&
+      searchWrapperRef.current.contains(active)
+    ) {
+      active.blur();
+    }
   };
 
   const getTitle = () => {
@@ -74,6 +87,7 @@ export const Header: React.FC = () => {
   return (
     <header
       data-tauri-drag-region
+      onMouseDown={handleHeaderMouseDown}
       onDoubleClick={handleHeaderDoubleClick}
       className="w-full py-2.5 px-4 sm:px-6 flex items-center justify-between z-10 shrink-0 gap-4"
     >
@@ -106,33 +120,35 @@ export const Header: React.FC = () => {
 
       {/* Search Input & Settings Button */}
       <div className="flex items-center gap-3 sm:gap-4 shrink-0">
-        <Input
-          value={searchQuery}
-          onChange={handleChange}
-          placeholder="Search your library"
-          title="Search tracks, artists, albums, lyrics, or type 'replaygain:0' / 'replaygain:missing' to find untagged tracks"
-          startAdornment={<Search size={18} className="text-zinc-400" />}
-          endAdornment={
-            searchQuery ? (
-              <IconButton
-                size="sm"
-                variant="ghost"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear search"
-                className="p-0.5 text-zinc-400 hover:text-white"
-              >
-                <X size={14} />
-              </IconButton>
-            ) : undefined
-          }
-          className={cn(
-            'relative focus-within:w-72 transition-all duration-200 rounded-xl bg-white/[0.04] hover:bg-white/[0.06] px-3 py-1',
-            searchQuery.trim()
-              ? 'w-72 border-accent shadow-[0_0_12px_color-mix(in_srgb,var(--color-stop-1,#6366f1)_25%,transparent)]'
-              : 'w-44 sm:w-48 border-white/[0.08]',
-          )}
-          inputClassName="h-7 text-[13px] placeholder:text-zinc-500"
-        />
+        <div ref={searchWrapperRef}>
+          <Input
+            value={searchQuery}
+            onChange={handleChange}
+            placeholder="Search your library"
+            title="Search tracks, artists, albums, lyrics, or type 'replaygain:0' / 'replaygain:missing' to find untagged tracks"
+            startAdornment={<Search size={18} className="text-zinc-400" />}
+            endAdornment={
+              searchQuery ? (
+                <IconButton
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="p-0.5 text-zinc-400 hover:text-white"
+                >
+                  <X size={14} />
+                </IconButton>
+              ) : undefined
+            }
+            className={cn(
+              'relative focus-within:w-72 transition-all duration-200 rounded-xl bg-white/[0.04] hover:bg-white/[0.06] px-3 py-1',
+              searchQuery.trim()
+                ? 'w-72 border-accent shadow-[0_0_12px_color-mix(in_srgb,var(--color-stop-1,#6366f1)_25%,transparent)]'
+                : 'w-44 sm:w-48 border-white/[0.08]',
+            )}
+            inputClassName="h-7 text-[13px] placeholder:text-zinc-500"
+          />
+        </div>
 
         {/* Android Companion Pairing Button */}
         <Tooltip

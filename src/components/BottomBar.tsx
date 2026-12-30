@@ -46,7 +46,7 @@ export const BottomBar: React.FC = () => {
 
   return (
     <footer
-      className="mx-2 mb-2 h-[78px] rounded-2xl flex items-center justify-between px-4 sm:px-5 md:px-6 border border-white/[0.05] relative z-30 bg-white/[0.03] shadow-[inset_0_1px_0_rgba(255,255,255,0.055),0_8px_28px_rgba(0,0,0,0.28)]"
+      className="mx-2 mb-2 h-[88px] rounded-2xl flex items-center justify-between px-4 sm:px-5 md:px-6 border border-white/[0.05] relative z-30 bg-white/[0.03] shadow-[inset_0_1px_0_rgba(255,255,255,0.055),0_8px_28px_rgba(0,0,0,0.28)]"
     >
       {/* 1. Track Info (Left) */}
       <PlayerTrackInfo
@@ -58,7 +58,7 @@ export const BottomBar: React.FC = () => {
       />
 
       {/* 2. Audio Controls & Expressive Seek Bar (Center) */}
-      <div className="flex flex-col items-center gap-0.5 flex-[2] max-w-[680px] min-w-0 px-1 sm:px-3 md:px-4 overflow-visible py-1">
+      <div className="flex flex-col items-center justify-center gap-1.5 flex-[2] max-w-[680px] min-w-0 px-1 sm:px-3 md:px-4 pt-2 pb-1.5 overflow-visible">
         <PlayerControls
           isPlaying={isPlaying}
           onTogglePlay={togglePlay}

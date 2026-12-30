@@ -41,13 +41,18 @@ export const ArtistListRow: React.FC<ArtistListRowProps> = React.memo(({
     { maxSize: 128 }
   );
 
+  const defaultSongLabel = `${artistTracks.length} song${artistTracks.length !== 1 ? 's' : ''}`;
+  const metaParts = meta ? meta.split(' · ') : [defaultSongLabel];
+  const songText = metaParts[0] || defaultSongLabel;
+  const statText = metaParts[1] || '';
+
   return (
     <div
       ref={rowRef}
       onClick={onNavigate}
-      className="group flex items-center justify-between p-3 rounded-xl border border-transparent cursor-pointer transition-all duration-150 hover:bg-white/5 hover:border-white/[0.08]"
+      className="group w-full max-w-5xl flex items-center justify-between gap-4 px-3 py-2.5 border-b border-white/[0.05] last:border-b-0 rounded-xl cursor-pointer transition-colors duration-150 hover:bg-white/[0.05]"
     >
-      <div className="flex flex-row items-center gap-4 min-w-0 flex-1">
+      <div className="flex flex-row items-center gap-3.5 min-w-0 flex-1">
         {/* Circular Avatar */}
         <div className="relative w-11 h-11 rounded-full overflow-hidden bg-zinc-900 border border-white/10 shrink-0">
           {art ? (
@@ -72,14 +77,17 @@ export const ArtistListRow: React.FC<ArtistListRowProps> = React.memo(({
           </IconButton>
         </div>
 
-        <span className="font-semibold text-white text-[13px] flex-1 truncate hover:underline">
+        <span className="font-semibold text-white text-[13px] flex-1 truncate group-hover:underline">
           {artistName}
         </span>
       </div>
 
-      <span className="text-zinc-500 text-[11px] tabular-nums ml-4 shrink-0">
-        {meta ?? `${artistTracks.length} song${artistTracks.length !== 1 ? 's' : ''}`}
-      </span>
+      <div className="flex items-center gap-4 shrink-0 tabular-nums text-[11px]">
+        <span className="text-zinc-400 w-20 text-right">{songText}</span>
+        <span className="text-zinc-500 w-24 text-right hidden sm:inline">
+          {statText}
+        </span>
+      </div>
     </div>
   );
 });

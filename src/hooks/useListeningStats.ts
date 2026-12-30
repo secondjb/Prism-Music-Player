@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { fetchListeningEvents, type ListeningEvent } from '../utils/stats';
 import { usePlayerStore } from '../store/usePlayerStore';
+import { subscribeAppVisibility } from '../utils/windowVisibility';
 
 export type StatsTimeframe = 'today' | '7d' | '4w' | '6m' | 'year' | 'all';
 export type StatsGranularity = 'day' | 'week' | 'month';
@@ -84,6 +85,18 @@ function notifyListeners() {
       // ignore subscriber errors
     }
   }
+}
+
+// Release cached raw events while minimized to reduce JS heap usage.
+// When restored, mounted consumers re-hydrate lazily on demand.
+if (typeof window !== 'undefined') {
+  subscribeAppVisibility((hidden) => {
+    if (hidden) {
+      cachedEvents = null;
+    } else if (listeners.size > 0 && cachedEvents === null) {
+      void loadListeningEvents(false);
+    }
+  });
 }
 
 function isTauriEnvironment(): boolean {
@@ -451,11 +464,15 @@ export function useListeningStats() {
   const trackFinishCount = usePlayerStore((s) => s.trackFinishCount);
   const [events, setEvents] = useState<ListeningEvent[]>(() => cachedEvents ?? []);
   const [loading, setLoading] = useState<boolean>(() => cachedEvents === null && isTauriEnvironment());
+  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
 
   useEffect(() => {
     const sync = () => {
-      setEvents(cachedEvents ?? []);
+      if (cachedEvents !== null) {
+        setEvents(cachedEvents);
+      }
       setLoading(false);
+      setIsRefreshing(false);
     };
     listeners.add(sync);
     return () => {
@@ -472,12 +489,18 @@ export function useListeningStats() {
       return;
     }
 
+    const hasCache = cachedEvents !== null;
     cachedFinishCount = trackFinishCount;
-    setLoading(cachedEvents === null);
-    loadListeningEvents(cachedEvents !== null).then((result) => {
+    if (hasCache) {
+      setIsRefreshing(true);
+    } else {
+      setLoading(true);
+    }
+    loadListeningEvents(hasCache).then((result) => {
       if (active) {
         setEvents(result);
         setLoading(false);
+        setIsRefreshing(false);
       }
     });
     return () => {
@@ -486,11 +509,17 @@ export function useListeningStats() {
   }, [trackFinishCount]);
 
   const refresh = useCallback(async () => {
-    setLoading(true);
+    const hasCache = cachedEvents !== null;
+    if (hasCache) {
+      setIsRefreshing(true);
+    } else {
+      setLoading(true);
+    }
     const result = await loadListeningEvents(true);
     cachedFinishCount = usePlayerStore.getState().trackFinishCount;
     setEvents(result);
     setLoading(false);
+    setIsRefreshing(false);
     return result;
   }, []);
 
@@ -541,6 +570,7 @@ export function useListeningStats() {
   return {
     events,
     loading,
+    isRefreshing,
     refresh,
     artistStatsMap,
     albumStatsMap,

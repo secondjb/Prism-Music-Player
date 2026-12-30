@@ -52,7 +52,10 @@ export const Sidebar: React.FC = () => {
     >
       <div className="flex flex-col gap-6 w-56 flex-1 min-h-0">
         {/* App Logo & Collapse Button */}
-        <div className="flex items-center justify-between px-2 pt-2 shrink-0">
+        <div
+          data-tauri-drag-region
+          className="flex items-center justify-between px-2 pt-2 shrink-0"
+        >
           <div
             onClick={() => setActiveTab('library')}
             className="flex items-center gap-3 cursor-pointer"

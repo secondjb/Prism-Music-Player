@@ -1,6 +1,8 @@
 import React from 'react';
 import { Search, Smartphone, X, PanelLeft } from 'lucide-react';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { IconButton, Tooltip, Badge, Input } from './ui';
+import { WindowControls } from './WindowControls';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { computeEffectiveStatsOnly } from '../utils/p2pSync';
 import { cn } from '../utils/cn';
@@ -55,8 +57,19 @@ export const Header: React.FC = () => {
 
   const trackCount = activeTab === 'liked' ? likedTrackIds.length : tracks.length;
 
+  const handleHeaderDoubleClick = (e: React.MouseEvent<HTMLElement>) => {
+    if (e.target !== e.currentTarget) return;
+    if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+      getCurrentWindow().toggleMaximize().catch(() => {});
+    }
+  };
+
   return (
-    <header className="w-full py-3 sm:py-4 px-4 sm:px-6 flex items-center justify-between z-10 shrink-0 gap-4">
+    <header
+      data-tauri-drag-region
+      onDoubleClick={handleHeaderDoubleClick}
+      className="w-full py-2.5 px-4 sm:px-6 flex items-center justify-between z-10 shrink-0 gap-4"
+    >
       {/* Title & Count Badge */}
       <div className="flex items-center gap-3 sm:gap-4 min-w-0">
         {!isSidebarVisible && (
@@ -140,6 +153,10 @@ export const Header: React.FC = () => {
             </Badge>
           </IconButton>
         </Tooltip>
+
+        <div className="h-4 w-px bg-white/[0.08] mx-0.5 shrink-0" />
+
+        <WindowControls />
       </div>
     </header>
   );

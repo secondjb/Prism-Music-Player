@@ -549,20 +549,20 @@ export const App: React.FC = () => {
           <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden">
             {prebakedAmbientBg ? (
               <div
-                className="absolute -top-1/4 -left-1/4 w-[150%] h-[150%] opacity-20 transition-all duration-1000 bg-cover bg-center scale-110"
+                className="absolute -top-1/4 -left-1/4 w-[150%] h-[150%] opacity-30 transition-all duration-1000 bg-cover bg-center scale-110"
                 style={{ backgroundImage: `url(${prebakedAmbientBg})` }}
               />
             ) : (
               <>
                 <div
-                  className="absolute -top-40 -left-40 w-[600px] h-[600px] rounded-full blur-[140px] opacity-15 pointer-events-none transition-all duration-700"
+                  className="absolute -top-40 -left-40 w-[600px] h-[600px] rounded-full blur-[140px] opacity-25 pointer-events-none transition-all duration-700"
                   style={{
                     background:
                       'radial-gradient(circle, var(--color-stop-1, #6366F1), var(--color-stop-3, #EC4899), transparent 70%)',
                   }}
                 />
                 <div
-                  className="absolute top-1/3 -right-40 w-[600px] h-[600px] rounded-full blur-[150px] opacity-15 pointer-events-none transition-all duration-700"
+                  className="absolute top-1/3 -right-40 w-[600px] h-[600px] rounded-full blur-[150px] opacity-25 pointer-events-none transition-all duration-700"
                   style={{
                     background:
                       'radial-gradient(circle, var(--color-stop-4, #D946EF), var(--color-stop-6, #818CF8), transparent 70%)',
@@ -580,7 +580,7 @@ export const App: React.FC = () => {
               <Sidebar />
               <main
                 className={cn(
-                  'flex-1 flex flex-col min-w-0 overflow-hidden my-2 mr-2 rounded-2xl bg-[#131319]/80 border border-white/[0.06] backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.35)] transition-[margin] duration-200',
+                  'flex-1 flex flex-col min-w-0 overflow-hidden my-2 mr-2 rounded-2xl bg-white/[0.025] border border-white/[0.06] backdrop-blur-2xl shadow-[0_8px_32px_rgba(0,0,0,0.28)] transition-[margin] duration-200',
                   isSidebarVisible ? 'ml-0' : 'ml-2',
                 )}
               >

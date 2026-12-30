@@ -16,6 +16,7 @@
         "width": 1200,
         "height": 800,
         "label": "main",
+        "decorations": false,
         "devtools": false,
         "dragDropEnabled": false
       }

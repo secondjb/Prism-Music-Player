@@ -37,7 +37,7 @@ export const ArtistDetailHeader: React.FC<ArtistDetailHeaderProps> = ({
   };
 
   return (
-    <div className="flex items-center justify-between gap-4 mb-6 sticky top-0 bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl px-5 py-3 z-10 shadow-[0_4px_20px_rgba(0,0,0,0.2)] my-2">
+    <div className="flex items-center justify-between gap-4 mb-6 sticky top-0 bg-transparent backdrop-blur-md border-b border-white/[0.06] px-2 py-3 z-10">
       <div className="flex items-center gap-4 min-w-0">
         <IconButton
           onClick={onBack}

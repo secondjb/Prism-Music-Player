@@ -45,7 +45,7 @@ export const ArtistAlbumSection: React.FC<ArtistAlbumSectionProps> = ({
   return (
     <div
       ref={sectionRef}
-      className="mb-8 bg-white/5 rounded-2xl p-4 sm:p-6 border border-white/10 shadow-[0_8px_24px_rgba(0,0,0,0.25)]"
+      className="mb-8 pt-6 border-t border-white/[0.06] first:pt-0 first:border-t-0"
     >
       <div className="flex flex-col sm:flex-row gap-5 items-center sm:items-end text-center sm:text-left mb-5">
         {/* Cover Art Thumbnail with Play Overlay */}

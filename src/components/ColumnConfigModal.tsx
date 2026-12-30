@@ -49,9 +49,9 @@ export const ColumnConfigModal: React.FC<ColumnConfigModalProps> = ({
 
   const densities: { key: TrackGridDensity; label: string; height: string }[] = [
     { key: 'compact', label: 'Compact', height: '36px' },
-    { key: 'normal', label: 'Normal', height: '56px' },
-    { key: 'large', label: 'Large', height: '68px' },
-    { key: 'extra-large', label: 'XL', height: '80px' },
+    { key: 'normal', label: 'Normal', height: '64px' },
+    { key: 'large', label: 'Large', height: '74px' },
+    { key: 'extra-large', label: 'XL', height: '84px' },
     { key: 'huge', label: 'Huge', height: '96px' },
     { key: 'massive', label: 'Massive', height: '120px' },
   ];

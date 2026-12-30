@@ -118,17 +118,17 @@ export const MIN_COLUMN_WIDTHS: Record<TrackColumnId, number> = {
 
 export const DENSITY_ROW_HEIGHTS: Record<TrackGridDensity, number> = {
   compact: 36,
-  normal: 56,
-  large: 68,
-  'extra-large': 80,
+  normal: 64,
+  large: 74,
+  'extra-large': 84,
   huge: 96,
   massive: 120,
 };
 
 export const ART_COLUMN_WIDTHS: Record<TrackGridDensity, number> = {
   compact: 40,
-  normal: 56,
-  large: 64,
+  normal: 62,
+  large: 68,
   'extra-large': 76,
   huge: 96,
   massive: 116,

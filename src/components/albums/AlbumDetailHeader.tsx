@@ -1,6 +1,5 @@
 import React from 'react';
 import { ChevronLeft, Play, Disc } from 'lucide-react';
-import { IconButton } from '../ui';
 import { ArtistLinks } from '../common/ArtistLinks';
 
 export interface AlbumDetailHeaderProps {
@@ -23,15 +22,17 @@ export const AlbumDetailHeader: React.FC<AlbumDetailHeaderProps> = ({
 
   return (
     <div className="flex flex-col gap-6 mb-8">
-      {/* Back button sticky glass bar */}
-      <div className="flex items-center gap-4 sticky top-0 bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl px-4 py-2 z-10 shadow-[0_4px_20px_rgba(0,0,0,0.2)] my-2">
-        <IconButton
+      {/* Compact inline back button */}
+      <div className="flex items-center sticky top-0 z-10 py-2">
+        <button
+          type="button"
           onClick={onBack}
           aria-label="Back to Albums"
-          className="text-white p-2 rounded-[10px] hover:bg-white/10"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-zinc-300 hover:text-white bg-white/[0.04] hover:bg-white/[0.1] backdrop-blur-md transition-colors cursor-pointer"
         >
-          <ChevronLeft size={22} />
-        </IconButton>
+          <ChevronLeft size={16} />
+          <span>Back to Albums</span>
+        </button>
       </div>
 
       {/* Hero Banner: Album Artwork + Details */}

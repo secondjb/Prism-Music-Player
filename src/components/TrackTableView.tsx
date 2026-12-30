@@ -253,7 +253,7 @@ const TrackArtThumb: React.FC<TrackArtThumbProps> = React.memo(({ track, density
 
   return (
     <div
-      className={`${sizeClass} relative overflow-hidden shrink-0 bg-zinc-800 ring-1 ring-white/10 shadow-sm flex items-center justify-center pointer-events-none`}
+      className={`${sizeClass} relative overflow-hidden shrink-0 my-auto bg-zinc-800 rounded-lg ring-1 ring-white/10 shadow-sm flex items-center justify-center pointer-events-none`}
     >
       <div
         className="w-full h-full flex items-center justify-center"
@@ -1667,7 +1667,7 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
               <div
                 ref={headerRef}
                 role="row"
-                className="sticky top-0 z-20 mx-1 grid items-center h-9 bg-[#131319]/90 backdrop-blur-md border-b border-white/[0.07] text-[11px] font-medium tracking-wider text-zinc-400 select-none"
+                className="sticky top-0 z-20 mx-1 grid items-center h-9 bg-white/[0.025] backdrop-blur-md border-b border-white/[0.07] text-[11px] font-medium tracking-wider text-zinc-400 select-none"
                 style={{ gridTemplateColumns }}
               >
                 {orderedVisibleColumnIds.map((colId) => {
@@ -1850,7 +1850,7 @@ export const TrackTableView: React.FC<TrackTableViewProps> = ({
                           ? 'bg-[color-mix(in_srgb,var(--color-stop-1,#6366f1)_20%,transparent)] ring-1 ring-inset ring-[color-mix(in_srgb,var(--color-stop-1,#6366f1)_35%,transparent)]'
                           : isCurrentPlaying
                           ? 'bg-[color-mix(in_srgb,var(--color-stop-1,#6366f1)_12%,transparent)] hover:bg-[color-mix(in_srgb,var(--color-stop-1,#6366f1)_16%,transparent)]'
-                          : 'hover:bg-white/[0.045]'
+                          : 'hover:bg-white/[0.05]'
                       }`}
                       style={
                         autoHeight

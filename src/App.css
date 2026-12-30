@@ -1,7 +1,36 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: 'Rubik';
+  src: url('/fonts/rubik_variable.ttf') format('truetype');
+  font-weight: 300 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  src: url('/fonts/plus_jakarta_sans_variable.ttf') format('truetype');
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+}
+
 @theme inline {
   --color-accent: var(--color-stop-1, #6366f1);
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-display: 'Rubik', 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, h4, h5 {
+    font-family: var(--font-display);
+  }
 }
 
 #root {
@@ -39,7 +68,7 @@
   }
 
   .prism-modal-surface {
-    background: color-mix(in srgb, var(--color-stop-1, #6366f1) 10%, rgba(12, 12, 18, 0.84));
+    background: color-mix(in srgb, var(--color-stop-1, #6366f1) 11%, rgba(12, 12, 18, 0.96));
     backdrop-filter: blur(28px) saturate(1.2);
     -webkit-backdrop-filter: blur(28px) saturate(1.2);
     border: 1px solid color-mix(in srgb, var(--color-stop-1, #6366f1) 26%, rgba(255, 255, 255, 0.12));

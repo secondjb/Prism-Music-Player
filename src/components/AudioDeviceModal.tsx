@@ -233,17 +233,17 @@ export const AudioDeviceModal: React.FC<AudioDeviceModalProps> = ({ isOpen, onCl
       <div className="w-full rounded-2xl overflow-hidden flex flex-col max-h-[76vh] prism-modal-surface">
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3.5 border-b border-white/[0.07]">
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
             <Speaker
               className="w-4 h-4 shrink-0"
               style={{ color: 'var(--color-stop-1, #6366f1)' }}
             />
-            <h2 className="text-sm font-semibold text-white tracking-tight truncate">
+            <h2 className="text-sm font-semibold leading-none text-white tracking-tight truncate">
               Audio Output
             </h2>
             {isHiRes && (
               <span
-                className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md tabular-nums shrink-0"
+                className="inline-flex items-center leading-none text-[10px] font-semibold px-2 py-1 rounded-md tabular-nums shrink-0"
                 style={{
                   backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 18%, transparent)',
                   color: 'var(--color-stop-1, #6366f1)',

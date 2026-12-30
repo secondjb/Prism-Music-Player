@@ -818,7 +818,7 @@ export const LyricsPopoutView: React.FC = () => {
   return (
     <div
       className="relative w-screen h-screen flex flex-col justify-between overflow-hidden select-none text-white transition-colors duration-300"
-      style={bgStyle}
+      style={{ ...bgStyle, fontFamily: effectiveFontFamily }}
     >
       {/* Album Artwork Blur Layer */}
       {popoutSettings.backgroundStyle === 'album_art_blur' && (

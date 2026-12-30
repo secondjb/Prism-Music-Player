@@ -800,10 +800,19 @@ export const CompanionPairingModal: React.FC<CompanionPairingModalProps> = ({
                       className="flex items-center justify-between p-2 rounded-lg bg-black/20 border border-white/5"
                     >
                       <div className="flex items-center gap-2">
-                        <Smartphone className="w-4 h-4 text-emerald-400" />
+                        <Smartphone
+                          className={`w-4 h-4 ${
+                            p2pConnectedClients > 0 ? 'text-emerald-400' : 'text-zinc-500'
+                          }`}
+                        />
                         <div>
                           <div className="text-xs font-medium text-white">{client.name}</div>
-                          <div className="text-[10px] text-zinc-400">Version {client.version}</div>
+                          <div className="text-[10px] text-zinc-400">
+                            Version {client.version}
+                            {p2pConnectedClients === 0 && (
+                              <span className="text-zinc-500"> · Offline</span>
+                            )}
+                          </div>
                         </div>
                       </div>
                       <Tooltip title="Unpair Device">
@@ -1891,10 +1900,19 @@ export const CompanionSyncView: React.FC<{ initialTab?: 'share' | 'connect' }> =
                     {p2pPairedClients.map((client) => (
                       <div key={client.name} className="flex items-center justify-between py-2.5 gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <Smartphone className="w-4 h-4 text-emerald-400 shrink-0" />
+                          <Smartphone
+                            className={`w-4 h-4 shrink-0 ${
+                              p2pConnectedClients > 0 ? 'text-emerald-400' : 'text-zinc-500'
+                            }`}
+                          />
                           <div className="min-w-0">
                             <div className="text-xs font-medium text-white truncate">{client.name}</div>
-                            <div className="text-[11px] text-zinc-400">v{client.version}</div>
+                            <div className="text-[11px] text-zinc-400">
+                              v{client.version}
+                              {p2pConnectedClients === 0 && (
+                                <span className="text-zinc-500"> · Offline</span>
+                              )}
+                            </div>
                           </div>
                         </div>
                         <Tooltip title="Unpair Device">

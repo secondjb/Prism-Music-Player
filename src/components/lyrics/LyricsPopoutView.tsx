@@ -54,6 +54,18 @@ import { IconButton, Slider, Switch, Tooltip } from '../ui';
 import { cn } from '../../utils/cn';
 
 
+const MINI_FONT_OPTIONS = [
+  { id: 'match', name: 'Match Main', fontFamily: undefined },
+  { id: 'system-ui, -apple-system, sans-serif', name: 'System Default', fontFamily: 'system-ui, -apple-system, sans-serif' },
+  { id: "'Plus Jakarta Sans', system-ui, sans-serif", name: 'Jakarta', fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif" },
+  { id: "'Outfit', system-ui, sans-serif", name: 'Outfit', fontFamily: "'Outfit', system-ui, sans-serif" },
+  { id: "'Inter', system-ui, sans-serif", name: 'Inter', fontFamily: "'Inter', system-ui, sans-serif" },
+  { id: "'Lexend', system-ui, sans-serif", name: 'Lexend', fontFamily: "'Lexend', system-ui, sans-serif" },
+  { id: "'Poppins', system-ui, sans-serif", name: 'Poppins', fontFamily: "'Poppins', system-ui, sans-serif" },
+  { id: "'DM Sans', system-ui, sans-serif", name: 'DM Sans', fontFamily: "'DM Sans', system-ui, sans-serif" },
+  { id: "'Nunito', system-ui, sans-serif", name: 'Nunito', fontFamily: "'Nunito', system-ui, sans-serif" },
+];
+
 const formatTime = (secs: number) => {
   const s = Math.max(0, Math.floor(secs));
   const m = Math.floor(s / 60);
@@ -118,6 +130,12 @@ export const LyricsPopoutView: React.FC = () => {
   const setTranslationMode = usePlayerStore((s) => s.setTranslationMode);
   const lyricsAnimationStyle = usePlayerStore((s) => s.lyricsAnimationStyle);
   const setLyricsAnimationStyle = usePlayerStore((s) => s.setLyricsAnimationStyle);
+  const syncedLyricsFontFamily = usePlayerStore((s) => s.lyricsFontFamily);
+
+  const effectiveFontFamily =
+    !popoutSettings.fontFamily || popoutSettings.fontFamily === 'match'
+      ? syncedLyricsFontFamily
+      : popoutSettings.fontFamily;
 
   const { sendCommand } = usePopoutSync();
 
@@ -778,7 +796,7 @@ export const LyricsPopoutView: React.FC = () => {
               ref={lyricsScrollRef}
               onWheel={handleUserScrollIntent}
               onTouchMove={handleUserScrollIntent}
-              style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+              style={{ scrollbarWidth: 'none', msOverflowStyle: 'none', fontFamily: effectiveFontFamily }}
               className="flex-1 min-h-0 overflow-y-auto no-scrollbar flex flex-col items-center gap-4 px-6 py-2 text-center relative"
             >
               <div style={{ height: `${Math.max(60, Math.round(contentSize.height / 2 - (computedFontSize.active * 0.7)))}px`, flexShrink: 0 }} />
@@ -882,7 +900,7 @@ export const LyricsPopoutView: React.FC = () => {
                 ref={lyricsScrollRef}
                 onWheel={handleUserScrollIntent}
                 onTouchMove={handleUserScrollIntent}
-                style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+                style={{ scrollbarWidth: 'none', msOverflowStyle: 'none', fontFamily: effectiveFontFamily }}
                 className="w-full h-full min-w-0 overflow-y-auto no-scrollbar flex flex-col items-center gap-4 px-6 py-2 text-center relative"
               >
                 <div style={{ height: `${Math.max(60, Math.round(contentSize.height / 2 - (computedFontSize.active * 0.7)))}px`, flexShrink: 0 }} />
@@ -985,183 +1003,223 @@ export const LyricsPopoutView: React.FC = () => {
       {/* Settings Overlay Drawer */}
       {showSettingsDrawer && (
         <div
-          style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
-          className="absolute inset-0 z-40 bg-zinc-950/95 backdrop-blur-md p-4 flex flex-col justify-between overflow-x-hidden overflow-y-auto no-scrollbar animate-in fade-in zoom-in-95 duration-200"
+          className="absolute inset-0 z-40 bg-zinc-950/92 backdrop-blur-xl px-4 py-3 flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
         >
-          <div className="flex items-center justify-between pb-2 border-b border-white/10 shrink-0">
-            <span className="text-xs font-bold text-white flex items-center gap-1.5">
-              <Sliders size={14} style={{ color: 'var(--color-stop-1, #6366f1)' }} />
+          {/* Compact Header */}
+          <div className="flex items-center justify-between pb-2.5 border-b border-white/10 shrink-0">
+            <span className="text-xs font-bold text-white flex items-center gap-1.5 tracking-tight">
+              <Sliders size={13} style={{ color: 'var(--color-stop-1, #6366f1)' }} />
               Mini Player Settings
             </span>
             <IconButton
               size="xs"
+              aria-label="Close Settings"
               onClick={() => setShowSettingsDrawer(false)}
-              className="p-1 text-white/60"
+              className="p-1 rounded-lg text-white/60 hover:text-white hover:bg-white/10"
             >
-              <X size={15} />
+              <X size={14} />
             </IconButton>
           </div>
 
-          <div
-            style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
-            className="flex-1 py-3 space-y-3 text-xs overflow-x-hidden overflow-y-auto no-scrollbar"
-          >
-            {/* Layout Mode Selector */}
+          <div className="flex-1 py-3 space-y-3.5 text-xs overflow-x-hidden overflow-y-auto custom-scrollbar pr-0.5">
+            {/* Layout Mode: 3 compact horizontal pills */}
             <div className="space-y-1.5">
               <div className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
-                Layout View
+                Layout
               </div>
               <div className="grid grid-cols-3 gap-1.5">
                 {[
                   { id: 'stacked', label: 'Stacked', icon: Rows },
                   { id: 'split_left', label: 'Art Left', icon: Columns2 },
                   { id: 'split_right', label: 'Art Right', icon: Columns2 },
-                ].map((item) => (
-                  <button
-                    key={item.id}
-                    onClick={() => updateSettings({ layoutMode: item.id as any })}
-                    style={
-                      popoutSettings.layoutMode === item.id
-                        ? {
-                            borderColor: 'var(--color-stop-1, #6366f1)',
-                            backgroundColor:
-                              'color-mix(in srgb, var(--color-stop-1, #6366f1) 22%, transparent)',
-                          }
-                        : {}
-                    }
-                    className={`py-1.5 px-2 rounded-lg text-xs transition-all flex flex-col items-center gap-1 border ${
-                      popoutSettings.layoutMode === item.id
-                        ? 'text-white font-semibold'
-                        : 'border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10'
-                    }`}
-                  >
-                    <item.icon size={14} />
-                    <span>{item.label}</span>
-                  </button>
-                ))}
+                ].map((item) => {
+                  const isActive = popoutSettings.layoutMode === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => updateSettings({ layoutMode: item.id as any })}
+                      style={
+                        isActive
+                          ? {
+                              borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 60%, transparent)',
+                              backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
+                            }
+                          : undefined
+                      }
+                      className={cn(
+                        'py-1.5 px-2 rounded-lg text-xs transition-all flex items-center justify-center gap-1.5 border cursor-pointer',
+                        isActive
+                          ? 'text-white font-semibold'
+                          : 'border-white/10 bg-white/[0.04] text-zinc-300 hover:bg-white/[0.08]'
+                      )}
+                    >
+                      <item.icon size={12} />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            {/* Widgets Toggles */}
-            <div className="space-y-1.5 pt-1 border-t border-white/10">
+            {/* Font Family */}
+            <div className="space-y-1.5 pt-2.5 border-t border-white/10">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
+                  Font Family
+                </span>
+                <span className="text-[10px] text-zinc-400 truncate max-w-[140px]">
+                  {MINI_FONT_OPTIONS.find((f) => f.id === (popoutSettings.fontFamily || 'match'))?.name || 'Match Main'}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {MINI_FONT_OPTIONS.map((font) => {
+                  const isSel = (popoutSettings.fontFamily || 'match') === font.id;
+                  return (
+                    <button
+                      key={font.id}
+                      onClick={() => updateSettings({ fontFamily: font.id })}
+                      style={{
+                        fontFamily: font.fontFamily || syncedLyricsFontFamily,
+                        ...(isSel
+                          ? {
+                              borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 60%, transparent)',
+                              backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
+                            }
+                          : {}),
+                      }}
+                      className={cn(
+                        'px-2 py-1.5 rounded-lg text-xs transition-all flex items-center justify-center border truncate cursor-pointer',
+                        isSel
+                          ? 'text-white font-semibold'
+                          : 'border-white/10 bg-white/[0.04] text-zinc-300 hover:bg-white/[0.08]'
+                      )}
+                    >
+                      <span className="truncate">{font.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Widgets: compact 2-column toggle grid */}
+            <div className="space-y-1.5 pt-2.5 border-t border-white/10">
               <div className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
                 Widgets
               </div>
-              <div className="flex items-center justify-between">
-                <span>Album Art</span>
-                <ThemeSwitch
-                  checked={popoutSettings.showAlbumArt}
-                  onChange={(e) => updateSettings({ showAlbumArt: e.target.checked })}
-                />
-              </div>
-              <div className="flex items-center justify-between">
-                <span>Seekbar</span>
-                <ThemeSwitch
-                  checked={popoutSettings.showSeekbar}
-                  onChange={(e) => updateSettings({ showSeekbar: e.target.checked })}
-                />
-              </div>
-              <div className="flex items-center justify-between">
-                <span>Playback Controls</span>
-                <ThemeSwitch
-                  checked={popoutSettings.showPlaybackControls}
-                  onChange={(e) => updateSettings({ showPlaybackControls: e.target.checked })}
-                />
-              </div>
-              <div className="flex items-center justify-between">
-                <span>Word-by-word Highlight</span>
-                <ThemeSwitch
-                  checked={popoutSettings.karaokeMode === 'word'}
-                  onChange={(e) =>
-                    updateSettings({ karaokeMode: e.target.checked ? 'word' : 'line' })
-                  }
-                />
-              </div>
-            </div>
-
-            {/* Romanization & Translations */}
-            <div className="space-y-1.5 pt-1 border-t border-white/10">
-              <div className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
-                Romanization & Translations
-              </div>
-              <div className="flex items-center justify-between">
-                <span>Romanization</span>
-                <ThemeSwitch
-                  checked={isRomanizationEnabled}
-                  onChange={() => toggleRomanization()}
-                />
-              </div>
-              {isRomanizationEnabled && (
-                <div className="flex gap-1.5 pl-2">
-                  {(['below', 'replace'] as const).map((mode) => (
-                    <button
-                      key={mode}
-                      onClick={() => setRomanizationMode(mode)}
-                      style={
-                        romanizationMode === mode
-                          ? {
-                              borderColor: 'var(--color-stop-1, #6366f1)',
-                              backgroundColor:
-                                'color-mix(in srgb, var(--color-stop-1, #6366f1) 22%, transparent)',
-                            }
-                          : {}
-                      }
-                      className={`flex-1 py-1 rounded-md text-[11px] capitalize border transition-all ${
-                        romanizationMode === mode
-                          ? 'text-white font-semibold'
-                          : 'border-white/10 bg-white/5 text-zinc-400'
-                      }`}
-                    >
-                      {mode}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              <div className="flex items-center justify-between pt-1">
-                <span>Translation</span>
-                <ThemeSwitch
-                  checked={isTranslationEnabled}
-                  onChange={() => toggleTranslation()}
-                />
-              </div>
-              {isTranslationEnabled && (
-                <div className="flex gap-1.5 pl-2">
-                  {(['below', 'replace'] as const).map((mode) => (
-                    <button
-                      key={mode}
-                      onClick={() => setTranslationMode(mode)}
-                      style={
-                        translationMode === mode
-                          ? {
-                              borderColor: 'var(--color-stop-1, #6366f1)',
-                              backgroundColor:
-                                'color-mix(in srgb, var(--color-stop-1, #6366f1) 22%, transparent)',
-                            }
-                          : {}
-                      }
-                      className={`flex-1 py-1 rounded-md text-[11px] capitalize border transition-all ${
-                        translationMode === mode
-                          ? 'text-white font-semibold'
-                          : 'border-white/10 bg-white/5 text-zinc-400'
-                      }`}
-                    >
-                      {mode}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Lyric Animation Style */}
-            <div className="space-y-1.5 pt-1 border-t border-white/10">
-              <div className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider flex items-center justify-between">
-                <span>Lyric Animation Style</span>
-                <span className="text-[10px] text-zinc-400 font-normal">
-                  {ANIMATION_OPTIONS.find((a) => a.id === lyricsAnimationStyle)?.name || 'Lossless Glow'}
-                </span>
-              </div>
               <div className="grid grid-cols-2 gap-1.5">
+                <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-white/10">
+                  <span className="text-xs text-zinc-200 truncate">Album Art</span>
+                  <ThemeSwitch
+                    checked={popoutSettings.showAlbumArt}
+                    onChange={(e) => updateSettings({ showAlbumArt: e.target.checked })}
+                  />
+                </div>
+                <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-white/10">
+                  <span className="text-xs text-zinc-200 truncate">Seekbar</span>
+                  <ThemeSwitch
+                    checked={popoutSettings.showSeekbar}
+                    onChange={(e) => updateSettings({ showSeekbar: e.target.checked })}
+                  />
+                </div>
+                <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-white/10">
+                  <span className="text-xs text-zinc-200 truncate">Controls</span>
+                  <ThemeSwitch
+                    checked={popoutSettings.showPlaybackControls}
+                    onChange={(e) => updateSettings({ showPlaybackControls: e.target.checked })}
+                  />
+                </div>
+                <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-white/10">
+                  <span className="text-xs text-zinc-200 truncate">Word Highlight</span>
+                  <ThemeSwitch
+                    checked={popoutSettings.karaokeMode === 'word'}
+                    onChange={(e) =>
+                      updateSettings({ karaokeMode: e.target.checked ? 'word' : 'line' })
+                    }
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Romanization & Translation: inline 3-state segmented pills */}
+            <div className="space-y-2 pt-2.5 border-t border-white/10">
+              <div className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
+                Romanization & Translation
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs text-zinc-200">Romanization</span>
+                <div className="flex items-center gap-0.5 bg-black/40 p-0.5 rounded-lg border border-white/10 shrink-0">
+                  {(['off', 'below', 'replace'] as const).map((mode) => {
+                    const current = !isRomanizationEnabled ? 'off' : romanizationMode;
+                    const isActive = current === mode;
+                    return (
+                      <button
+                        key={mode}
+                        onClick={() => {
+                          if (mode === 'off') {
+                            if (isRomanizationEnabled) toggleRomanization();
+                          } else {
+                            if (!isRomanizationEnabled) toggleRomanization();
+                            setRomanizationMode(mode);
+                          }
+                        }}
+                        style={
+                          isActive
+                            ? { backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 85%, transparent)' }
+                            : undefined
+                        }
+                        className={cn(
+                          'px-2.5 py-1 rounded-md text-[11px] font-medium capitalize transition-all cursor-pointer',
+                          isActive ? 'text-white font-semibold shadow-sm' : 'text-zinc-400 hover:text-zinc-200'
+                        )}
+                      >
+                        {mode}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs text-zinc-200">Translation</span>
+                <div className="flex items-center gap-0.5 bg-black/40 p-0.5 rounded-lg border border-white/10 shrink-0">
+                  {(['off', 'below', 'replace'] as const).map((mode) => {
+                    const current = !isTranslationEnabled ? 'off' : translationMode;
+                    const isActive = current === mode;
+                    return (
+                      <button
+                        key={mode}
+                        onClick={() => {
+                          if (mode === 'off') {
+                            if (isTranslationEnabled) toggleTranslation();
+                          } else {
+                            if (!isTranslationEnabled) toggleTranslation();
+                            setTranslationMode(mode);
+                          }
+                        }}
+                        style={
+                          isActive
+                            ? { backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 85%, transparent)' }
+                            : undefined
+                        }
+                        className={cn(
+                          'px-2.5 py-1 rounded-md text-[11px] font-medium capitalize transition-all cursor-pointer',
+                          isActive ? 'text-white font-semibold shadow-sm' : 'text-zinc-400 hover:text-zinc-200'
+                        )}
+                      >
+                        {mode}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Lyric Animation Style: compact pill chip grid */}
+            <div className="space-y-1.5 pt-2.5 border-t border-white/10">
+              <div className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
+                Animation Style
+              </div>
+              <div className="flex flex-wrap gap-1.5">
                 {ANIMATION_OPTIONS.map((opt) => {
                   const isSel = lyricsAnimationStyle === opt.id;
                   return (
@@ -1174,21 +1232,21 @@ export const LyricsPopoutView: React.FC = () => {
                       style={
                         isSel
                           ? {
-                              borderColor: 'var(--color-stop-1, #6366f1)',
-                              backgroundColor:
-                                'color-mix(in srgb, var(--color-stop-1, #6366f1) 22%, transparent)',
+                              borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 60%, transparent)',
+                              backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
                             }
-                          : {}
+                          : undefined
                       }
-                      className={`px-2.5 py-1.5 rounded-lg text-left text-xs transition-all flex items-center justify-between border ${
+                      className={cn(
+                        'px-2.5 py-1.5 rounded-lg text-xs transition-all flex items-center gap-1 border cursor-pointer',
                         isSel
                           ? 'text-white font-semibold'
-                          : 'border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10'
-                      }`}
+                          : 'border-white/10 bg-white/[0.04] text-zinc-300 hover:bg-white/[0.08]'
+                      )}
                     >
-                      <span className="truncate">{opt.name}</span>
+                      <span>{opt.name}</span>
                       {isSel && (
-                        <Check size={12} className="shrink-0 ml-1" style={{ color: 'var(--color-stop-1, #6366f1)' }} />
+                        <Check size={11} className="shrink-0" style={{ color: 'var(--color-stop-1, #6366f1)' }} />
                       )}
                     </button>
                   );
@@ -1196,52 +1254,55 @@ export const LyricsPopoutView: React.FC = () => {
               </div>
             </div>
 
-            {/* Appearance Styles */}
-            <div className="space-y-2 pt-1 border-t border-white/10">
+            {/* Appearance Styles: compact pill chip grid */}
+            <div className="space-y-1.5 pt-2.5 border-t border-white/10">
               <div className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
-                Appearance Style
+                Appearance
               </div>
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="flex flex-wrap gap-1.5">
                 {[
                   { id: 'frosted', label: 'Frosted Glass' },
-                  { id: 'album_art_blur', label: 'Album Artwork Blur' },
-                  { id: 'album_art_color', label: 'Album Art Color' },
+                  { id: 'album_art_blur', label: 'Art Blur' },
+                  { id: 'album_art_color', label: 'Art Color' },
                   { id: 'solid', label: 'Solid Dark' },
                   { id: 'transparent', label: 'Transparent' },
-                ].map((style) => (
-                  <button
-                    key={style.id}
-                    onClick={() => updateSettings({ backgroundStyle: style.id as any })}
-                    style={
-                      popoutSettings.backgroundStyle === style.id
-                        ? {
-                            borderColor: 'var(--color-stop-1, #6366f1)',
-                            backgroundColor:
-                              'color-mix(in srgb, var(--color-stop-1, #6366f1) 22%, transparent)',
-                          }
-                        : {}
-                    }
-                    className={`px-2.5 py-1.5 rounded-lg text-left text-[11px] transition-all flex items-center justify-between border ${
-                      popoutSettings.backgroundStyle === style.id
-                        ? 'text-white font-semibold'
-                        : 'border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10'
-                    }`}
-                  >
-                    <span className="truncate pr-1">{style.label}</span>
-                    {popoutSettings.backgroundStyle === style.id && (
-                      <Check size={12} className="shrink-0" style={{ color: 'var(--color-stop-1, #6366f1)' }} />
-                    )}
-                  </button>
-                ))}
+                ].map((style) => {
+                  const isSel = popoutSettings.backgroundStyle === style.id;
+                  return (
+                    <button
+                      key={style.id}
+                      onClick={() => updateSettings({ backgroundStyle: style.id as any })}
+                      style={
+                        isSel
+                          ? {
+                              borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 60%, transparent)',
+                              backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
+                            }
+                          : undefined
+                      }
+                      className={cn(
+                        'px-2.5 py-1.5 rounded-lg text-xs transition-all flex items-center gap-1 border cursor-pointer',
+                        isSel
+                          ? 'text-white font-semibold'
+                          : 'border-white/10 bg-white/[0.04] text-zinc-300 hover:bg-white/[0.08]'
+                      )}
+                    >
+                      <span>{style.label}</span>
+                      {isSel && (
+                        <Check size={11} className="shrink-0" style={{ color: 'var(--color-stop-1, #6366f1)' }} />
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            {/* Album Art Blur Settings (only show when album_art_blur is selected) */}
+            {/* Album Art Blur Settings */}
             {popoutSettings.backgroundStyle === 'album_art_blur' && (
-              <div className="space-y-3 pt-2 pb-1 border-t border-white/5">
+              <div className="grid grid-cols-2 gap-3 pt-1">
                 <div className="space-y-1">
                   <div className="flex justify-between text-zinc-400 text-[11px]">
-                    <span>Blur Amount</span>
+                    <span>Blur</span>
                     <span className="font-mono">{popoutSettings.bgBlurAmount ?? 80}px</span>
                   </div>
                   <Slider
@@ -1254,7 +1315,7 @@ export const LyricsPopoutView: React.FC = () => {
                 </div>
                 <div className="space-y-1">
                   <div className="flex justify-between text-zinc-400 text-[11px]">
-                    <span>Dim Tint Overlay</span>
+                    <span>Dim</span>
                     <span className="font-mono">{popoutSettings.bgDimOverlay ?? 75}%</span>
                   </div>
                   <Slider
@@ -1268,65 +1329,50 @@ export const LyricsPopoutView: React.FC = () => {
               </div>
             )}
 
-            {/* Background Opacity */}
-            <div className="space-y-1 pt-1">
-              <div className="flex justify-between text-zinc-400 text-[11px]">
-                <span>Window Opacity</span>
-                <span>{Math.round((popoutSettings.opacity ?? 0.85) * 100)}%</span>
+            {/* Opacity & Text Size */}
+            <div className="grid grid-cols-2 gap-3 pt-2.5 border-t border-white/10 items-end">
+              <div className="space-y-1">
+                <div className="flex justify-between text-zinc-400 text-[10px] font-semibold uppercase tracking-wider">
+                  <span>Opacity</span>
+                  <span className="font-mono">{Math.round((popoutSettings.opacity ?? 0.85) * 100)}%</span>
+                </div>
+                <Slider
+                  value={popoutSettings.opacity ?? 0.85}
+                  min={0.2}
+                  max={1.0}
+                  step={0.05}
+                  onChange={(val) => updateSettings({ opacity: val as number })}
+                />
               </div>
-              <Slider
-                value={popoutSettings.opacity ?? 0.85}
-                min={0.2}
-                max={1.0}
-                step={0.05}
-                onChange={(val) => updateSettings({ opacity: val as number })}
-              />
-            </div>
-
-            {/* Font Size Preset */}
-            <div className="space-y-1.5 pt-1">
-              <div className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
-                Lyrics Text Size
-              </div>
-              <div className="flex gap-1.5">
-                {(['small', 'balanced', 'large'] as const).map((size) => (
-                  <button
-                    key={size}
-                    onClick={() => updateSettings({ fontSize: size })}
-                    style={
-                      popoutSettings.fontSize === size
-                        ? {
-                            borderColor: 'var(--color-stop-1, #6366f1)',
-                            backgroundColor:
-                              'color-mix(in srgb, var(--color-stop-1, #6366f1) 22%, transparent)',
-                          }
-                        : {}
-                    }
-                    className={`flex-1 py-1 rounded-md text-xs capitalize border transition-all ${
-                      popoutSettings.fontSize === size
-                        ? 'text-white font-semibold'
-                        : 'border-white/10 bg-white/5 text-zinc-400 hover:bg-white/10'
-                    }`}
-                  >
-                    {size}
-                  </button>
-                ))}
+              <div className="space-y-1">
+                <div className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
+                  Text Size
+                </div>
+                <div className="flex items-center gap-0.5 bg-black/40 p-0.5 rounded-lg border border-white/10">
+                  {(['small', 'balanced', 'large'] as const).map((size) => {
+                    const isActive = popoutSettings.fontSize === size;
+                    return (
+                      <button
+                        key={size}
+                        onClick={() => updateSettings({ fontSize: size })}
+                        style={
+                          isActive
+                            ? { backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 85%, transparent)' }
+                            : undefined
+                        }
+                        className={cn(
+                          'flex-1 py-1 rounded-md text-[11px] capitalize transition-all cursor-pointer',
+                          isActive ? 'text-white font-semibold' : 'text-zinc-400 hover:text-zinc-200'
+                        )}
+                      >
+                        {size}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           </div>
-
-          <button
-            onClick={() => setShowSettingsDrawer(false)}
-            style={{
-              background:
-                'linear-gradient(135deg, var(--color-stop-1, #6366f1), var(--color-stop-2, #818cf8))',
-              boxShadow:
-                '0 4px 16px color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, transparent)',
-            }}
-            className="w-full py-2 text-white text-xs font-semibold rounded-xl transition-all hover:brightness-110 active:scale-98 shrink-0"
-          >
-            Done
-          </button>
         </div>
       )}
     </div>

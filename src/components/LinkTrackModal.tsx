@@ -106,7 +106,7 @@ export const LinkTrackModal: React.FC = () => {
       onClick={() => setLinkModalTrack(null)}
     >
       <div
-        className="w-full max-w-xl bg-zinc-900/95 border border-white/10 rounded-2xl p-6 shadow-2xl flex flex-col gap-4 max-h-[90vh] animate-in zoom-in-95 duration-150 text-white"
+        className="w-full max-w-xl bg-[#101016]/92 backdrop-blur-2xl border border-white/[0.08] rounded-2xl p-6 shadow-2xl flex flex-col gap-4 max-h-[90vh] animate-in zoom-in-95 duration-150 text-white"
         onClick={(e) => e.stopPropagation()}
         style={{
           boxShadow:
@@ -114,20 +114,15 @@ export const LinkTrackModal: React.FC = () => {
         }}
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-white/10 pb-3">
-          <div className="flex items-start gap-3">
+        <div className="flex items-center justify-between border-b border-white/[0.06] pb-3">
+          <div className="flex items-center gap-3">
             <div
-              className="p-2.5 rounded-xl text-white shadow-md shrink-0 mt-0.5"
+              className="p-2.5 rounded-xl text-white shadow-md shrink-0"
               style={{ backgroundColor: 'var(--color-stop-1, #6366f1)' }}
             >
               <Link2 className="w-5 h-5" />
             </div>
-            <div>
-              <h3 className="font-bold text-base text-white leading-tight">Linked Song Suite</h3>
-              <p className="text-xs text-zinc-400 mt-0.5">
-                Drag handles to reorder sequence, queue together when shuffling, and play gaplessly
-              </p>
-            </div>
+            <h3 className="font-bold text-base text-white leading-tight">Linked Song Suite</h3>
           </div>
           <button
             onClick={() => setLinkModalTrack(null)}
@@ -139,7 +134,7 @@ export const LinkTrackModal: React.FC = () => {
 
         {/* Suite Controls if Linked */}
         {isSuiteLinked && (
-          <div className="flex items-center justify-between gap-2 p-1.5 bg-black/40 rounded-xl border border-white/10 text-xs">
+          <div className="flex items-center justify-between gap-2 p-1.5 bg-white/[0.03] rounded-xl border border-white/[0.06] text-xs">
             <div className="flex items-center gap-2 pl-2">
               <span className="text-[11px] font-medium text-zinc-400">
                 Sequence:
@@ -311,7 +306,7 @@ export const LinkTrackModal: React.FC = () => {
         </div>
 
         {/* Search Input for adding more songs to the suite */}
-        <div className="flex flex-col gap-1.5 border-t border-white/10 pt-3">
+        <div className="flex flex-col gap-1.5 border-t border-white/[0.06] pt-3">
           <span className="text-xs font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
             <Plus className="w-3.5 h-3.5" style={{ color: 'var(--color-stop-1, #6366f1)' }} />
             Add Another Song to Suite

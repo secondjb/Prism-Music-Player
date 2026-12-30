@@ -11,6 +11,8 @@ export const Header: React.FC = () => {
   const searchQuery = usePlayerStore((s) => s.searchQuery);
   const setSearchQuery = usePlayerStore((s) => s.setSearchQuery);
   const activeTab = usePlayerStore((s) => s.activeTab);
+  const setActiveTab = usePlayerStore((s) => s.setActiveTab);
+  const previousTab = usePlayerStore((s) => s.previousTab);
   const isSidebarVisible = usePlayerStore((s) => s.isSidebarVisible);
   const toggleSidebar = usePlayerStore((s) => s.toggleSidebar);
   const p2pConnectedClients = usePlayerStore((s) => s.p2pConnectedClients);
@@ -18,8 +20,6 @@ export const Header: React.FC = () => {
   const peerStatsOnlySync = usePlayerStore((s) => s.peerStatsOnlySync);
   const effectiveStatsOnly = computeEffectiveStatsOnly(statsOnlySync, peerStatsOnlySync);
   const showActiveCompanionBadge = p2pConnectedClients > 0 && !effectiveStatsOnly;
-  const isPairingModalOpen = usePlayerStore((s) => s.isPairingModalOpen);
-  const setIsPairingModalOpen = usePlayerStore((s) => s.setIsPairingModalOpen);
 
   const tracks = usePlayerStore((s) => s.tracks);
   const likedTrackIds = usePlayerStore((s) => s.likedTrackIds);
@@ -70,6 +70,8 @@ export const Header: React.FC = () => {
         return 'Lyrics';
       case 'folders':
         return 'Local Folders';
+      case 'sync':
+        return 'Companion Sync';
       default:
         return 'Music Library';
     }
@@ -159,11 +161,17 @@ export const Header: React.FC = () => {
           }
         >
           <IconButton
-            onClick={() => setIsPairingModalOpen(true)}
+            onClick={() => {
+              if (activeTab === 'sync') {
+                setActiveTab(previousTab && previousTab !== 'sync' ? previousTab : 'library');
+              } else {
+                setActiveTab('sync');
+              }
+            }}
             aria-label="Android Companion Pairing & Remote"
             className={cn(
               'border border-white/[0.08] rounded-xl p-2',
-              isPairingModalOpen || showActiveCompanionBadge
+              activeTab === 'sync' || showActiveCompanionBadge
                 ? 'text-white bg-accent hover:bg-[color-mix(in_srgb,var(--color-stop-1,#4f46e5)_85%,black)]'
                 : 'text-zinc-400 bg-white/[0.04] hover:bg-white/[0.08] hover:text-white',
             )}

@@ -137,10 +137,10 @@ export const LyricsSettingsModal: React.FC<LyricsSettingsModalProps> = ({
     <>
       {isOpen && (
         <div
-          className="absolute right-8 top-20 w-[360px] max-h-[82vh] overflow-y-auto custom-scrollbar glass-panel border border-white/15 rounded-2xl shadow-2xl p-3 z-50 flex flex-col gap-2.5 text-xs text-zinc-200"
+          className="absolute right-8 top-20 w-[360px] max-h-[82vh] overflow-y-auto custom-scrollbar bg-[#101016]/92 backdrop-blur-2xl border border-white/[0.08] rounded-2xl shadow-2xl p-3 z-50 flex flex-col gap-2.5 text-xs text-zinc-200"
         >
           {/* Header */}
-          <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
+          <div className="flex items-center justify-between border-b border-white/[0.06] pb-1.5">
             <h3 className="font-bold text-white flex items-center gap-2 flex-1 text-[0.925rem]">
               <Settings2 className="w-4 h-4 text-accent" />
               Lyrics & Visual Settings
@@ -168,7 +168,7 @@ export const LyricsSettingsModal: React.FC<LyricsSettingsModalProps> = ({
           </div>
 
           {/* Tab Navigation */}
-          <div className="flex items-center gap-1 bg-black/40 p-1 rounded-[10px] border border-white/10">
+          <div className="flex items-center gap-1 bg-white/[0.03] p-1 rounded-[10px] border border-white/[0.06]">
             {(['atmosphere', 'typography', 'sync'] as const).map((tab) => {
               const isActive = settingsTab === tab;
               const labels = {
@@ -286,14 +286,14 @@ export const LyricsSettingsModal: React.FC<LyricsSettingsModalProps> = ({
                       step={2}
                       value={bgBlurAmount}
                       onChange={(e) => setBgBlurAmount(parseInt(e.target.value, 10))}
-                      className="w-full h-1.5 bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-indigo-500"
+                      className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-[var(--color-stop-1,#6366f1)]"
                     />
                   </div>
 
                   <div className="flex flex-col gap-1">
                     <div className="flex justify-between text-xs text-zinc-300">
                       <span>Dim Tint Overlay</span>
-                      <span className="font-mono">{Math.round(bgDimOpacity * 100)}%</span>
+                      <span className="font-mono tabular-nums">{Math.round(bgDimOpacity * 100)}%</span>
                     </div>
                     <input
                       type="range"
@@ -302,7 +302,7 @@ export const LyricsSettingsModal: React.FC<LyricsSettingsModalProps> = ({
                       step={0.05}
                       value={bgDimOpacity}
                       onChange={(e) => setBgDimOpacity(parseFloat(e.target.value))}
-                      className="w-full h-1.5 bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-indigo-500"
+                      className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-[var(--color-stop-1,#6366f1)]"
                     />
                   </div>
                 </div>

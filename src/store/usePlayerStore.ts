@@ -300,12 +300,13 @@ export const getEffectiveCrossfadeSecs = (
   return crossfadeDuration;
 };
 
-export const defaultPopoutLyricsSettings: PopoutLyricsSettings = {
+export const defaultPopoutLyricsSettings: PopoutLyricsSettings & { fontFamily?: string } = {
   showAlbumArt: true,
   showSeekbar: true,
   showPlaybackControls: true,
   layoutMode: 'stacked',
   fontSize: 'balanced',
+  fontFamily: 'match',
   backgroundStyle: 'frosted',
   opacity: 0.85,
   karaokeMode: 'word',
@@ -314,7 +315,7 @@ export const defaultPopoutLyricsSettings: PopoutLyricsSettings = {
   bgDimOverlay: 75,
 };
 
-export const getStoredPopoutLyricsSettings = (): PopoutLyricsSettings => {
+export const getStoredPopoutLyricsSettings = (): PopoutLyricsSettings & { fontFamily?: string } => {
   try {
     if (typeof localStorage !== 'undefined') {
       const raw = localStorage.getItem('prism-popout-lyrics-settings');
@@ -354,8 +355,8 @@ interface PlayerState {
   previousQueueSnapshot: QueueSnapshot | null;
   saveQueueSnapshot: () => void;
   undoQueueSnapshot: () => boolean;
-  popoutLyricsSettings: PopoutLyricsSettings;
-  setPopoutLyricsSettings: (settings: Partial<PopoutLyricsSettings>) => void;
+  popoutLyricsSettings: PopoutLyricsSettings & { fontFamily?: string };
+  setPopoutLyricsSettings: (settings: Partial<PopoutLyricsSettings & { fontFamily?: string }>) => void;
   audioAnalysisProgress: { current: number; total: number } | null;
   tracks: Track[];
   queue: Track[];

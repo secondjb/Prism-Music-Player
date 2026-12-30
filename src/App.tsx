@@ -64,6 +64,9 @@ const LyricsView = lazy(() =>
 const CompanionPairingModal = lazy(() =>
   import('./components/CompanionPairingModal').then((m) => ({ default: m.CompanionPairingModal }))
 );
+const CompanionSyncView = lazy(() =>
+  import('./components/CompanionPairingModal').then((m) => ({ default: m.CompanionSyncView }))
+);
 
 const ViewSuspenseFallback: React.FC = () => (
   <div className="flex-1 flex items-center justify-center text-zinc-500 text-sm">
@@ -504,6 +507,12 @@ export const App: React.FC = () => {
         return (
           <Suspense fallback={<ViewSuspenseFallback />}>
             <StatsView />
+          </Suspense>
+        );
+      case 'sync':
+        return (
+          <Suspense fallback={<ViewSuspenseFallback />}>
+            <CompanionSyncView />
           </Suspense>
         );
       case 'albums':

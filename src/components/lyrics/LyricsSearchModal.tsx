@@ -112,9 +112,9 @@ export const LyricsSearchModal: React.FC<LyricsSearchModalProps> = ({
       open={isOpen}
       onClose={onClose}
       maxWidth="md"
-      className="bg-[rgba(18,18,24,0.96)] border-white/12 rounded-[20px] overflow-hidden shadow-[0_25px_50px_-12px_rgba(0,0,0,0.75)]"
+      className="bg-[#101016]/92 backdrop-blur-2xl border border-white/[0.08] rounded-2xl overflow-hidden shadow-2xl"
     >
-      <DialogHeader className="px-6 py-4 border-b border-white/8">
+      <DialogHeader className="px-6 py-4 border-b border-white/[0.06]">
         <div className="flex items-center gap-3.5">
           <div
             className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
@@ -125,14 +125,9 @@ export const LyricsSearchModal: React.FC<LyricsSearchModalProps> = ({
           >
             <Search size={20} />
           </div>
-          <div className="flex flex-col justify-center">
-            <h2 className="font-bold text-[1.05rem] leading-tight text-white tracking-tight">
-              Search Online Lyrics
-            </h2>
-            <span className="text-zinc-400 text-xs font-normal leading-snug mt-0.5">
-              Queries Apple Music, Kugou, BetterLyrics, Unison, NetEase & LRCLIB
-            </span>
-          </div>
+          <h2 className="font-bold text-[1.05rem] leading-tight text-white tracking-tight">
+            Search Online Lyrics
+          </h2>
         </div>
         <IconButton
           onClick={onClose}
@@ -245,7 +240,7 @@ export const LyricsSearchModal: React.FC<LyricsSearchModalProps> = ({
                             <Chip
                               label="Line Synced"
                               size="sm"
-                              className="h-6 text-[0.7rem] font-semibold bg-blue-500/15 text-blue-400 border-blue-500/30"
+                              className="h-6 text-[0.7rem] font-semibold bg-accent/15 text-accent border-accent/30"
                             />
                           )}
                           {item.hasTranslation && (
@@ -253,7 +248,7 @@ export const LyricsSearchModal: React.FC<LyricsSearchModalProps> = ({
                               icon={<Globe size={12} />}
                               label="Translation"
                               size="sm"
-                              className="h-6 text-[0.7rem] font-semibold bg-purple-500/15 text-purple-300 border-purple-500/30"
+                              className="h-6 text-[0.7rem] font-semibold bg-white/[0.06] text-zinc-200 border-white/[0.12]"
                             />
                           )}
                         </div>

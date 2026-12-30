@@ -136,7 +136,8 @@ export type ActiveTab =
   | 'chat'
   | 'stats'
   | 'artistView'
-  | 'albumView';
+  | 'albumView'
+  | 'sync';
 
 export type BackgroundType =
   | 'dynamic_glow'
@@ -181,6 +182,7 @@ export interface PopoutLyricsSettings {
   alwaysOnTop: boolean;
   bgBlurAmount?: number;
   bgDimOverlay?: number;
+  fontFamily?: string;
 }
 
 export type ChatBrainMode = 'auto' | 'rules' | 'smart_match' | 'local_ai';

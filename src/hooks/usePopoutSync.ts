@@ -18,6 +18,7 @@ export interface PopoutSyncPayload {
   translationMode: 'below' | 'replace';
   popoutLyricsSettings: PopoutLyricsSettings;
   lyricsAnimationStyle: string;
+  lyricsFontFamily: string;
 }
 
 export type PopoutMessage =
@@ -52,6 +53,7 @@ export function useMainWindowPopoutBridge() {
       translationMode: s.translationMode,
       popoutLyricsSettings: s.popoutLyricsSettings,
       lyricsAnimationStyle: s.lyricsAnimationStyle,
+      lyricsFontFamily: s.lyricsFontFamily,
     };
   }, []);
 
@@ -176,6 +178,10 @@ export function useMainWindowPopoutBridge() {
         payload.lyricsAnimationStyle = state.lyricsAnimationStyle;
         hasChange = true;
       }
+      if (state.lyricsFontFamily !== prevState.lyricsFontFamily) {
+        payload.lyricsFontFamily = state.lyricsFontFamily;
+        hasChange = true;
+      }
 
       const didSeek = state.lastSeekTime !== prevState.lastSeekTime;
       if (
@@ -233,6 +239,7 @@ export function usePopoutSync() {
           isTranslationEnabled: msg.payload.isTranslationEnabled,
           translationMode: msg.payload.translationMode,
           lyricsAnimationStyle: (msg.payload.lyricsAnimationStyle as any) || usePlayerStore.getState().lyricsAnimationStyle,
+          lyricsFontFamily: msg.payload.lyricsFontFamily || usePlayerStore.getState().lyricsFontFamily,
         });
         if (msg.payload.popoutLyricsSettings) {
           usePlayerStore.getState().setPopoutLyricsSettings(msg.payload.popoutLyricsSettings);

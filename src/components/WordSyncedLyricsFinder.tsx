@@ -1519,7 +1519,7 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
           <div className="p-4 rounded-xl bg-black/30 border border-white/10 flex flex-col gap-3.5 animate-in fade-in slide-in-from-top-2">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <div className="flex items-center gap-2">
-                <Activity className="w-4 h-4 text-indigo-400" />
+                <Activity className="w-4 h-4 text-accent" />
                 <span className="text-xs font-bold text-white">
                   Lyric Engine Status (4-Tier Fallback Cascade)
                 </span>
@@ -1697,7 +1697,7 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
                   {candidates.length} Enhanced Lyrics Discovered
                 </span>
                 <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-400 mt-0.5">
-                  <span className="flex items-center gap-1 font-semibold text-indigo-400">
+                  <span className="flex items-center gap-1 font-semibold text-accent">
                     <Zap className="w-3 h-3" />
                     {wordSyncCount} Word-by-Word
                   </span>
@@ -1707,7 +1707,7 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
                     {translationCount} Translated
                   </span>
                   <span>•</span>
-                  <span className="flex items-center gap-1 font-semibold text-sky-400">
+                  <span className="flex items-center gap-1 font-semibold text-zinc-300">
                     <Music className="w-3 h-3" />
                     {syncedCount} Synced
                   </span>
@@ -1777,11 +1777,11 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
                 }}
                 className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                   candidateFilter === 'wordsync'
-                    ? 'bg-indigo-500/30 text-indigo-200 border border-indigo-500/40 shadow-sm'
-                    : 'bg-white/5 text-zinc-400 hover:text-indigo-300 hover:bg-indigo-500/10'
+                    ? 'bg-accent/25 text-white border border-accent/40 shadow-sm'
+                    : 'bg-white/5 text-zinc-400 hover:text-white hover:bg-white/10'
                 }`}
               >
-                <Zap className="w-3 h-3 text-indigo-400" />
+                <Zap className="w-3 h-3 text-accent" />
                 Word-by-Word ({wordSyncCount})
               </button>
 
@@ -1807,11 +1807,11 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
                 }}
                 className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                   candidateFilter === 'synced'
-                    ? 'bg-sky-500/30 text-sky-200 border border-sky-500/40 shadow-sm'
-                    : 'bg-white/5 text-zinc-400 hover:text-sky-300 hover:bg-sky-500/10'
+                    ? 'bg-white/20 text-white border border-white/30 shadow-sm'
+                    : 'bg-white/5 text-zinc-400 hover:text-white hover:bg-white/10'
                 }`}
               >
-                <Music className="w-3 h-3 text-sky-400" />
+                <Music className="w-3 h-3 text-zinc-300" />
                 Synced ({syncedCount})
               </button>
 
@@ -1889,12 +1889,12 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
 
                       <div className="flex items-center gap-1.5 shrink-0">
                         {feats.hasWordSync ? (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 flex items-center gap-0.5">
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-accent/20 text-accent border border-accent/30 flex items-center gap-0.5">
                             <Zap className="w-2.5 h-2.5" />
                             {feats.hasNativeWordSync ? 'Word' : 'Inferred'}
                           </span>
                         ) : feats.isSynced ? (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30 flex items-center gap-0.5">
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-white/[0.08] text-zinc-200 border border-white/[0.12] flex items-center gap-0.5">
                             <Music className="w-2.5 h-2.5" />
                             Synced
                           </span>
@@ -1981,13 +1981,13 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
 
               {/* Word-by-Word Badge */}
               {activeFeatures.hasWordSync ? (
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/25 text-indigo-300 border border-indigo-500/40 flex items-center gap-1 shadow-sm">
-                  <Zap className="w-3 h-3 text-indigo-400" />
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-accent/20 text-accent border border-accent/35 flex items-center gap-1 shadow-sm">
+                  <Zap className="w-3 h-3 text-accent" />
                   {activeFeatures.hasNativeWordSync ? 'Word-by-Word Sync' : 'Inferred Word-Sync'}
                 </span>
               ) : activeFeatures.isSynced ? (
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-sky-500/20 text-sky-300 border border-sky-500/30 flex items-center gap-1">
-                  <Music className="w-3 h-3 text-sky-400" />
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-white/[0.08] text-zinc-200 border border-white/[0.12] flex items-center gap-1">
+                  <Music className="w-3 h-3 text-zinc-300" />
                   Line-Synced
                 </span>
               ) : (
@@ -2051,12 +2051,12 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
                   {/* Feature Badges for This Track */}
                   <div className="flex items-center gap-1.5 mt-2 flex-wrap">
                     {activeFeatures.hasWordSync ? (
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                        <Zap className="w-2.5 h-2.5 text-indigo-400" /> {activeFeatures.hasNativeWordSync ? 'Word-Synced' : 'Inferred Word-Sync'}
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-accent/20 text-accent border border-accent/30">
+                        <Zap className="w-2.5 h-2.5 text-accent" /> {activeFeatures.hasNativeWordSync ? 'Word-Synced' : 'Inferred Word-Sync'}
                       </span>
                     ) : activeFeatures.isSynced ? (
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30">
-                        <Music className="w-2.5 h-2.5 text-sky-400" /> Line-Synced
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-white/[0.08] text-zinc-200 border border-white/[0.12]">
+                        <Music className="w-2.5 h-2.5 text-zinc-300" /> Line-Synced
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-zinc-800 text-zinc-400 border border-white/10">
@@ -2224,8 +2224,8 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
                     <span>Live Preview</span>
                   </span>
                   {activeFeatures.hasWordSync ? (
-                    <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 flex items-center gap-1">
-                      <Zap className="w-2.5 h-2.5 text-indigo-400" />
+                    <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-accent/20 text-accent border border-accent/30 flex items-center gap-1">
+                      <Zap className="w-2.5 h-2.5 text-accent" />
                       {activeFeatures.hasNativeWordSync ? 'Word-by-Word' : 'Inferred Word-Sync'}
                     </span>
                   ) : (
@@ -2241,7 +2241,7 @@ export const WordSyncedLyricsFinder: React.FC<WordSyncedLyricsFinderProps> = ({
                   )}
                   {isRomanizationEnabled && (
                     <span title="Romanization Enabled" className="px-1.5 py-0.5 rounded text-[10px] text-zinc-400 bg-white/5 border border-white/10 flex items-center gap-1">
-                      <Languages className="w-3 h-3 text-indigo-400" />
+                      <Languages className="w-3 h-3 text-accent" />
                       Rom
                     </span>
                   )}

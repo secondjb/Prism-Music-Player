@@ -501,7 +501,7 @@ export const SongInfoModal: React.FC = () => {
   return (
     <div className="w-full h-full overflow-y-auto animate-fade-in text-zinc-100 flex flex-col custom-scrollbar pr-2">
       {/* Top Header */}
-      <div className="flex items-center justify-between py-2 shrink-0 border-b border-white/10 pb-4 mb-2">
+      <div className="flex items-center justify-between py-2 shrink-0 border-b border-white/[0.06] pb-4 mb-2">
         <div className="flex items-center gap-3">
           <div
             className="p-2.5 rounded-xl border flex items-center justify-center shadow-lg shrink-0"
@@ -531,7 +531,7 @@ export const SongInfoModal: React.FC = () => {
       <div className="flex-1 w-full max-w-7xl mx-auto py-4 sm:py-6 flex flex-col xl:flex-row gap-6 xl:gap-10 items-start">
         {/* Left Side: Huge Cover Art & Basic Info (responsive on small/medium vs large) */}
         <div className="w-full xl:w-[360px] 2xl:w-[420px] shrink-0 flex flex-col sm:flex-row xl:flex-col gap-5 sm:gap-6 items-center sm:items-start">
-          <div className="w-44 h-44 sm:w-56 sm:h-56 xl:w-full xl:h-auto aspect-square rounded-2xl sm:rounded-3xl overflow-hidden bg-zinc-900 border border-white/10 shadow-2xl relative shrink-0">
+          <div className="w-44 h-44 sm:w-56 sm:h-56 xl:w-full xl:h-auto aspect-square rounded-2xl sm:rounded-3xl overflow-hidden bg-white/[0.03] border border-white/[0.08] shadow-2xl relative shrink-0">
             {displayArt ? (
               <img
                 src={displayArt}
@@ -571,7 +571,14 @@ export const SongInfoModal: React.FC = () => {
                 <span>{isEditingArtists ? 'Close Editor' : 'Edit Split'}</span>
               </button>
               {hasArtistOverride && (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                <span
+                  className="px-2 py-0.5 rounded-full text-[10px] font-mono border"
+                  style={{
+                    backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 18%, transparent)',
+                    borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, transparent)',
+                    color: 'var(--color-stop-1, #6366f1)',
+                  }}
+                >
                   Override
                 </span>
               )}
@@ -628,7 +635,7 @@ export const SongInfoModal: React.FC = () => {
                       }
                     }}
                     placeholder="Add individual artist (e.g. Tyler, The Creator)"
-                    className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-white/15 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-indigo-400"
+                    className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.08] text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-accent"
                   />
                   <button
                     type="button"
@@ -670,7 +677,7 @@ export const SongInfoModal: React.FC = () => {
                       type="button"
                       onClick={handleVerifyArtistOnline}
                       disabled={isVerifyingArtistOnline}
-                      className="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] text-indigo-300 cursor-pointer disabled:opacity-50"
+                      className="px-2 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[11px] text-accent cursor-pointer disabled:opacity-50"
                     >
                       {isVerifyingArtistOnline ? 'Verifying...' : 'Verify Online'}
                     </button>

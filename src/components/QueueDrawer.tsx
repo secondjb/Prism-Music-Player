@@ -144,29 +144,22 @@ const QueueDrawerContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   return (
     <>
       {/* Drawer Header */}
-      <div className="flex items-center justify-between pb-4 border-b border-white/10">
-        <div className="flex items-center gap-3">
-          <div
-            className="w-9 h-9 rounded-[10px] flex items-center justify-center border"
-            style={{
-              backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 20%, transparent)',
-              color: 'var(--color-stop-1, #6366f1)',
-              borderColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 35%, transparent)',
-            }}
-          >
-            <ListMusic size={18} />
-          </div>
-          <div>
-            <h2 className="font-bold text-white text-[15px] leading-tight">
-              Play Queue
-            </h2>
-            <span className="text-xs text-zinc-400 font-medium">
-              {totalUpcoming} track{totalUpcoming !== 1 ? 's' : ''} next
-            </span>
-          </div>
+      <div className="flex items-center justify-between pb-3.5 border-b border-white/[0.06]">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <ListMusic
+            size={16}
+            className="shrink-0"
+            style={{ color: 'var(--color-stop-1, #6366f1)' }}
+          />
+          <h2 className="font-semibold text-white text-sm tracking-tight leading-tight">
+            Play Queue
+          </h2>
+          <span className="text-xs text-zinc-500 tabular-nums shrink-0">
+            {totalUpcoming.toLocaleString()} next
+          </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 shrink-0">
           {upcomingContext.length > 1 && (
             <Tooltip title="Reshuffle Upcoming Play Queue">
               <IconButton
@@ -174,9 +167,9 @@ const QueueDrawerContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 variant="ghost"
                 onClick={reshuffleUpcomingContext}
                 aria-label="Reshuffle Upcoming Play Queue"
-                className="text-zinc-400 hover:text-accent hover:bg-indigo-500/10"
+                className="text-zinc-400 hover:text-white hover:bg-white/[0.06]"
               >
-                <Shuffle size={18} />
+                <Shuffle size={15} />
               </IconButton>
             </Tooltip>
           )}
@@ -188,9 +181,9 @@ const QueueDrawerContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 variant="ghost"
                 onClick={clearQueue}
                 aria-label="Clear Queue"
-                className="text-zinc-400 hover:text-rose-400 hover:bg-red-500/10"
+                className="text-zinc-400 hover:text-rose-400 hover:bg-white/[0.06]"
               >
-                <Trash2 size={18} />
+                <Trash2 size={15} />
               </IconButton>
             </Tooltip>
           )}
@@ -200,56 +193,63 @@ const QueueDrawerContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             variant="ghost"
             onClick={onClose}
             aria-label="Close Queue"
-            className="text-zinc-400 hover:text-white"
+            className="text-zinc-400 hover:text-white hover:bg-white/[0.06]"
           >
-            <X size={20} />
+            <X size={16} />
           </IconButton>
         </div>
       </div>
 
       {/* Queue Scrollable Body */}
-      <div className="flex-1 overflow-y-auto my-4 flex flex-col gap-6 custom-scrollbar">
+      <div className="flex-1 overflow-y-auto my-3 flex flex-col gap-5 custom-scrollbar">
         {/* 1. Now Playing Section */}
         {currentTrack && (
-          <div className="flex flex-col gap-2">
-            <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-[0.05em]">
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[10px] font-medium text-zinc-500 uppercase tracking-wider px-1">
               Now Playing
             </span>
-            <QueueItemRow
-              track={currentTrack}
-              idx={-1}
-              isPlaying
-              onPlay={() => {}}
-              onRemove={() => {}}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                setContextMenu({
-                  pos: { top: e.clientY, left: e.clientX },
-                  track: currentTrack,
-                  canRemove: false,
-                  removeAction: () => {},
-                });
+            <div
+              className="rounded-xl overflow-hidden"
+              style={{
+                backgroundColor: 'color-mix(in srgb, var(--color-stop-1, #6366f1) 14%, transparent)',
               }}
-            />
+            >
+              <QueueItemRow
+                track={currentTrack}
+                idx={-1}
+                isPlaying
+                onPlay={() => {}}
+                onRemove={() => {}}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setContextMenu({
+                    pos: { top: e.clientY, left: e.clientX },
+                    track: currentTrack,
+                    canRemove: false,
+                    removeAction: () => {},
+                  });
+                }}
+              />
+            </div>
           </div>
         )}
 
         {/* 2. Priority User Queue Section ("Next Up") */}
         {userQueue.length > 0 && (
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between">
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between px-1">
               <span
-                className="text-[11px] font-bold uppercase tracking-[0.05em]"
+                className="text-[10px] font-medium uppercase tracking-wider"
                 style={{ color: 'var(--color-stop-1, #6366f1)' }}
               >
                 Next Up
               </span>
-              <span className="text-[11px] font-mono text-zinc-400">
+              <span className="text-[10px] tabular-nums text-zinc-500">
                 {formatTotalDuration(userQueueDuration)}
               </span>
             </div>
 
-            <div className="flex flex-col gap-1">
+            <div className="flex flex-col divide-y divide-white/[0.05]">
               {userQueue.map((t, idx) => (
                 <QueueItemRow
                   key={`user-q-${t.id}-${idx}`}
@@ -281,12 +281,12 @@ const QueueDrawerContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
         {/* 3. Upcoming Context Queue Section */}
         {upcomingContext.length > 0 && (
-          <div className="flex flex-col gap-2 flex-1 min-h-0">
-            <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-[0.05em]">
-              Next from Playlist / Album
+          <div className="flex flex-col gap-1.5 flex-1 min-h-0">
+            <span className="text-[10px] font-medium text-zinc-500 uppercase tracking-wider px-1">
+              Next from Queue
             </span>
 
-            <div className="flex flex-col gap-1">
+            <div className="flex flex-col divide-y divide-white/[0.05]">
               {upcomingContext.slice(0, 100).map((t, idx) => (
                 <QueueItemRow
                   key={`ctx-${t.id}-${idx}`}
@@ -373,7 +373,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({ isOpen, onClose }) => 
       open={isOpen}
       onClose={onClose}
       widthClassName="w-[320px] sm:w-[380px] md:w-[420px]"
-      className="bg-[rgba(12,12,18,0.88)] backdrop-blur-3xl border-l border-white/10 shadow-[0_0_50px_rgba(0,0,0,0.8)] p-6 flex flex-col"
+      className="bg-[#0e0e14]/88 backdrop-blur-2xl border-l border-white/[0.07] shadow-2xl p-5 flex flex-col"
     >
       {isOpen ? <QueueDrawerContent onClose={onClose} /> : null}
     </Drawer>
